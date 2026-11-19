@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WEB_ROOT } from '@/test/design/colour-math';
-import { HEX } from '@/test/design/raw-colour';
+import { HEX, PALETTE } from '@/test/design/raw-colour';
 
 const SOURCE = readFileSync(path.join(WEB_ROOT, 'app', '[locale]', 'plot', 'page.tsx'), 'utf8');
 
@@ -41,5 +41,17 @@ describe('/plot presets (acceptance 9)', () => {
     expect(SOURCE.match(/functionLineStyle\(/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
     expect(SOURCE.match(/<PlotLegend\b/g)).toHaveLength(2);
     expect(SOURCE).toContain('usePlotTheme()');
+  });
+});
+
+describe('/plot page column and ruled sections (rulings 77, 89)', () => {
+  it('sets the page in page-gutter with ruled sections and no raw colour', () => {
+    expect(SOURCE).toContain('className="page-gutter"');
+    expect(SOURCE).not.toContain('container mx-auto');
+    // The nine boxed side panels (`relative p-5 rounded-xl border border-border bg-card`) are gone;
+    // the tab strip keeps its own box (S2; foundation.spec.ts, the forced-colours selected-tab case).
+    expect(SOURCE).not.toMatch(/p-5 rounded-xl border/);
+    expect(SOURCE).not.toMatch(/bg-linear-to-/);
+    expect([...SOURCE.matchAll(PALETTE)].map((m) => m[0])).toEqual([]);
   });
 });

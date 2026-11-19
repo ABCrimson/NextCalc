@@ -2,7 +2,7 @@
 
 /**
  * Modernized plot examples and demonstrations
- * Features: a sticky header and ruled paper cards
+ * Features: a sticky header over the page column and ruled sections
  * Accessibility: semantic landmarks and headings
  *
  * Fixes applied:
@@ -10,7 +10,7 @@
  *  2. Axis labels scale with zoom (live viewport in Plot2D / AxisLabels)
  *  3. Polar zoom via mouse wheel (in Plot2D)
  *  4. Analysis panel below each graph (PlotAnalysisPanel)
- *  5. Redesigned preset chips with gradient hover, category headers, 10 per category
+ *  5. Preset chips with category headers, 10 per category
  *
  * @module app/plot/page
  */
@@ -812,21 +812,21 @@ export default function PlotsExamplesPage() {
   );
 
   return (
-    <div className="relative min-h-screen">
-      <div className="container mx-auto py-8 px-4 relative">
+    <div className="min-h-screen py-8">
+      <div className="page-gutter">
         {/* Sticky header */}
         <m.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="sticky top-0 z-40 mb-8 -mx-4 px-4 py-6 bg-background/60 backdrop-blur-xl border-b border-border/50"
+          className="sticky top-0 z-40 mb-8 py-6 bg-background/60 backdrop-blur-xl border-b border-border/50"
         >
-          <div className="max-w-7xl mx-auto">
+          <div>
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div>
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="p-2 rounded-lg bg-linear-to-br/oklab from-cyan-500/20 to-blue-500/20 border border-cyan-500/30">
-                    <Layers className="size-6 text-cyan-700 dark:text-cyan-400" />
+                  <div className="p-2 rounded-lg bg-muted border border-border">
+                    <Layers className="size-6 text-muted-foreground" />
                   </div>
                   <h1 className="text-3xl font-bold font-serif text-foreground">
                     {t('pageTitle')}
@@ -913,37 +913,31 @@ export default function PlotsExamplesPage() {
               <div className="lg:col-span-1">
                 <div className="sticky top-24 space-y-4">
                   {/* Preset chips card */}
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-cyan-500/5 to-blue-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <PresetGroup label="Cartesian Presets">
-                        {CARTESIAN_PRESETS.map((preset) => (
-                          <PresetChip
-                            key={preset.label}
-                            label={preset.label}
-                            onClick={() => handleCartesianPreset(preset)}
-                            isActive={activeCartesian === preset.label}
-                          />
-                        ))}
-                      </PresetGroup>
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <PresetGroup label="Cartesian Presets">
+                      {CARTESIAN_PRESETS.map((preset) => (
+                        <PresetChip
+                          key={preset.label}
+                          label={preset.label}
+                          onClick={() => handleCartesianPreset(preset)}
+                          isActive={activeCartesian === preset.label}
+                        />
+                      ))}
+                    </PresetGroup>
+                  </section>
 
                   {/* Function input card */}
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-cyan-500/5 to-blue-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <FunctionInput
-                        functions={customFunctions}
-                        onChange={(fns) => {
-                          setCustomFunctions(fns);
-                          setActiveCartesian(null);
-                        }}
-                        plotType="2d-cartesian"
-                        maxFunctions={8}
-                      />
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <FunctionInput
+                      functions={customFunctions}
+                      onChange={(fns) => {
+                        setCustomFunctions(fns);
+                        setActiveCartesian(null);
+                      }}
+                      plotType="2d-cartesian"
+                      maxFunctions={8}
+                    />
+                  </section>
 
                   {/* Variable sliders — shown only when free parameters are detected */}
                   <VariableSliders
@@ -995,7 +989,7 @@ export default function PlotsExamplesPage() {
               </div>
             </m.div>
 
-            <div className="bg-linear-to-br/oklab from-background/80 to-card/80 p-4 rounded-lg border border-border">
+            <div className="border-t border-border pt-4">
               <h3 className="font-semibold text-foreground mb-2">Example Code</h3>
               <pre className="text-xs bg-background/80 text-foreground/80 p-3 rounded overflow-x-auto border border-border">
                 {`import { Plot2D } from '@nextcalc/web/components/plots';
@@ -1028,37 +1022,31 @@ const config = {
               <div className="lg:col-span-1">
                 <div className="sticky top-24 space-y-4">
                   {/* Preset chips card */}
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-purple-500/5 to-pink-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <PresetGroup label="Polar Presets">
-                        {POLAR_PRESETS.map((preset) => (
-                          <PresetChip
-                            key={preset.label}
-                            label={preset.label}
-                            onClick={() => handlePolarPreset(preset)}
-                            isActive={activePolar === preset.label}
-                          />
-                        ))}
-                      </PresetGroup>
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <PresetGroup label="Polar Presets">
+                      {POLAR_PRESETS.map((preset) => (
+                        <PresetChip
+                          key={preset.label}
+                          label={preset.label}
+                          onClick={() => handlePolarPreset(preset)}
+                          isActive={activePolar === preset.label}
+                        />
+                      ))}
+                    </PresetGroup>
+                  </section>
 
                   {/* Function input card */}
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-purple-500/5 to-pink-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <FunctionInput
-                        functions={polarFunctions}
-                        onChange={(fns) => {
-                          setPolarFunctions(fns);
-                          setActivePolar(null);
-                        }}
-                        plotType="2d-polar"
-                        maxFunctions={8}
-                      />
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <FunctionInput
+                      functions={polarFunctions}
+                      onChange={(fns) => {
+                        setPolarFunctions(fns);
+                        setActivePolar(null);
+                      }}
+                      plotType="2d-polar"
+                      maxFunctions={8}
+                    />
+                  </section>
 
                   {/* Variable sliders — shown only when free parameters are detected */}
                   <VariableSliders
@@ -1100,7 +1088,7 @@ const config = {
               </div>
             </m.div>
 
-            <div className="bg-linear-to-br/oklab from-background/80 to-card/80 p-4 rounded-lg border border-border">
+            <div className="border-t border-border pt-4">
               <h3 className="font-semibold text-foreground mb-2">Example Code</h3>
               <pre className="text-xs bg-background/80 text-foreground/80 p-3 rounded overflow-x-auto border border-border">
                 {`const config = {
@@ -1128,62 +1116,47 @@ const config = {
               {/* Sidebar */}
               <div className="lg:col-span-1 space-y-4">
                 {/* Preset chips card */}
-                <div className="relative p-5 rounded-xl border border-border bg-card">
-                  <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-green-500/5 to-teal-500/5 pointer-events-none" />
-                  <div className="relative">
-                    <PresetGroup label="Parametric Presets">
-                      {PARAMETRIC_PRESETS.map((preset) => (
-                        <PresetChip
-                          key={preset.label}
-                          label={preset.label}
-                          onClick={() => handleParametricPreset(preset)}
-                          isActive={activeParametric === preset.label}
-                        />
-                      ))}
-                    </PresetGroup>
-                  </div>
-                </div>
+                <section className="border-t border-border pt-4">
+                  <PresetGroup label="Parametric Presets">
+                    {PARAMETRIC_PRESETS.map((preset) => (
+                      <PresetChip
+                        key={preset.label}
+                        label={preset.label}
+                        onClick={() => handleParametricPreset(preset)}
+                        isActive={activeParametric === preset.label}
+                      />
+                    ))}
+                  </PresetGroup>
+                </section>
 
                 {/* x(t) */}
                 <div className="sticky top-24 space-y-4">
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-green-500/5 to-teal-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <h3 className="text-sm font-semibold text-green-800 dark:text-green-100 mb-3 flex items-center gap-2">
-                        <span className="size-1.5 rounded-full bg-green-400" />
-                        x(t) Function
-                      </h3>
-                      <FunctionInput
-                        functions={parametricFunctionsX}
-                        onChange={(fns) => {
-                          setParametricFunctionsX(fns);
-                          setActiveParametric(null);
-                        }}
-                        plotType="2d-cartesian"
-                        maxFunctions={1}
-                      />
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <h3 className="text-sm font-semibold text-foreground mb-3">x(t) Function</h3>
+                    <FunctionInput
+                      functions={parametricFunctionsX}
+                      onChange={(fns) => {
+                        setParametricFunctionsX(fns);
+                        setActiveParametric(null);
+                      }}
+                      plotType="2d-cartesian"
+                      maxFunctions={1}
+                    />
+                  </section>
 
                   {/* y(t) */}
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-teal-500/5 to-cyan-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <h3 className="text-sm font-semibold text-teal-800 dark:text-teal-100 mb-3 flex items-center gap-2">
-                        <span className="size-1.5 rounded-full bg-teal-400" />
-                        y(t) Function
-                      </h3>
-                      <FunctionInput
-                        functions={parametricFunctionsY}
-                        onChange={(fns) => {
-                          setParametricFunctionsY(fns);
-                          setActiveParametric(null);
-                        }}
-                        plotType="2d-cartesian"
-                        maxFunctions={1}
-                      />
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <h3 className="text-sm font-semibold text-foreground mb-3">y(t) Function</h3>
+                    <FunctionInput
+                      functions={parametricFunctionsY}
+                      onChange={(fns) => {
+                        setParametricFunctionsY(fns);
+                        setActiveParametric(null);
+                      }}
+                      plotType="2d-cartesian"
+                      maxFunctions={1}
+                    />
+                  </section>
 
                   {/* Variable sliders — shown only when free parameters are detected */}
                   <VariableSliders
@@ -1261,7 +1234,7 @@ const config = {
               </div>
             </m.div>
 
-            <div className="bg-linear-to-br/oklab from-background/80 to-card/80 p-4 rounded-lg border border-border">
+            <div className="border-t border-border pt-4">
               <h3 className="font-semibold text-foreground mb-2">Example Code</h3>
               <pre className="text-xs bg-background/80 text-foreground/80 p-3 rounded overflow-x-auto border border-border">
                 {`const config = {
@@ -1291,36 +1264,30 @@ const config = {
               <div className="lg:col-span-1">
                 <div className="sticky top-24 space-y-4">
                   {/* Preset chips card */}
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-amber-500/5 to-yellow-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <PresetGroup label={t('relation.presetsLabel')}>
-                        {RELATION_PRESETS.map((preset) => (
-                          <PresetChip
-                            key={preset.label}
-                            label={preset.label}
-                            onClick={() => handleRelationPreset(preset)}
-                            isActive={activeRelation === preset.label}
-                          />
-                        ))}
-                      </PresetGroup>
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <PresetGroup label={t('relation.presetsLabel')}>
+                      {RELATION_PRESETS.map((preset) => (
+                        <PresetChip
+                          key={preset.label}
+                          label={preset.label}
+                          onClick={() => handleRelationPreset(preset)}
+                          isActive={activeRelation === preset.label}
+                        />
+                      ))}
+                    </PresetGroup>
+                  </section>
 
                   {/* Relation input card */}
-                  <div className="relative p-5 rounded-xl border border-border bg-card">
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-amber-500/5 to-yellow-500/5 pointer-events-none" />
-                    <div className="relative">
-                      <RelationInput
-                        relations={relationDefinitions}
-                        onChange={(rels) => {
-                          setRelationDefinitions(rels);
-                          setActiveRelation(null);
-                        }}
-                        maxRelations={6}
-                      />
-                    </div>
-                  </div>
+                  <section className="border-t border-border pt-4">
+                    <RelationInput
+                      relations={relationDefinitions}
+                      onChange={(rels) => {
+                        setRelationDefinitions(rels);
+                        setActiveRelation(null);
+                      }}
+                      maxRelations={6}
+                    />
+                  </section>
 
                   {/* Variable sliders — shown only when free parameters are detected */}
                   <VariableSliders
@@ -1357,7 +1324,7 @@ const config = {
               </div>
             </m.div>
 
-            <div className="bg-linear-to-br/oklab from-background/80 to-card/80 p-4 rounded-lg border border-border">
+            <div className="border-t border-border pt-4">
               <h3 className="font-semibold text-foreground mb-2">Example Code</h3>
               <pre className="text-xs bg-background/80 text-foreground/80 p-3 rounded overflow-x-auto border border-border">
                 {`import { parseRelationSystem, compileRelationField } from '@nextcalc/math-engine';
@@ -1382,15 +1349,15 @@ const config = {
           <TabsContent value="3d-surface" className="space-y-4">
             <SurfaceEditor3D initialPreset="sinc" width={800} height={600} />
 
-            <div className="relative group p-4 rounded-lg bg-linear-to-br/oklab from-background/80 to-card/80 border border-border">
-              <p className="text-sm text-foreground/80 relative">
+            <section className="border-t border-border pt-4">
+              <p className="text-sm text-foreground/80">
                 <strong className="text-foreground">Features:</strong> 10 preset shapes (Sphere,
                 Sinc, Ripple, Saddle, Egg Carton, Monkey Saddle, Peaks, Gaussian, Torus, Helix) +
                 Custom equation editor.
               </p>
-            </div>
+            </section>
 
-            <div className="bg-linear-to-br/oklab from-background/80 to-card/80 p-4 rounded-lg border border-border">
+            <div className="border-t border-border pt-4">
               <h3 className="font-semibold text-foreground mb-2">Example Code</h3>
               <pre className="text-xs bg-background/80 text-foreground/80 p-3 rounded overflow-x-auto border border-border">
                 {`import { SurfaceEditor3D } from '@/components/plots/SurfaceEditor3D';
@@ -1419,89 +1386,62 @@ const config = {
           transition={{ delay: 0.4, duration: 0.5 }}
           className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6"
         >
-          <m.div
-            whileHover={{ y: -8, scale: 1.02 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300"
-          >
-            <div className="relative">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="p-2 rounded-lg bg-blue-500/20 border border-blue-500/40">
-                  <Zap className="size-5 text-blue-800 dark:text-blue-300" />
-                </div>
-                <h3 className="font-semibold text-blue-800 dark:text-blue-300">Performance</h3>
+          <section className="border-t border-border pt-4">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="p-2 rounded-lg bg-muted">
+                <Zap className="size-5 text-muted-foreground" aria-hidden="true" />
               </div>
-              <ul className="text-sm text-blue-800 dark:text-blue-200/80 space-y-2">
-                {[
-                  '60fps for 10k+ points (2D)',
-                  'Sub-50ms initialization',
-                  'Low memory footprint',
-                  'GPU-accelerated rendering',
-                ].map((t) => (
-                  <li key={t} className="flex items-center gap-2">
-                    <span className="size-1 rounded-full bg-blue-400" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
+              <h3 className="font-semibold text-foreground">Performance</h3>
             </div>
-          </m.div>
+            <ul className="text-sm text-muted-foreground space-y-2">
+              {[
+                '60fps for 10k+ points (2D)',
+                'Sub-50ms initialization',
+                'Low memory footprint',
+                'GPU-accelerated rendering',
+              ].map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
 
-          <m.div
-            whileHover={{ y: -8, scale: 1.02 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300"
-          >
-            <div className="relative">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="p-2 rounded-lg bg-emerald-500/20 border border-emerald-500/40">
-                  <Activity className="size-5 text-emerald-800 dark:text-emerald-300" />
-                </div>
-                <h3 className="font-semibold text-emerald-800 dark:text-emerald-300">Features</h3>
+          <section className="border-t border-border pt-4">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="p-2 rounded-lg bg-muted">
+                <Activity className="size-5 text-muted-foreground" aria-hidden="true" />
               </div>
-              <ul className="text-sm text-emerald-800 dark:text-emerald-200/80 space-y-2">
-                {[
-                  'Adaptive sampling',
-                  'Interactive controls',
-                  'Export to PNG/SVG/CSV',
-                  'Touch support',
-                ].map((t) => (
-                  <li key={t} className="flex items-center gap-2">
-                    <span className="size-1 rounded-full bg-emerald-400" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
+              <h3 className="font-semibold text-foreground">Features</h3>
             </div>
-          </m.div>
+            <ul className="text-sm text-muted-foreground space-y-2">
+              {[
+                'Adaptive sampling',
+                'Interactive controls',
+                'Export to PNG/SVG/CSV',
+                'Touch support',
+              ].map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
 
-          <m.div
-            whileHover={{ y: -8, scale: 1.02 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 transition-all duration-300"
-          >
-            <div className="relative">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="p-2 rounded-lg bg-purple-500/20 border border-purple-500/40">
-                  <Layers className="size-5 text-purple-800 dark:text-purple-300" />
-                </div>
-                <h3 className="font-semibold text-purple-800 dark:text-purple-300">Coordinates</h3>
+          <section className="border-t border-border pt-4">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="p-2 rounded-lg bg-muted">
+                <Layers className="size-5 text-muted-foreground" aria-hidden="true" />
               </div>
-              <ul className="text-sm text-purple-800 dark:text-purple-200/80 space-y-2">
-                {[
-                  'Cartesian (x, y)',
-                  'Polar (r, θ)',
-                  'Parametric (x(t), y(t))',
-                  '3D Surface (x, y, z)',
-                ].map((t) => (
-                  <li key={t} className="flex items-center gap-2">
-                    <span className="size-1 rounded-full bg-purple-400" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
+              <h3 className="font-semibold text-foreground">Coordinates</h3>
             </div>
-          </m.div>
+            <ul className="text-sm text-muted-foreground space-y-2">
+              {[
+                'Cartesian (x, y)',
+                'Polar (r, θ)',
+                'Parametric (x(t), y(t))',
+                '3D Surface (x, y, z)',
+              ].map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
         </m.div>
       </div>
     </div>

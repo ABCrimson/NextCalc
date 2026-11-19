@@ -60,6 +60,15 @@ const STRICT_GAP_PX = 6;
 /** Most lines per axis of the grid behind parametric and axis-less relation plots, as in webgl-2d: about ten, as a nice 1/2/5 step allows. */
 const SIMPLE_GRID_LINES = 10;
 
+/** Tick-label font size in canvas pixels (the `ctx.font` line of drawTickLabels reads it). */
+const TICK_FONT_PX = 10;
+/** Least gap, in canvas pixels, between a tick label and the canvas edge (ruling 77). */
+const TICK_EDGE_PAD_PX = 2;
+
+function clamp(value: number, lo: number, hi: number): number {
+  return Math.min(Math.max(value, lo), hi);
+}
+
 /** `color` with its alpha scaled by `opacity`. */
 function withOpacity(color: RGBA, opacity: number): RGBA {
   return { ...color, a: color.a * opacity };
@@ -355,37 +364,55 @@ export class Canvas2DRenderer implements IRenderer {
     this.drawTickLabels(vp, config.xAxis, config.yAxis);
   }
 
-  /** Draw tick labels for axes */
+  /**
+   * Draw tick labels for axes. Every label lies inside the canvas (ruling 77): an x label is
+   * centred on its tick unless that would cross an edge, then it is shifted inward; a y label
+   * sits left of the axis, or right of it when the axis is too close to the left edge for the
+   * label's width; a y label's centre keeps half the font size from the top and bottom edges.
+   */
   private drawTickLabels(
     vp: Omit<Viewport, 'zMin' | 'zMax'>,
     xAxis: Plot2DCartesianConfig['xAxis'],
     yAxis: Plot2DCartesianConfig['yAxis'],
   ): void {
     const ctx = this.ctx!;
+    const { width, height } = this.canvas;
     ctx.fillStyle = rgbaToString(this.theme.label);
-    ctx.font = `10px ${this.theme.fonts.mono}`;
+    ctx.font = `${TICK_FONT_PX}px ${this.theme.fonts.mono}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
     // X tick labels
     if (xAxis.ticks.enabled) {
-      const y0 = Math.min(Math.max(this.worldToCanvasY(0, vp), 0), this.canvas.height - 15);
+      const y0 = Math.min(Math.max(this.worldToCanvasY(0, vp), 0), height - 15);
       for (const x of gridLines(vp.xMin, vp.xMax, xAxis.grid.majorStep)) {
         if (Math.abs(x) < 1e-10) continue;
-        const cx = this.worldToCanvasX(x, vp);
-        ctx.fillText(xAxis.ticks.format(x), cx, y0 + 4);
+        const text = xAxis.ticks.format(x);
+        const half = ctx.measureText(text).width / 2;
+        const lo = half + TICK_EDGE_PAD_PX;
+        const hi = width - half - TICK_EDGE_PAD_PX;
+        const cx = lo > hi ? width / 2 : clamp(this.worldToCanvasX(x, vp), lo, hi);
+        ctx.fillText(text, cx, y0 + 4);
       }
     }
 
     // Y tick labels
     if (yAxis.ticks.enabled) {
-      ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      const x0 = Math.min(Math.max(this.worldToCanvasX(0, vp), 15), this.canvas.width - 15);
+      const x0 = Math.min(Math.max(this.worldToCanvasX(0, vp), 15), width - 15);
+      const halfHeight = TICK_FONT_PX / 2 + TICK_EDGE_PAD_PX;
       for (const y of gridLines(vp.yMin, vp.yMax, yAxis.grid.majorStep)) {
         if (Math.abs(y) < 1e-10) continue;
-        const cy = this.worldToCanvasY(y, vp);
-        ctx.fillText(yAxis.ticks.format(y), x0 - 4, cy);
+        const text = yAxis.ticks.format(y);
+        const w = ctx.measureText(text).width;
+        const cy = clamp(this.worldToCanvasY(y, vp), halfHeight, height - halfHeight);
+        if (x0 - 4 - w >= TICK_EDGE_PAD_PX) {
+          ctx.textAlign = 'right';
+          ctx.fillText(text, x0 - 4, cy);
+        } else {
+          ctx.textAlign = 'left';
+          ctx.fillText(text, Math.min(x0 + 4, width - w - TICK_EDGE_PAD_PX), cy);
+        }
       }
     }
   }

@@ -125,4 +125,28 @@ describe('AxisLabels', () => {
       '1001.5',
     ]);
   });
+
+  // Ruling 77: an edge tick is anchored inward, never centred on the overlay edge where the
+  // plot frame would cut it in half.
+  it('anchors the first and last ticks inside the overlay', () => {
+    const { container } = render(
+      <AxisLabels viewport={{ xMin: 0, xMax: 10, yMin: 0, yMax: 10 }} width={400} height={340} />,
+    );
+    const transformOf = (axis: 'x' | 'y', text: string): string => {
+      const tick = Array.from(
+        container.querySelectorAll<HTMLElement>(`[data-tick-axis="${axis}"]`),
+      ).find((el) => el.textContent === text);
+      expect(tick, `${axis} ${text}`).toBeDefined();
+      return tick?.style.transform ?? '';
+    };
+    // Step 2 on 400 px (calculateAdaptiveStep): x ticks 0, 2, ..., 10 at 0, 80, ..., 400 px.
+    expect(transformOf('x', '0')).toBe('translateX(0)');
+    expect(transformOf('x', '4')).toBe('translateX(-50%)');
+    expect(transformOf('x', '10')).toBe('translateX(-100%)');
+    // Step 2 on 340 px: y 10 at the top (0 px), y 0 at the bottom (340 px).
+    expect(transformOf('y', '10')).toBe('translateY(0)');
+    expect(transformOf('y', '4')).toBe('translateY(-50%)');
+    expect(transformOf('y', '0')).toBe('translateY(-100%)');
+    expect(container.innerHTML).not.toMatch(/cyan-/);
+  });
 });

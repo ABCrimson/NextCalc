@@ -456,3 +456,68 @@ describe('Canvas2DRenderer theme and line widths (plot-engine-18, plot-engine-29
     }
   });
 });
+
+describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
+  /** Logs each fillText with the textAlign in force; measureText gives 6 px per character. */
+  function labelRecorder() {
+    const labels: Array<{ text: string; x: number; y: number; align: string }> = [];
+    let align = 'start';
+    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (_target, key) => {
+        if (key === 'measureText') return (text: string) => ({ width: 6 * text.length });
+        if (key === 'fillText') {
+          return (text: string, x: number, y: number) => {
+            labels.push({ text, x, y, align });
+          };
+        }
+        return typeof key === 'string' ? () => undefined : undefined;
+      },
+      set: (_target, key, value) => {
+        if (key === 'textAlign') align = String(value);
+        return true;
+      },
+    });
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, labels };
+  }
+
+  it('keeps every tick label inside the canvas when the axes sit on its edges', async () => {
+    const { ctx, labels } = labelRecorder();
+    const canvas = {
+      width: 400,
+      height: 300,
+      getContext: () => ctx,
+    } as unknown as HTMLCanvasElement;
+    const renderer = new Canvas2DRenderer(canvas);
+    await renderer.initialize();
+    const axis = (): AxisConfig => ({
+      ...noGridAxis(1),
+      ticks: { enabled: true, format: (v: number) => v.toFixed(1) },
+    });
+    // Both axes sit on the canvas edges: x = 0 at the left, y = 0 at the bottom.
+    renderer.render({
+      type: '2d-cartesian',
+      functions: [],
+      viewport: { xMin: 0, xMax: 10, yMin: 0, yMax: 10 },
+      xAxis: axis(),
+      yAxis: axis(),
+    } as unknown as Plot2DCartesianConfig);
+
+    const xLabels = labels.filter((l) => l.align === 'center');
+    const yLabels = labels.filter((l) => l.align !== 'center');
+    expect(xLabels.map((l) => l.text)).toContain('10.0');
+    expect(yLabels.map((l) => l.text)).toContain('10.0');
+    for (const { text, x } of xLabels) {
+      const half = (6 * text.length) / 2;
+      expect(x - half, `x ${text}`).toBeGreaterThanOrEqual(0);
+      expect(x + half, `x ${text}`).toBeLessThanOrEqual(400);
+    }
+    for (const { text, x, y, align } of yLabels) {
+      const w = 6 * text.length;
+      const left = align === 'right' ? x - w : x;
+      expect(left, `y ${text}`).toBeGreaterThanOrEqual(0);
+      expect(left + w, `y ${text}`).toBeLessThanOrEqual(400);
+      expect(y - 5, `y ${text}`).toBeGreaterThanOrEqual(0); // 10 px font, middle baseline
+      expect(y + 5, `y ${text}`).toBeLessThanOrEqual(300);
+    }
+  });
+});

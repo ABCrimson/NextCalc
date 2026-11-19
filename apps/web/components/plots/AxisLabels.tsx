@@ -70,6 +70,16 @@ function calculateAdaptiveStep(
 /** Upper bound on ticks per axis; keeps extreme viewports from flooding the DOM. */
 const MAX_TICKS = 200;
 
+/** A tick closer than this to an overlay edge is anchored inward instead of centred (ruling 77). */
+const EDGE_PX = 24;
+
+/** Centred on its tick, except near an edge, where the label's own edge sits on the tick. */
+function edgeShift(position: number, size: number): '0' | '-50%' | '-100%' {
+  if (position <= EDGE_PX) return '0';
+  if (position >= size - EDGE_PX) return '-100%';
+  return '-50%';
+}
+
 interface Tick {
   value: number;
   label: string;
@@ -118,13 +128,11 @@ function formatTick(value: number, step: number): string {
 
 const TICK_CLASS = `
   absolute text-xs font-mono text-foreground
-  px-2 py-0.5 rounded
-  border border-cyan-500/30 bg-background
+  px-1 py-0.5 bg-background
 `;
 
 const AXIS_NAME_CLASS = `
-  absolute text-sm font-semibold px-3 py-1.5 rounded-lg
-  border border-cyan-500/40 bg-card text-foreground
+  absolute text-sm font-semibold px-2 py-1 bg-background text-foreground
 `;
 
 /**
@@ -200,7 +208,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
           style={{
             left: `${tick.position}px`,
             top: `${Math.min(xAxisY + 4, height - 20)}px`,
-            transform: 'translateX(-50%)',
+            transform: `translateX(${edgeShift(tick.position, width)})`,
           }}
         >
           <span className="font-medium text-foreground">{tick.label}</span>
@@ -215,7 +223,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
           style={{
             left: `${Math.max(yAxisX + 4, 4)}px`,
             top: `${tick.position}px`,
-            transform: 'translateY(-50%)',
+            transform: `translateY(${edgeShift(tick.position, height)})`,
           }}
         >
           <span className="font-medium text-foreground">{tick.label}</span>

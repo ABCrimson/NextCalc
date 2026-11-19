@@ -2,7 +2,7 @@
 
 /**
  * Modernized container component for plots with enhanced loading, error states, and error boundaries
- * Features: skeleton screens, responsive layouts, ruled paper cards
+ * Features: skeleton screens, responsive layouts, ruled sections
  * Accessibility: ARIA roles and live regions for loading and error states
  * @module components/plots/PlotContainer
  */
@@ -88,17 +88,11 @@ function PlotSkeleton() {
       variants={skeletonVariants}
       initial="hidden"
       animate="visible"
-      className="
-        relative rounded-xl p-6 border border-border
-        overflow-hidden bg-card
-      "
+      className="relative p-6 border-t border-border"
       role="status"
       aria-live="polite"
       aria-label={t('loadingAria')}
     >
-      {/* Static gradient tint */}
-      <div className="absolute inset-0 bg-linear-to-br/oklab from-cyan-500/5 via-purple-500/5 to-blue-500/5" />
-
       <div className="relative space-y-4">
         {/* Header skeleton */}
         <m.div variants={skeletonItemVariants} className="flex items-center justify-between">
@@ -142,18 +136,11 @@ function PlotError({ error, onRetry }: { error: string | null; onRetry?: () => v
       variants={errorVariants}
       initial="hidden"
       animate="visible"
-      className="
-        relative rounded-xl p-8
-        bg-background border border-foreground
-        overflow-hidden
-      "
+      className="relative p-8 border-t border-foreground"
       role="alert"
       aria-live="assertive"
       aria-atomic="true"
     >
-      {/* Subtle static gradient tint */}
-      <div className="absolute inset-0 bg-linear-to-br/oklab from-red-500/5 to-pink-500/5" />
-
       <div className="relative text-center max-w-md mx-auto">
         {/* Error icon with animation */}
         <m.div
@@ -228,7 +215,7 @@ class PlotErrorBoundary extends Component<
 
 /**
  * Modernized Plot Container Component
- * Ruled paper card with responsive layouts and accessibility features
+ * Ruled section with responsive layouts and accessibility features
  */
 export function PlotContainer({
   children,
@@ -252,13 +239,8 @@ export function PlotContainer({
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3 }}
-            className="
-              relative p-4 rounded-xl border border-border bg-card
-            "
+            className="border-t border-border pt-4"
           >
-            {/* Subtle gradient overlay */}
-            <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-cyan-500/3 to-purple-500/3 pointer-events-none" />
-
             <div className="relative">
               {title && (
                 <div className="flex items-center gap-2 mb-2">
@@ -307,18 +289,8 @@ export function PlotContainer({
             >
               <PlotErrorBoundary>
                 <Suspense fallback={<PlotSkeleton />}>
-                  <div
-                    className="
-                      relative rounded-xl border border-border
-                      overflow-hidden bg-card
-                    "
-                  >
-                    {/* Subtle gradient overlay for depth */}
-                    <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-cyan-500/5 via-transparent to-purple-500/5 pointer-events-none" />
-
-                    {/* Content */}
-                    <div className="relative">{children}</div>
-                  </div>
+                  {/* Ruled section: the plot frame clips nothing, so edge tick labels stay whole */}
+                  <div className="relative">{children}</div>
                 </Suspense>
               </PlotErrorBoundary>
             </m.div>
