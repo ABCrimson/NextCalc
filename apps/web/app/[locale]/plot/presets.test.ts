@@ -1,0 +1,45 @@
+/**
+ * /plot presets carry series indices, never colours (spec 6.3 acceptance 9, ruling 98, design-system-ux-28).
+ * The presets live in the page file, which may export only page fields, so the test reads its source.
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { WEB_ROOT } from '@/test/design/colour-math';
+import { HEX } from '@/test/design/raw-colour';
+
+const SOURCE = readFileSync(path.join(WEB_ROOT, 'app', '[locale]', 'plot', 'page.tsx'), 'utf8');
+
+/** The preset block: from the cartesian presets to the relation presets (relations carry expressions only). */
+function presetBlock(): string {
+  const start = SOURCE.indexOf('const CARTESIAN_PRESETS');
+  const end = SOURCE.indexOf('const RELATION_PRESETS');
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  return SOURCE.slice(start, end);
+}
+
+describe('/plot presets (acceptance 9)', () => {
+  it('holds no hex colour literal anywhere in the page', () => {
+    expect([...SOURCE.matchAll(HEX)].map((m) => m[0])).toEqual([]);
+  });
+
+  it('gives every preset function a series index from 1 to 8 and no colour', () => {
+    const block = presetBlock();
+    const ids = [...block.matchAll(/\bid: '/g)].length;
+    const series = [...block.matchAll(/\bseries: (\d+)/g)].map((m) => Number(m[1]));
+    expect(ids).toBe(40); // 10 cartesian + 10 polar + 10 parametric x 2
+    expect(series).toHaveLength(ids);
+    for (const n of series) {
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(n).toBeLessThanOrEqual(8);
+    }
+    expect(block).not.toMatch(/\bcolor:/);
+  });
+
+  it('draws each function from its series and shows the legend on the cartesian and polar plots', () => {
+    expect(SOURCE.match(/functionLineStyle\(/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(SOURCE.match(/<PlotLegend\b/g)).toHaveLength(2);
+    expect(SOURCE).toContain('usePlotTheme()');
+  });
+});

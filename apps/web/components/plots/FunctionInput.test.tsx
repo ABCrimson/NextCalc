@@ -7,18 +7,51 @@
  * is mocked globally (test/setup.ts) to return message keys.
  */
 
-import { render, screen } from '@testing-library/react';
+import type { PlotThemeSpec } from '@nextcalc/plot-engine';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type FunctionDefinition, FunctionInput } from './FunctionInput';
+import {
+  type FunctionDefinition,
+  FunctionInput,
+  functionLegendEntries,
+  functionLineStyle,
+  nextSeries,
+} from './FunctionInput';
+import { PlotLegend } from './PlotLegend';
+
+/** A resolved plot theme as the probe helper returns it: rgb() strings (E15). */
+const { THEME } = vi.hoisted(() => ({
+  THEME: {
+    scheme: 'light',
+    paper: 'rgb(250, 249, 246)',
+    grid: 'rgba(38, 41, 51, 0.07)',
+    gridMajor: 'rgba(38, 41, 51, 0.12)',
+    axisInk: 'rgb(101, 106, 117)',
+    labelInk: 'rgb(101, 106, 117)',
+    series: [
+      'rgb(37, 99, 235)',
+      'rgb(180, 83, 9)',
+      'rgb(126, 34, 206)',
+      'rgb(14, 116, 144)',
+      'rgb(77, 124, 15)',
+      'rgb(91, 33, 182)',
+      'rgb(190, 18, 60)',
+      'rgb(3, 105, 161)',
+    ],
+    fonts: { sans: 'sans-serif', mono: 'monospace' },
+  } satisfies PlotThemeSpec,
+}));
+
+vi.mock('@/lib/plot/plot-theme', () => ({ usePlotTheme: () => THEME }));
 
 function makeFn(overrides: Partial<FunctionDefinition> = {}): FunctionDefinition {
   return {
     id: 'f1',
     expression: '',
     label: 'f1(x)',
-    color: '#2563eb',
+    series: 1,
     isValid: false,
     ...overrides,
   };
@@ -159,5 +192,69 @@ describe('FunctionInput', () => {
 
     expect(onChange).toHaveBeenCalledTimes(2);
     expect(input).toHaveValue('x');
+  });
+
+  it('shows the series token colour on the swatch when no colour was picked', () => {
+    render(<FunctionInput functions={[makeFn({ series: 1 })]} onChange={vi.fn()} />);
+    expect(screen.getByLabelText(/^functionPanel\.colorLabel/)).toHaveValue('#2563eb');
+  });
+
+  it('lets a picked colour win over the series token', () => {
+    const onChange = vi.fn();
+    render(<Harness initial={[makeFn({ series: 3, color: '#ff8800' })]} spy={onChange} />);
+    const swatch = screen.getByLabelText(/^functionPanel\.colorLabel/);
+    expect(swatch).toHaveValue('#ff8800');
+
+    fireEvent.change(swatch, { target: { value: '#00aa55' } });
+    const row = ((onChange.mock.calls.at(-1)?.[0] ?? []) as FunctionDefinition[])[0];
+    expect(row).toMatchObject({ series: 3, color: '#00aa55' });
+  });
+
+  it('adds a row on the first free series with no colour', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Harness
+        initial={[makeFn({ id: 'a', series: 1 }), makeFn({ id: 'b', series: 3 })]}
+        spy={onChange}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'functionPanel.addButton' }));
+
+    const added = ((onChange.mock.calls.at(-1)?.[0] ?? []) as FunctionDefinition[])[2];
+    expect(added?.series).toBe(2);
+    expect(added !== undefined && 'color' in added).toBe(false);
+    expect(nextSeries([1, 2, 3, 4, 5, 6, 7, 8].map((series) => ({ series })))).toBe(1);
+  });
+
+  it('draws a row in its series colour and dash, the picked colour keeping the dash', () => {
+    expect(functionLineStyle({ series: 4 }, THEME)).toEqual({
+      width: 2,
+      color: 'rgb(14, 116, 144)',
+      dash: [8, 3, 2, 3],
+    });
+    expect(functionLineStyle({ series: 2, color: '#ff8800' }, THEME)).toEqual({
+      width: 2,
+      color: '#ff8800',
+      dash: [6, 3],
+    });
+    expect(functionLineStyle({ series: 1 }, null)).toEqual({
+      width: 2,
+      color: 'transparent',
+      dash: [],
+    });
+  });
+
+  it('gives the legend one entry per plotted function, two for the initial /plot state', () => {
+    const entries = functionLegendEntries([
+      makeFn({ id: 'default-1', label: 'sin(x)', series: 1 }),
+      makeFn({ id: 'default-2', label: 'cos(x)', series: 2, color: '#ff8800' }),
+    ]);
+    expect(entries).toEqual([
+      { label: 'sin(x)', series: 1 },
+      { label: 'cos(x)', series: 2, color: '#ff8800' },
+    ]);
+    const { container } = render(<PlotLegend entries={entries} theme={THEME} />);
+    expect(container.querySelectorAll('svg')).toHaveLength(2);
   });
 });

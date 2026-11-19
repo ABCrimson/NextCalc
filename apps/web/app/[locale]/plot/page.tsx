@@ -30,11 +30,18 @@ import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { VariableSliders } from '@/components/plot/variable-sliders';
-import { type FunctionDefinition, FunctionInput } from '@/components/plots/FunctionInput';
+import {
+  type FunctionDefinition,
+  FunctionInput,
+  functionCssColor,
+  functionLegendEntries,
+  functionLineStyle,
+} from '@/components/plots/FunctionInput';
 import { Plot2D } from '@/components/plots/Plot2D';
 import { type AnalysisFunction, PlotAnalysisPanel } from '@/components/plots/PlotAnalysisPanel';
 import { PlotContainer } from '@/components/plots/PlotContainer';
 import { PlotExportToolbar } from '@/components/plots/PlotExportToolbar';
+import { PlotLegend } from '@/components/plots/PlotLegend';
 import {
   type PolarAnalysisFunction,
   PolarAnalysisPanel,
@@ -48,6 +55,7 @@ import { DataRegressionTab } from '@/components/plots/regression/DataRegressionT
 import { buildRelationConfig } from '@/components/plots/relation-config';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { usePlotTheme } from '@/lib/plot/plot-theme';
 
 // The 3D surface editor pulls in three.js; load it only when its tab renders.
 const SurfaceEditor3D = dynamic(
@@ -80,40 +88,38 @@ const CARTESIAN_PRESETS: CartesianPreset[] = [
   {
     label: 'sin(x)',
     functions: [
-      { id: 'cart-sin', expression: 'sin(x)', label: 'sin(x)', color: '#2563eb', isValid: true },
+      { id: 'cart-sin', expression: 'sin(x)', label: 'sin(x)', series: 1, isValid: true },
     ],
   },
   {
     label: 'cos(x)',
     functions: [
-      { id: 'cart-cos', expression: 'cos(x)', label: 'cos(x)', color: '#dc2626', isValid: true },
+      { id: 'cart-cos', expression: 'cos(x)', label: 'cos(x)', series: 1, isValid: true },
     ],
   },
   {
     label: 'tan(x)',
     functions: [
-      { id: 'cart-tan', expression: 'tan(x)', label: 'tan(x)', color: '#ea580c', isValid: true },
+      { id: 'cart-tan', expression: 'tan(x)', label: 'tan(x)', series: 1, isValid: true },
     ],
   },
   {
     label: 'x²',
-    functions: [{ id: 'cart-x2', expression: 'x^2', label: 'x²', color: '#059669', isValid: true }],
+    functions: [{ id: 'cart-x2', expression: 'x^2', label: 'x²', series: 1, isValid: true }],
   },
   {
     label: 'x³',
-    functions: [{ id: 'cart-x3', expression: 'x^3', label: 'x³', color: '#7c3aed', isValid: true }],
+    functions: [{ id: 'cart-x3', expression: 'x^3', label: 'x³', series: 1, isValid: true }],
   },
   {
     label: 'sqrt(x)',
     functions: [
-      { id: 'cart-sqrt', expression: 'sqrt(x)', label: 'sqrt(x)', color: '#0891b2', isValid: true },
+      { id: 'cart-sqrt', expression: 'sqrt(x)', label: 'sqrt(x)', series: 1, isValid: true },
     ],
   },
   {
     label: '1/x',
-    functions: [
-      { id: 'cart-inv', expression: '1/x', label: '1/x', color: '#ec4899', isValid: true },
-    ],
+    functions: [{ id: 'cart-inv', expression: '1/x', label: '1/x', series: 1, isValid: true }],
   },
   {
     label: 'Gaussian',
@@ -122,7 +128,7 @@ const CARTESIAN_PRESETS: CartesianPreset[] = [
         id: 'cart-gauss',
         expression: 'exp(-x^2)',
         label: 'e^(−x²)',
-        color: '#f59e0b',
+        series: 1,
         isValid: true,
       },
     ],
@@ -134,7 +140,7 @@ const CARTESIAN_PRESETS: CartesianPreset[] = [
         id: 'cart-sinc',
         expression: 'sin(x)/x',
         label: 'sin(x)/x',
-        color: '#8b5cf6',
+        series: 1,
         isValid: true,
       },
     ],
@@ -142,7 +148,7 @@ const CARTESIAN_PRESETS: CartesianPreset[] = [
   {
     label: 'abs(x)',
     functions: [
-      { id: 'cart-abs', expression: 'abs(x)', label: 'abs(x)', color: '#10b981', isValid: true },
+      { id: 'cart-abs', expression: 'abs(x)', label: 'abs(x)', series: 1, isValid: true },
     ],
   },
 ];
@@ -155,7 +161,7 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-rose3',
         expression: 'cos(3*theta)',
         label: 'r=cos(3θ)',
-        color: '#8b5cf6',
+        series: 1,
         isValid: true,
       },
     ],
@@ -167,16 +173,14 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-cardioid',
         expression: '1 + cos(theta)',
         label: 'r=1+cos(θ)',
-        color: '#2563eb',
+        series: 1,
         isValid: true,
       },
     ],
   },
   {
     label: 'Spiral',
-    functions: [
-      { id: 'pol-spiral', expression: 'theta', label: 'r=θ', color: '#059669', isValid: true },
-    ],
+    functions: [{ id: 'pol-spiral', expression: 'theta', label: 'r=θ', series: 1, isValid: true }],
   },
   {
     label: 'Rose 4',
@@ -185,7 +189,7 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-rose4',
         expression: 'sin(2*theta)',
         label: 'r=sin(2θ)',
-        color: '#f59e0b',
+        series: 1,
         isValid: true,
       },
     ],
@@ -197,7 +201,7 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-circle',
         expression: '2*cos(theta)',
         label: 'r=2cos(θ)',
-        color: '#dc2626',
+        series: 1,
         isValid: true,
       },
     ],
@@ -209,7 +213,7 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-limacon',
         expression: '1 + 2*sin(theta)',
         label: 'r=1+2sin(θ)',
-        color: '#ec4899',
+        series: 1,
         isValid: true,
       },
     ],
@@ -221,7 +225,7 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-halfrose',
         expression: 'cos(theta/2)',
         label: 'r=cos(θ/2)',
-        color: '#ea580c',
+        series: 1,
         isValid: true,
       },
     ],
@@ -233,16 +237,14 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-sin2',
         expression: 'sin(theta)^2',
         label: 'r=sin²(θ)',
-        color: '#0891b2',
+        series: 1,
         isValid: true,
       },
     ],
   },
   {
     label: '1/θ',
-    functions: [
-      { id: 'pol-hyp', expression: '1/theta', label: 'r=1/θ', color: '#7c3aed', isValid: true },
-    ],
+    functions: [{ id: 'pol-hyp', expression: '1/theta', label: 'r=1/θ', series: 1, isValid: true }],
   },
   {
     label: 'Rose 2+3',
@@ -251,7 +253,7 @@ const POLAR_PRESETS: PolarPreset[] = [
         id: 'pol-rose23',
         expression: '2 + sin(3*theta)',
         label: 'r=2+sin(3θ)',
-        color: '#10b981',
+        series: 1,
         isValid: true,
       },
     ],
@@ -262,28 +264,28 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
   {
     label: 'Circle',
     xFunctions: [
-      { id: 'par-cir-x', expression: 'sin(t)', label: 'x(t)', color: '#2563eb', isValid: true },
+      { id: 'par-cir-x', expression: 'sin(t)', label: 'x(t)', series: 1, isValid: true },
     ],
     yFunctions: [
-      { id: 'par-cir-y', expression: 'cos(t)', label: 'y(t)', color: '#2563eb', isValid: true },
+      { id: 'par-cir-y', expression: 'cos(t)', label: 'y(t)', series: 1, isValid: true },
     ],
   },
   {
     label: 'Lissajous',
     xFunctions: [
-      { id: 'par-lis-x', expression: '2*cos(t)', label: 'x(t)', color: '#8b5cf6', isValid: true },
+      { id: 'par-lis-x', expression: '2*cos(t)', label: 'x(t)', series: 1, isValid: true },
     ],
     yFunctions: [
-      { id: 'par-lis-y', expression: 'sin(2*t)', label: 'y(t)', color: '#8b5cf6', isValid: true },
+      { id: 'par-lis-y', expression: 'sin(2*t)', label: 'y(t)', series: 1, isValid: true },
     ],
   },
   {
     label: 'Spiral',
     xFunctions: [
-      { id: 'par-spi-x', expression: 't*cos(t)', label: 'x(t)', color: '#059669', isValid: true },
+      { id: 'par-spi-x', expression: 't*cos(t)', label: 'x(t)', series: 1, isValid: true },
     ],
     yFunctions: [
-      { id: 'par-spi-y', expression: 't*sin(t)', label: 'y(t)', color: '#059669', isValid: true },
+      { id: 'par-spi-y', expression: 't*sin(t)', label: 'y(t)', series: 1, isValid: true },
     ],
   },
   {
@@ -293,7 +295,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-crd-x',
         expression: 'cos(t)*(1-cos(t))',
         label: 'x(t)',
-        color: '#dc2626',
+        series: 1,
         isValid: true,
       },
     ],
@@ -302,7 +304,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-crd-y',
         expression: 'sin(t)*(1-cos(t))',
         label: 'y(t)',
-        color: '#dc2626',
+        series: 1,
         isValid: true,
       },
     ],
@@ -310,19 +312,19 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
   {
     label: 'Astroid',
     xFunctions: [
-      { id: 'par-ast-x', expression: 'cos(t)^3', label: 'x(t)', color: '#ea580c', isValid: true },
+      { id: 'par-ast-x', expression: 'cos(t)^3', label: 'x(t)', series: 1, isValid: true },
     ],
     yFunctions: [
-      { id: 'par-ast-y', expression: 'sin(t)^3', label: 'y(t)', color: '#ea580c', isValid: true },
+      { id: 'par-ast-y', expression: 'sin(t)^3', label: 'y(t)', series: 1, isValid: true },
     ],
   },
   {
     label: 'Cycloid',
     xFunctions: [
-      { id: 'par-cyc-x', expression: 't - sin(t)', label: 'x(t)', color: '#f59e0b', isValid: true },
+      { id: 'par-cyc-x', expression: 't - sin(t)', label: 'x(t)', series: 1, isValid: true },
     ],
     yFunctions: [
-      { id: 'par-cyc-y', expression: '1 - cos(t)', label: 'y(t)', color: '#f59e0b', isValid: true },
+      { id: 'par-cyc-y', expression: '1 - cos(t)', label: 'y(t)', series: 1, isValid: true },
     ],
   },
   {
@@ -332,7 +334,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-epi-x',
         expression: '3*cos(t) - cos(3*t)',
         label: 'x(t)',
-        color: '#ec4899',
+        series: 1,
         isValid: true,
       },
     ],
@@ -341,7 +343,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-epi-y',
         expression: '3*sin(t) - sin(3*t)',
         label: 'y(t)',
-        color: '#ec4899',
+        series: 1,
         isValid: true,
       },
     ],
@@ -353,7 +355,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-hyp-x',
         expression: '2*cos(t) + cos(2*t)',
         label: 'x(t)',
-        color: '#0891b2',
+        series: 1,
         isValid: true,
       },
     ],
@@ -362,7 +364,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-hyp-y',
         expression: '2*sin(t) - sin(2*t)',
         label: 'y(t)',
-        color: '#0891b2',
+        series: 1,
         isValid: true,
       },
     ],
@@ -374,7 +376,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-ros-x',
         expression: 'cos(3*t)*cos(t)',
         label: 'x(t)',
-        color: '#7c3aed',
+        series: 1,
         isValid: true,
       },
     ],
@@ -383,7 +385,7 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
         id: 'par-ros-y',
         expression: 'cos(3*t)*sin(t)',
         label: 'y(t)',
-        color: '#7c3aed',
+        series: 1,
         isValid: true,
       },
     ],
@@ -391,14 +393,14 @@ const PARAMETRIC_PRESETS: ParametricPreset[] = [
   {
     label: 'Figure-8',
     xFunctions: [
-      { id: 'par-fig-x', expression: 'sin(t)', label: 'x(t)', color: '#10b981', isValid: true },
+      { id: 'par-fig-x', expression: 'sin(t)', label: 'x(t)', series: 1, isValid: true },
     ],
     yFunctions: [
       {
         id: 'par-fig-y',
         expression: 'sin(t)*cos(t)',
         label: 'y(t)',
-        color: '#10b981',
+        series: 1,
         isValid: true,
       },
     ],
@@ -490,6 +492,7 @@ function PresetGroup({ label, children }: { label: string; children: ReactNode }
 
 export default function PlotsExamplesPage() {
   const t = useTranslations('plots');
+  const plotTheme = usePlotTheme();
   const [activeTab, setActiveTab] = useState('2d-cartesian');
 
   // Renderers for PNG export, set by Plot2D's onRendererReady callback.
@@ -516,8 +519,8 @@ export default function PlotsExamplesPage() {
 
   // Custom function state
   const [customFunctions, setCustomFunctions] = useState<FunctionDefinition[]>([
-    { id: 'default-1', expression: 'sin(x)', label: 'sin(x)', color: '#2563eb', isValid: true },
-    { id: 'default-2', expression: 'cos(x)', label: 'cos(x)', color: '#dc2626', isValid: true },
+    { id: 'default-1', expression: 'sin(x)', label: 'sin(x)', series: 1, isValid: true },
+    { id: 'default-2', expression: 'cos(x)', label: 'cos(x)', series: 2, isValid: true },
   ]);
 
   const [polarFunctions, setPolarFunctions] = useState<FunctionDefinition[]>([
@@ -525,7 +528,7 @@ export default function PlotsExamplesPage() {
       id: 'polar-1',
       expression: '2 + sin(5*theta)',
       label: 'Rose curve',
-      color: '#8b5cf6',
+      series: 1,
       isValid: true,
     },
   ]);
@@ -535,7 +538,7 @@ export default function PlotsExamplesPage() {
       id: 'param-x-1',
       expression: 'cos(t) * (2 + cos(5 * t))',
       label: 'x(t)',
-      color: '#059669',
+      series: 1,
       isValid: true,
     },
   ]);
@@ -545,7 +548,7 @@ export default function PlotsExamplesPage() {
       id: 'param-y-1',
       expression: 'sin(t) * (2 + cos(5 * t))',
       label: 'y(t)',
-      color: '#059669',
+      series: 1,
       isValid: true,
     },
   ]);
@@ -555,7 +558,7 @@ export default function PlotsExamplesPage() {
       id: 'relation-1',
       expression: 'x^2 + y^2 = 25',
       label: 'R1',
-      color: RELATION_COLORS[0] ?? '#06b6d4',
+      color: RELATION_COLORS[0],
       isValid: true,
       relationCount: 1,
     },
@@ -605,7 +608,7 @@ export default function PlotsExamplesPage() {
           id: `${preset.label}-${index}`,
           expression,
           label: `R${index + 1}`,
-          color: RELATION_COLORS[index % RELATION_COLORS.length] ?? '#06b6d4',
+          color: RELATION_COLORS[index % RELATION_COLORS.length] ?? RELATION_COLORS[0],
           isValid: true,
           relationCount,
         };
@@ -614,32 +617,38 @@ export default function PlotsExamplesPage() {
     setActiveRelation(preset.label);
   }, []);
 
+  // The rows that plot: valid and non-empty. The curves, the analysis panels and the legend share them.
+  const plottedCartesian = useMemo(
+    () => customFunctions.filter((fn) => fn.isValid && fn.expression.trim()),
+    [customFunctions],
+  );
+  const plottedPolar = useMemo(
+    () => polarFunctions.filter((fn) => fn.isValid && fn.expression.trim()),
+    [polarFunctions],
+  );
+
   // Convert custom functions to plot config functions
   const customPlotFunctions = useMemo(() => {
-    return customFunctions
-      .filter((fn) => fn.isValid && fn.expression.trim())
-      .map((fn) => ({
-        fn: (x: number) => {
-          const result = evaluate(fn.expression, { variables: { x, ...cartesianSliderValues } });
-          return result.success ? Number(result.value) : NaN;
-        },
-        label: fn.label,
-        style: { line: { width: 2, color: fn.color } },
-      }));
-  }, [customFunctions, cartesianSliderValues]);
+    return plottedCartesian.map((fn) => ({
+      fn: (x: number) => {
+        const result = evaluate(fn.expression, { variables: { x, ...cartesianSliderValues } });
+        return result.success ? Number(result.value) : NaN;
+      },
+      label: fn.label,
+      style: { line: functionLineStyle(fn, plotTheme) },
+    }));
+  }, [plottedCartesian, cartesianSliderValues, plotTheme]);
 
   const customPolarPlotFunctions = useMemo(() => {
-    return polarFunctions
-      .filter((fn) => fn.isValid && fn.expression.trim())
-      .map((fn) => ({
-        fn: (theta: number) => {
-          const result = evaluate(fn.expression, { variables: { theta, ...polarSliderValues } });
-          return result.success ? Number(result.value) : NaN;
-        },
-        label: fn.label,
-        style: { line: { width: 2, color: fn.color } },
-      }));
-  }, [polarFunctions, polarSliderValues]);
+    return plottedPolar.map((fn) => ({
+      fn: (theta: number) => {
+        const result = evaluate(fn.expression, { variables: { theta, ...polarSliderValues } });
+        return result.success ? Number(result.value) : NaN;
+      },
+      label: fn.label,
+      style: { line: functionLineStyle(fn, plotTheme) },
+    }));
+  }, [plottedPolar, polarSliderValues, plotTheme]);
 
   // Convert parametric functions to plot config
   const customParametricPlotFunctions = useMemo(() => {
@@ -652,7 +661,7 @@ export default function PlotsExamplesPage() {
           x: (t: number) => Math.cos(t) * (2 + Math.cos(5 * t)),
           y: (t: number) => Math.sin(t) * (2 + Math.cos(5 * t)),
           label: 'Parametric curve',
-          style: { line: { width: 2, color: '#059669' } },
+          style: { line: functionLineStyle({ series: 1 }, plotTheme) },
         },
       ];
     }
@@ -668,39 +677,35 @@ export default function PlotsExamplesPage() {
           return result.success ? Number(result.value) : NaN;
         },
         label: xFn.label || 'Parametric curve',
-        style: { line: { width: 2, color: xFn.color } },
+        style: { line: functionLineStyle(xFn, plotTheme) },
       },
     ];
-  }, [parametricFunctionsX, parametricFunctionsY, parametricSliderValues]);
+  }, [parametricFunctionsX, parametricFunctionsY, parametricSliderValues, plotTheme]);
 
   // Fix 4: Analysis panel functions — memoised AnalysisFunction arrays
   const cartesianAnalysisFunctions = useMemo<AnalysisFunction[]>(() => {
-    return customFunctions
-      .filter((fn) => fn.isValid && fn.expression.trim())
-      .map((fn) => ({
-        fn: (x: number) => {
-          const result = evaluate(fn.expression, { variables: { x, ...cartesianSliderValues } });
-          return result.success ? Number(result.value) : NaN;
-        },
-        label: fn.label,
-        color: fn.color,
-      }));
-  }, [customFunctions, cartesianSliderValues]);
+    return plottedCartesian.map((fn) => ({
+      fn: (x: number) => {
+        const result = evaluate(fn.expression, { variables: { x, ...cartesianSliderValues } });
+        return result.success ? Number(result.value) : NaN;
+      },
+      label: fn.label,
+      color: functionCssColor(fn),
+    }));
+  }, [plottedCartesian, cartesianSliderValues]);
 
   // Polar analysis functions — memoised PolarAnalysisFunction arrays
   const polarAnalysisFunctions = useMemo<PolarAnalysisFunction[]>(() => {
-    return polarFunctions
-      .filter((fn) => fn.isValid && fn.expression.trim())
-      .map((fn) => ({
-        fn: (theta: number) => {
-          const result = evaluate(fn.expression, { variables: { theta, ...polarSliderValues } });
-          return result.success ? Number(result.value) : NaN;
-        },
-        label: fn.label,
-        color: fn.color,
-        expression: fn.expression,
-      }));
-  }, [polarFunctions, polarSliderValues]);
+    return plottedPolar.map((fn) => ({
+      fn: (theta: number) => {
+        const result = evaluate(fn.expression, { variables: { theta, ...polarSliderValues } });
+        return result.success ? Number(result.value) : NaN;
+      },
+      label: fn.label,
+      color: functionCssColor(fn),
+      expression: fn.expression,
+    }));
+  }, [plottedPolar, polarSliderValues]);
 
   // Configs
   const cartesianConfig: Plot2DCartesianConfig = {
@@ -717,7 +722,12 @@ export default function PlotsExamplesPage() {
       min: -2 * Math.PI,
       max: 2 * Math.PI,
       scale: 'linear',
-      grid: { enabled: true, majorStep: Math.PI / 2, color: '#e5e7eb', opacity: 0.5 },
+      grid: {
+        enabled: true,
+        majorStep: Math.PI / 2,
+        color: plotTheme?.grid ?? 'transparent',
+        opacity: 1,
+      },
       ticks: {
         enabled: true,
         format: (v) => {
@@ -735,7 +745,7 @@ export default function PlotsExamplesPage() {
       min: -1.5,
       max: 1.5,
       scale: 'linear',
-      grid: { enabled: true, majorStep: 0.5, color: '#e5e7eb', opacity: 0.5 },
+      grid: { enabled: true, majorStep: 0.5, color: plotTheme?.grid ?? 'transparent', opacity: 1 },
       ticks: { enabled: true, format: (v) => Number(v.toPrecision(4)).toString() },
     },
     title: 'Cartesian Functions',
@@ -774,7 +784,12 @@ export default function PlotsExamplesPage() {
           min: RELATION_VIEWPORT.xMin,
           max: RELATION_VIEWPORT.xMax,
           scale: 'linear',
-          grid: { enabled: true, majorStep: 2, color: '#e5e7eb', opacity: 0.5 },
+          grid: {
+            enabled: true,
+            majorStep: 2,
+            color: plotTheme?.grid ?? 'transparent',
+            opacity: 1,
+          },
           ticks: { enabled: true, format: (v) => v.toFixed(0) },
         },
         yAxis: {
@@ -782,13 +797,18 @@ export default function PlotsExamplesPage() {
           min: RELATION_VIEWPORT.yMin,
           max: RELATION_VIEWPORT.yMax,
           scale: 'linear',
-          grid: { enabled: true, majorStep: 2, color: '#e5e7eb', opacity: 0.5 },
+          grid: {
+            enabled: true,
+            majorStep: 2,
+            color: plotTheme?.grid ?? 'transparent',
+            opacity: 1,
+          },
           ticks: { enabled: true, format: (v) => v.toFixed(0) },
         },
         title: t('relation.plotTitle'),
         sliderValues: relationSliderValues,
       }),
-    [relationDefinitions, relationSliderValues, t],
+    [relationDefinitions, relationSliderValues, t, plotTheme],
   );
 
   return (
@@ -956,6 +976,12 @@ export default function PlotsExamplesPage() {
                       onViewportChange={setCartesianViewport}
                     />
                   </div>
+                  {plotTheme !== null && (
+                    <PlotLegend
+                      entries={functionLegendEntries(plottedCartesian)}
+                      theme={plotTheme}
+                    />
+                  )}
                 </PlotContainer>
 
                 {/* Fix 4: Analysis panel */}
@@ -1062,6 +1088,9 @@ const config = {
                       onRendererReady={setPolarRenderer}
                     />
                   </div>
+                  {plotTheme !== null && (
+                    <PlotLegend entries={functionLegendEntries(plottedPolar)} theme={plotTheme} />
+                  )}
                 </PlotContainer>
 
                 {/* Polar analysis panel */}
@@ -1206,7 +1235,7 @@ const config = {
                           return r.success ? Number(r.value) : NaN;
                         },
                         label: `x(t): ${xFn.label || xFn.expression}`,
-                        color: xFn.color,
+                        color: functionCssColor(xFn),
                       });
                     }
                     if (yFn?.isValid && yFn.expression.trim()) {
@@ -1218,7 +1247,7 @@ const config = {
                           return r.success ? Number(r.value) : NaN;
                         },
                         label: `y(t): ${yFn.label || yFn.expression}`,
-                        color: yFn.color,
+                        color: functionCssColor(yFn),
                       });
                     }
                     return analysisFns.length > 0 ? (
