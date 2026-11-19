@@ -206,7 +206,7 @@ export class ComputeManager {
     }
   }
 
-  /** A Line-protocol message from the worker. Any answer proves the worker healthy: `restarts` resets. */
+  /** A Line-protocol message from the worker. A verify answer or a run's line.done proves the worker healthy: `restarts` resets. */
   private handleLineEvent(event: LineEvent): void {
     switch (event.type) {
       case 'verify.result':
@@ -438,7 +438,7 @@ export class ComputeManager {
     };
     void this.dispatchLineRun(request, opts.hardTimeoutMs ?? LINE_HARD_TIMEOUT_MS).catch(
       (error: unknown) => {
-        // Only a failed chunk load reaches here; the run cannot finish, and `done` must settle.
+        // A failed chunk load, or an onEvent that throws during a main-thread run, reaches here; `done` must settle.
         console.error('Line run failed:', error);
         this.finishLineRun(runId, 'timeout');
       },

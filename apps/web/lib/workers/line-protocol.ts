@@ -13,16 +13,16 @@ export type LineRequest =
       readonly runId: number;
       readonly input: string;
       readonly angleUnit: 'rad' | 'deg';
-      readonly viewDeadlineMs: number;
-    } // default 60
+      readonly viewDeadlineMs: number; // default 60
+    }
   | { readonly type: 'line.cancel'; readonly runId: number }
   | {
       readonly type: 'verify';
       readonly id: string;
       readonly operation: Operation;
       readonly args: Readonly<Record<string, string | number | boolean>>;
-      readonly options?: Omit<VerifyOptions, 'now'>;
-    }; // a function cannot be structured-cloned
+      readonly options?: Omit<VerifyOptions, 'now'>; // a function cannot be structured-cloned
+    };
 
 export type LineEvent =
   | {
