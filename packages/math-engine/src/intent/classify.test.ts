@@ -273,6 +273,11 @@ describe('classifyInput: procedure details (3.9.2)', () => {
       code: 'unknown-function',
       at: 1,
     });
+    expect(classifyInput('cos(1) + os(2)').intent).toEqual({
+      kind: 'error',
+      code: 'unknown-function',
+      at: 9,
+    });
     expect(classifyInput('foo (2)').intent).toEqual({ kind: 'error', code: 'generic', at: null });
   });
 
@@ -292,6 +297,21 @@ describe('classifyInput: procedure details (3.9.2)', () => {
       kind: 'error',
       code: 'unexpected-end',
       at: 8,
+    });
+    expect(classifyInput('x = 2)').intent).toEqual({
+      kind: 'error',
+      code: 'unexpected-token',
+      at: 5,
+    });
+    expect(classifyInput('x ≤ 2)').intent).toEqual({
+      kind: 'error',
+      code: 'unexpected-token',
+      at: 5,
+    });
+    expect(classifyInput('x ≥ 2)').intent).toEqual({
+      kind: 'error',
+      code: 'unexpected-token',
+      at: 5,
     });
   });
 
@@ -345,6 +365,11 @@ describe('classifyInput: procedure details (3.9.2)', () => {
       kind: 'error',
       code: 'unexpected-token',
       at: 5,
+    });
+    expect(classifyInput('xsin + sin').intent).toEqual({
+      kind: 'error',
+      code: 'unexpected-token',
+      at: 7,
     });
     expect(classifyInput('"a"').intent).toEqual({ kind: 'error', code: 'generic', at: null });
   });

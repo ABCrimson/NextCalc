@@ -8016,6 +8016,7 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     expect(classifyInput('x ?= foo(x)').intent).toEqual({ kind: 'error', code: 'unknown-function', at: 5 });
     expect(classifyInput('f(x) = foo(x)').intent).toEqual({ kind: 'error', code: 'unknown-function', at: 7 });
     expect(classifyInput('2foo(2)').intent).toEqual({ kind: 'error', code: 'unknown-function', at: 1 });
+    expect(classifyInput('cos(1) + os(2)').intent).toEqual({ kind: 'error', code: 'unknown-function', at: 9 });
     expect(classifyInput('foo (2)').intent).toEqual({ kind: 'error', code: 'generic', at: null });
   });
 
@@ -8024,6 +8025,9 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     expect(classifyInput('sin 30 +').intent).toEqual({ kind: 'error', code: 'unexpected-end', at: 8 });
     expect(classifyInput('x = 2 +').intent).toEqual({ kind: 'error', code: 'unexpected-end', at: 7 });
     expect(classifyInput('x ?= 2 +').intent).toEqual({ kind: 'error', code: 'unexpected-end', at: 8 });
+    expect(classifyInput('x = 2)').intent).toEqual({ kind: 'error', code: 'unexpected-token', at: 5 });
+    expect(classifyInput('x ≤ 2)').intent).toEqual({ kind: 'error', code: 'unexpected-token', at: 5 });
+    expect(classifyInput('x ≥ 2)').intent).toEqual({ kind: 'error', code: 'unexpected-token', at: 5 });
   });
 
   it('reports a decimal comma first, at the top level only', () => {
@@ -8048,6 +8052,7 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     expect(classifyInput('sin(x) + sin').intent).toEqual({ kind: 'error', code: 'unexpected-token', at: 9 });
     expect(classifyInput('sin (x) + sin').intent).toEqual({ kind: 'error', code: 'unexpected-token', at: 10 });
     expect(classifyInput('2 + 2sin').intent).toEqual({ kind: 'error', code: 'unexpected-token', at: 5 });
+    expect(classifyInput('xsin + sin').intent).toEqual({ kind: 'error', code: 'unexpected-token', at: 7 });
     expect(classifyInput('"a"').intent).toEqual({ kind: 'error', code: 'generic', at: null });
   });
 
