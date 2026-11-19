@@ -2,7 +2,8 @@
  * FunctionInput tests: rows added in quick succession get distinct ids, the
  * inline validation error is linked to its input (aria-describedby +
  * aria-invalid), the component is fully controlled by its `functions` prop,
- * and every edit reaches the parent. Rendering goes through a stateful parent
+ * every edit reaches the parent, and each row plots in its series (the swatch shows the series token until a
+ * colour is picked, new rows take the first free series, the line style and legend entries follow it). Rendering goes through a stateful parent
  * so typing builds up the way it does on a page. next-intl's useTranslations
  * is mocked globally (test/setup.ts) to return message keys.
  */
