@@ -219,7 +219,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
     (state.status === 'pending' || state.status === 'running') && viewsRunId !== state.runId;
 
   // Register row 34: from the first HTML until the example run settles, the example's frame holds the space its
-  // Read-as line and views take when settled, so nothing below moves when they land. Released when the run
+  // Read-as line and views take when settled, so nothing in view moves when they land. Released when the run
   // settles or the visitor edits; a cleared Line reserves nothing. Heights measured on the production build
   // (2026-11-19, 8 locales, widths 360 to 1536 px): the Read-as line 21.31 px everywhere; the views region
   // (Graph 426 + Roots 136 + Derivative 107.22 + two 24 px gaps) 717.22 px at every width from 640 px, and
