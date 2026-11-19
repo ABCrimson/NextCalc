@@ -45,4 +45,18 @@ export const MUST_REFUTE: readonly MustRefute[] = [
     },
     decidingCheck: 'roots.substitute',
   },
+  {
+    id: 'web-components-calculator-01',
+    operation: 'evaluate',
+    args: { expression: 'sin(30)', angleUnit: 'deg' },
+    claim: -0.9880316240928618,
+    decidingCheck: 'value.specialAngle',
+  },
+  {
+    id: 'web-components-calculator-02',
+    operation: 'evaluate',
+    args: { expression: 'log(100)', angleUnit: 'rad' },
+    claim: 2,
+    decidingCheck: 'value.dualEvaluation',
+  },
 ];

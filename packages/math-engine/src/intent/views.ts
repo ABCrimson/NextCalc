@@ -3,8 +3,11 @@
  * This file starts as the registry only; the value (Task 14), graph (Task 16), roots (Task 21) and derivative
  * (Task 23) views are appended to VIEW_SPECS in rank order. The worker, not `run`, decides to withhold a view.
  */
+import { evaluate } from '../parser/evaluator';
 import type { TraceParams, TraceRuleId } from '../trace/step-trace';
 import type { AngleUnit, Receipt, Verdict, Witness } from '../verify';
+import { certifiedValue, verifyEvaluation } from '../verify/evaluation';
+import { formatNumber } from '../verify/format';
 import type { Intent } from './classify';
 
 export const VIEW_IDS = ['value', 'exact', 'graph', 'roots', 'derivative', 'check'] as const;
@@ -111,8 +114,88 @@ export const VIEW_RANKS = {
 /** The graph window, x and the relation yWindow alike, fixed in 2.0 (spec 3.9.3). */
 export const LINE_WINDOW = [-10, 10] as const;
 
-/** Every view of 2.0 in rank order; each view task appends its constant (VALUE_VIEW, GRAPH_VIEW, ...). */
-export const VIEW_SPECS: readonly ViewSpec[] = [];
+/** A plain decimal as LaTeX: formatNumber's e-notation becomes `m\times 10^{k}`, Infinity `\infty`. */
+function decimalLatex(plain: string): string {
+  if (plain === 'Infinity' || plain === '-Infinity') return plain.replace('Infinity', '\\infty');
+  const m = /^(-?[0-9.]+)e([+-])([0-9]+)$/.exec(plain);
+  if (m === null) return plain;
+  return `${m[1] ?? ''}\\times 10^{${m[2] === '-' ? '-' : ''}${m[3] ?? ''}}`;
+}
+
+/**
+ * The value view's display (spec 3.9.3 table, value row; spec:1162): a value proved by an exact
+ * check shows what that check certified (the exact decimal and the fraction, or the table value and
+ * the closed form), never the engine float, and is marked `rounded` exactly when that decimal is not
+ * the exact value (ruling 117: a fraction with no terminating decimal, an irrational table value);
+ * every other value shows the verified claim itself, with neither `exact` nor `rounded`. The LaTeX
+ * is built from that plain string, never from the engine's constant printer, which rounds (1e-10
+ * would print as 0).
+ */
+function valueDisplay(
+  text: string,
+  claimed: number,
+  receipt: Receipt,
+  angleUnit: AngleUnit,
+): ViewDisplay {
+  const exactPass =
+    receipt.verdict === 'proved'
+      ? receipt.checks.find((c) => c.status === 'pass' && c.strength === 'exact')
+      : undefined;
+  const id = exactPass?.checkId;
+  const certified =
+    id === 'value.exactRational' || id === 'value.specialAngle'
+      ? certifiedValue(text, angleUnit, id)
+      : null;
+  if (certified === null) {
+    const plain = formatNumber(claimed);
+    return { id: 'value', plain, latex: decimalLatex(plain) };
+  }
+  return {
+    id: 'value',
+    plain: certified.plain,
+    latex: decimalLatex(certified.plain),
+    exact: certified.exact,
+    ...(certified.rounded ? { rounded: true } : {}),
+  };
+}
+
+/**
+ * Value (rank 10, `number` intents; spec 3.9.3): the engine's evaluate() in the caller's angle unit
+ * (the store's mode, ruling 103), checked by verifyEvaluation in the same unit. null when the
+ * producer fails or gives no number. A run past its soft deadline still returns a result: the
+ * verifier then gets budgetMs 0 and skips every check as `budget` (spec:1166), and the worker
+ * withholds it.
+ */
+export const VALUE_VIEW: ViewSpec = {
+  id: 'value',
+  rank: VIEW_RANKS.value,
+  applies: (intent) => intent.kind === 'number',
+  run(intent, ctx) {
+    if (intent.kind !== 'number') return null;
+    const start = ctx.now();
+    // evaluate() reads `angleMode` and ignores `mode` (engine-api DELTA), so only the unit is passed.
+    const result = evaluate(intent.text, { angleMode: ctx.angleUnit });
+    if (!result.success || typeof result.value !== 'number' || Number.isNaN(result.value)) {
+      return null;
+    }
+    const claimed = result.value;
+    const receipt = verifyEvaluation(intent.text, claimed, {
+      angleUnit: ctx.angleUnit,
+      now: ctx.now,
+      budgetMs: Math.max(0, ctx.softDeadlineAt - ctx.now()),
+    });
+    return {
+      id: 'value',
+      verdict: receipt.verdict,
+      receipt,
+      display: valueDisplay(intent.text, claimed, receipt, ctx.angleUnit),
+      elapsedMs: Math.max(0, ctx.now() - start),
+    };
+  },
+};
+
+/** The registered views in rank order (spec 3.9.3); each S3 view task adds its constant. */
+export const VIEW_SPECS: readonly ViewSpec[] = [VALUE_VIEW];
 
 /**
  * The specs that apply to `intent`, in rank order, ties broken by VIEW_IDS order. `specs` defaults to
