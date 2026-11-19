@@ -658,4 +658,39 @@ describe('WebGL2DRenderer theme and line widths (plot-engine-18, plot-engine-29)
       [0, 1, 0, 1],
     ]);
   });
+
+  it('draws a dashed series as one line list of butt-cap dashes in CSS pixels, with no strip (ruling 98)', () => {
+    const { renderer, strips, uploads } = drawHarness();
+    renderer.render(
+      cartesian(viewport, 0.5, 0.5, [
+        { fn: () => 0, style: { line: { color: '#ffffff', width: 2, dash: [6, 3] } } },
+      ]),
+    );
+    expect(strips).toEqual([]);
+    // 800 CSS px across [-1, 1] (400 px per unit): 89 dashes of 6 px every 9 px, each
+    // trimmed by the 1 px cap radius at both ends, so 4 px of segment per dash.
+    const curve = uploads.at(-1)!;
+    let drawn = 0;
+    for (let i = 0; i + 3 < curve.length; i += 4) {
+      drawn += Math.hypot(curve[i + 2]! - curve[i]!, curve[i + 3]! - curve[i + 1]!) * 400;
+    }
+    expect(drawn).toBeCloseTo(89 * 4, 1);
+  });
+
+  it('dashes only the visible part of a dashed series that leaves the frame (1e12 x^2)', () => {
+    const { renderer, uploads } = drawHarness();
+    const t0 = performance.now();
+    renderer.render(
+      cartesian(viewport, 0.5, 0.5, [
+        {
+          fn: (x: number) => 1e12 * x ** 2,
+          style: { line: { color: '#ffffff', width: 2, dash: [2, 3] } },
+        },
+      ]),
+    );
+    expect(performance.now() - t0).toBeLessThan(1000);
+    const curve = uploads.at(-1)!;
+    expect(curve.length).toBeGreaterThan(0);
+    for (let i = 1; i < curve.length; i += 2) expect(Math.abs(curve[i]!)).toBeLessThanOrEqual(1.01);
+  });
 });

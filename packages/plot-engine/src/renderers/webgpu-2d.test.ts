@@ -1259,4 +1259,65 @@ describe('WebGPU2DRenderer theme and line widths (plot-engine-18, plot-engine-29
     const curve = drawUniformWrites(gpu).at(-1)!;
     expect(Array.from(curve.slice(0, 4))).toEqual(Array.from(new Float32Array([0, 0, 1, 1])));
   });
+
+  it('draws a dashed series through the line-list pipeline as butt-cap dashes and a solid one as a strip (ruling 98)', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render({
+      ...cartesian(viewport),
+      functions: [
+        { fn: (x: number) => x, style: { line: { color: '#ffffff', width: 2, dash: [2, 3] } } },
+        { fn: (x: number) => -x },
+      ],
+    });
+
+    const pipelines = gpu.draws.map((draw) => draw.pipeline);
+    expect(pipelines.filter((name) => name === 'cartesian-line-list')).toHaveLength(1);
+    expect(pipelines.filter((name) => name === 'cartesian-line')).toHaveLength(1);
+    expect(pipelines.indexOf('cartesian-line-list')).toBeLessThan(
+      pipelines.indexOf('cartesian-line'),
+    );
+
+    // Each dash is shortened by the 1 px cap radius at both ends (ruling 108 c): a flat
+    // series over 800 CSS px (40 px per unit across [-10, 10]) has 89 dashes of 6 px every
+    // 9 px, so 4 px of segment per dash.
+    renderer.render({
+      ...cartesian(viewport),
+      functions: [{ fn: () => 0, style: { line: { color: '#ffffff', width: 2, dash: [6, 3] } } }],
+    });
+    const curve = gpu.device.queue.writeBuffer.mock.calls
+      .filter(([target]) => String(target.label).startsWith('vertex-pool-'))
+      .map((call: unknown[]) => call[2] as Float32Array)
+      .at(-1)!;
+    let drawn = 0;
+    for (let i = 0; i + 3 < curve.length; i += 4) {
+      drawn += Math.hypot((curve[i + 2]! - curve[i]!) * 40, (curve[i + 3]! - curve[i + 1]!) * 60);
+    }
+    expect(drawn).toBeCloseTo(89 * 4, 1);
+  });
+
+  it('dashes only the visible part of a dashed series that leaves the frame (1e12 x^2)', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+    const t0 = performance.now();
+    renderer.render({
+      ...cartesian(viewport),
+      functions: [
+        {
+          fn: (x: number) => 1e12 * x ** 2,
+          style: { line: { color: '#ffffff', width: 2, dash: [2, 3] } },
+        },
+      ],
+    });
+    expect(performance.now() - t0).toBeLessThan(1000);
+    const curve = gpu.device.queue.writeBuffer.mock.calls
+      .filter(([target]) => String(target.label).startsWith('vertex-pool-'))
+      .map((call: unknown[]) => call[2] as Float32Array)
+      .at(-1)!;
+    expect(curve.length).toBeGreaterThan(0);
+    for (let i = 1; i < curve.length; i += 2) expect(Math.abs(curve[i]!)).toBeLessThanOrEqual(10.1);
+  });
 });

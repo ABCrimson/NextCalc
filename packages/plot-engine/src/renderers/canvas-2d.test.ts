@@ -394,4 +394,65 @@ describe('Canvas2DRenderer theme and line widths (plot-engine-18, plot-engine-29
     expect(parseColor(fill)).toEqual(parseColor('rgb(250, 249, 245)'));
     expect(parseColor(lastStroke(log).style)).toEqual(parseColor('rgb(0, 0, 255)'));
   });
+
+  /** Renders `cfg` after resize(400, 300, dpr) (an 800 x 600 backing store at dpr 2). */
+  async function renderAt(dpr: number, cfg: Parameters<Canvas2DRenderer['render']>[0]) {
+    const { ctx, log } = styleRecorder();
+    const canvas = {
+      width: 800,
+      height: 600,
+      getContext: () => ctx,
+    } as unknown as HTMLCanvasElement;
+    const renderer = new Canvas2DRenderer(canvas);
+    await renderer.initialize();
+    renderer.resize(400, 300, dpr);
+    renderer.render(cfg);
+    return log;
+  }
+
+  /** The setLineDash and lineCap calls and the strokes, in order. */
+  function dashOps(log: Array<{ op: string; value: unknown }>): string[] {
+    return log
+      .filter(({ op }) => op === 'setLineDash' || op === 'set:lineCap' || op === 'stroke')
+      .map(({ op, value }) => (op === 'stroke' ? op : `${op} ${JSON.stringify(value)}`));
+  }
+
+  const dashed = { color: '#ffffff', width: 2, dash: [8, 3, 2, 3] };
+
+  it('dashes a series at its pattern times the device pixel ratio with butt caps, then restores solid', async () => {
+    const log = await renderAt(
+      2,
+      config([{ fn: (x) => x, style: { line: dashed } }, { fn: (x) => -x }]),
+    );
+    expect(dashOps(log).slice(-5)).toEqual([
+      'setLineDash [[16,6,4,6]]',
+      'set:lineCap "butt"',
+      'stroke',
+      'setLineDash [[]]',
+      'stroke',
+    ]);
+  });
+
+  it('dashes polar and parametric series too', async () => {
+    const polar = await renderAt(1, {
+      type: '2d-polar',
+      functions: [{ fn: () => 1, style: { line: dashed } }],
+      thetaRange: { min: 0, max: 6 },
+      rRange: { min: 0, max: 2 },
+    } as unknown as Plot2DPolarConfig);
+    const parametric = await renderAt(1, {
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => t, style: { line: dashed } }],
+      tRange: { min: 0, max: 1 },
+      viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+    } as unknown as Plot2DParametricConfig);
+    for (const log of [polar, parametric]) {
+      expect(dashOps(log).slice(-4)).toEqual([
+        'setLineDash [[8,3,2,3]]',
+        'set:lineCap "butt"',
+        'stroke',
+        'setLineDash [[]]',
+      ]);
+    }
+  });
 });

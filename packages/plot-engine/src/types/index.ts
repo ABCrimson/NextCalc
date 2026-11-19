@@ -62,6 +62,8 @@ export interface LineStyle {
   /** Line colour, drawn exactly as given */
   color: Color;
   opacity?: number;
+  /** Dash pattern in CSS pixels, alternating dash and gap; absent or `[]` draws solid (spec 5.6). */
+  dash?: readonly number[];
 }
 
 /** Plot style configuration */

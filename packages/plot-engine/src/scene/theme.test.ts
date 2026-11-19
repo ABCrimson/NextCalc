@@ -2,7 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseColor, type RGBA } from '../utils/color';
-import { DEFAULT_PLOT_FONTS, type PlotThemeSpec, resolveTheme, seriesColor } from './theme';
+import {
+  DEFAULT_PLOT_FONTS,
+  type PlotThemeSpec,
+  resolveTheme,
+  SERIES_DASHES,
+  seriesColor,
+  seriesDash,
+} from './theme';
 
 /** WCAG 2.x relative luminance of an sRGB colour. */
 function luminance({ r, g, b }: RGBA): number {
@@ -148,5 +155,40 @@ describe('the plot engine never reads the page (ruling 98)', () => {
       PAGE_READS.test(readFileSync(join(src, file), 'utf8')),
     );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('series dash patterns (spec 5.6)', () => {
+  it('lists the spec 5.6 patterns for series 1 to 8', () => {
+    expect(SERIES_DASHES).toEqual([
+      [],
+      [6, 3],
+      [2, 3],
+      [8, 3, 2, 3],
+      [8, 3, 2, 3],
+      [2, 3],
+      [6, 3],
+      [],
+    ]);
+  });
+
+  it('gives series 1 to 4 four patterns and each pair 1/8, 2/7, 3/6, 4/5 one (contrast.test.ts pairs)', () => {
+    const key = (index: number) => JSON.stringify(seriesDash(index));
+    expect(new Set([0, 1, 2, 3].map(key)).size).toBe(4);
+    for (const [a, b] of [
+      [0, 7],
+      [1, 6],
+      [2, 5],
+      [3, 4],
+    ] as const) {
+      expect(key(a)).toBe(key(b));
+    }
+  });
+
+  it('cycles by index like seriesColor', () => {
+    expect(seriesDash(8)).toEqual([]);
+    expect(seriesDash(9)).toEqual([6, 3]);
+    expect(seriesDash(-1)).toEqual([]);
+    expect(seriesDash(-7)).toEqual([6, 3]);
   });
 });

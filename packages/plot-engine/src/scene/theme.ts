@@ -177,3 +177,26 @@ export function seriesColor(
   const fallback = palette[((index % palette.length) + palette.length) % palette.length];
   return parseColor(fallback ?? '#000000');
 }
+
+/**
+ * Dash pattern of each series in CSS pixels, alternating dash and gap
+ * (spec 5.6): index 0 to 7 is series 1 to 8, and `[]` is solid. Series 1 to 4
+ * have four patterns; the pairs 1/8, 2/7, 3/6 and 4/5 share one and are told
+ * apart by colour (the colour-vision pairs of the web contrast test).
+ */
+export const SERIES_DASHES: readonly (readonly number[])[] = [
+  [],
+  [6, 3],
+  [2, 3],
+  [8, 3, 2, 3],
+  [8, 3, 2, 3],
+  [2, 3],
+  [6, 3],
+  [],
+];
+
+/** Dash pattern of series `index` (0 is series 1), cycling like {@link seriesColor}; `[]` is solid. */
+export function seriesDash(index: number): readonly number[] {
+  const n = SERIES_DASHES.length;
+  return SERIES_DASHES[((index % n) + n) % n] ?? [];
+}

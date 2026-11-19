@@ -10,7 +10,8 @@
  * - No instanced grid rendering (drawn line-by-line instead)
  * - No vector-field support (throws descriptive error)
  * - Polar plots get the x = 0 and y = 0 axes, not the GPU renderers' polar grid
- * - Strict-inequality dash lengths are canvas pixels (CSS pixels on the GPUs)
+ * - Strict-inequality dash lengths are canvas pixels (CSS pixels on the GPUs);
+ *   series dash patterns (`LineStyle.dash`) are CSS pixels on every backend
  * - Lower throughput for high-density plots (>10k points)
  *
  * @module renderers/canvas-2d
@@ -82,6 +83,8 @@ export class Canvas2DRenderer implements IRenderer {
   private lastConfig: PlotConfig | null = null;
   /** Theme of the frame being drawn, resolved once per render(). */
   private theme: ResolvedPlotTheme = resolveTheme({});
+  /** Device pixel ratio of the last resize(): a CSS-pixel dash is this many canvas pixels long. */
+  private dpr = 1;
 
   // Adaptive-sample cache for Cartesian y = f(x) functions, keyed by
   // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
@@ -146,6 +149,7 @@ export class Canvas2DRenderer implements IRenderer {
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
     this.canvas.width = Math.max(1, Math.round(cssWidth * dpr));
     this.canvas.height = Math.max(1, Math.round(cssHeight * dpr));
+    this.dpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   }
 
   dispose(): void {
@@ -272,6 +276,23 @@ export class Canvas2DRenderer implements IRenderer {
     }
   }
 
+  /**
+   * Strokes the current path: solid when `dash` is absent or empty, else
+   * dashed at `dash` CSS pixels times the device pixel ratio with butt caps,
+   * restoring a solid dash after the stroke (spec 5.6, ruling 98).
+   */
+  private strokeWithDash(dash: readonly number[] | undefined): void {
+    const ctx = this.ctx!;
+    if (dash === undefined || dash.length === 0) {
+      ctx.stroke();
+      return;
+    }
+    ctx.setLineDash(dash.map((length) => length * this.dpr));
+    ctx.lineCap = 'butt';
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   // ---------------------------------------------------------------------------
   // Cartesian
   // ---------------------------------------------------------------------------
@@ -326,7 +347,7 @@ export class Canvas2DRenderer implements IRenderer {
         }
       }
 
-      ctx.stroke();
+      this.strokeWithDash(fn.style?.line?.dash);
       this.drawCalls++;
     }
 
@@ -424,7 +445,7 @@ export class Canvas2DRenderer implements IRenderer {
         }
       }
 
-      ctx.stroke();
+      this.strokeWithDash(fn.style?.line?.dash);
       this.drawCalls++;
     }
   }
@@ -471,7 +492,7 @@ export class Canvas2DRenderer implements IRenderer {
         });
       }
 
-      ctx.stroke();
+      this.strokeWithDash(fn.style?.line?.dash);
       this.drawCalls++;
     }
   }
@@ -526,7 +547,7 @@ export class Canvas2DRenderer implements IRenderer {
         }
       }
 
-      ctx.stroke();
+      this.strokeWithDash(fn.style?.line?.dash);
       this.drawCalls++;
     }
 

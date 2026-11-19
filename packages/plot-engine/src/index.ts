@@ -63,7 +63,9 @@ export {
   type PlotThemeSpec,
   type ResolvedPlotTheme,
   resolveTheme,
+  SERIES_DASHES,
   seriesColor,
+  seriesDash,
 } from './scene/theme';
 // Types
 export * from './types/index';
@@ -78,7 +80,7 @@ export {
   rgbaToHex,
   rgbaToString,
 } from './utils/color';
-export { type DashScale, dashPolyline } from './utils/dash';
+export { type DashScale, dashPattern, dashPolyline } from './utils/dash';
 export {
   detectBestBackend,
   type GPUCapabilityReport,

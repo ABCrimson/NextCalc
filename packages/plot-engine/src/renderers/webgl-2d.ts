@@ -51,7 +51,7 @@ import type {
 } from '../types/index';
 import { BufferPool } from '../utils/buffer-pool';
 import { parseColor, type RGBA } from '../utils/color';
-import { dashPolyline, dashScaleFor } from '../utils/dash';
+import { buttCapDashes, dashPattern, dashPolyline, dashScaleFor } from '../utils/dash';
 import { gridLines } from '../utils/grid-lines';
 import {
   combineIntersectionGrids,
@@ -158,6 +158,8 @@ export class WebGL2DRenderer implements IRenderer {
 
   /** Theme of the frame being drawn, resolved once per render(). */
   private theme: ResolvedPlotTheme = resolveTheme({});
+  /** Math-space rectangle of the frame being drawn (set by updateViewMatrix); series dashes are measured against it. */
+  private frameViewport: Viewport = { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
 
   // Adaptive-sample cache for Cartesian y = f(x) functions, keyed by
   // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
@@ -511,17 +513,14 @@ export class WebGL2DRenderer implements IRenderer {
     });
 
     // The sampler emits NaN-y break markers at poles/domain gaps
-    this.strokeSegments(
-      splitSampleSegments(points),
-      seriesColor(this.theme, style?.line?.color, functionIndex),
-      style?.line?.width ?? LINE_WIDTHS.curve,
-    );
+    this.strokeSeries(splitSampleSegments(points), style, functionIndex);
   }
 
   /**
    * Renders a polar function r = f(theta). Samples are converted to Cartesian
    * points in f64 on the CPU, so they are uploaded relative to the viewport
-   * centre like every other curve; each run of defined samples is its own strip.
+   * centre like every other curve; each run of defined samples is its own strip
+   * (a dashed series goes through strokeSeries' line list).
    */
   private renderPolarFunction(
     fn: (theta: number) => number,
@@ -536,17 +535,14 @@ export class WebGL2DRenderer implements IRenderer {
       points.push(polarSample(fn, thetaRange.min + i * dTheta));
     }
 
-    this.strokeSegments(
-      splitSampleSegments(points),
-      seriesColor(this.theme, style?.line?.color, functionIndex),
-      style?.line?.width ?? LINE_WIDTHS.curve,
-    );
+    this.strokeSeries(splitSampleSegments(points), style, functionIndex);
   }
 
   /**
    * Renders a parametric curve x = f(t), y = g(t), sampled adaptively with
    * the turning angle measured in CSS pixels of `viewport`; each run of
-   * defined samples is its own strip.
+   * defined samples is its own strip (a dashed series goes through
+   * strokeSeries' line list).
    */
   private renderParametricCurve(
     xFn: (t: number) => number,
@@ -569,11 +565,48 @@ export class WebGL2DRenderer implements IRenderer {
       },
     );
 
-    this.strokeSegments(
-      splitSampleSegments(points),
-      seriesColor(this.theme, style?.line?.color, functionIndex),
-      style?.line?.width ?? LINE_WIDTHS.curve,
-    );
+    this.strokeSeries(splitSampleSegments(points), style, functionIndex);
+  }
+
+  /**
+   * Strokes one series: its runs as strips, or, when `style.line.dash` is not
+   * empty, as dashes measured in CSS pixels along the arc of each run
+   * (dashPattern over the frame's viewport) and shortened to butt-cap extents
+   * (buttCapDashes), drawn as one line list (ruling 98).
+   */
+  private strokeSeries(
+    segments: Point2D[][],
+    style: Partial<PlotStyle> | undefined,
+    functionIndex: number,
+  ): void {
+    const color = seriesColor(this.theme, style?.line?.color, functionIndex);
+    const width = style?.line?.width ?? LINE_WIDTHS.curve;
+    const dash = style?.line?.dash;
+    if (dash === undefined || dash.length === 0) {
+      this.strokeSegments(segments, color, width);
+      return;
+    }
+    const cssWidth = this.canvas.clientWidth || this.canvas.width || 1;
+    const cssHeight = this.canvas.clientHeight || this.canvas.height || 1;
+    const scale = dashScaleFor(cssWidth, cssHeight, this.frameViewport);
+    // Half the line width in CSS pixels (the width is in canvas pixels)
+    const cap = (0.5 * width * cssWidth) / (this.canvas.width || cssWidth);
+    // Dash only the frame plus two cap radii: a sampled curve can run 1e11 px off screen
+    const v = this.frameViewport;
+    const clip = {
+      xMin: v.xMin - (2 * cap) / scale.x,
+      xMax: v.xMax + (2 * cap) / scale.x,
+      yMin: v.yMin - (2 * cap) / scale.y,
+      yMax: v.yMax + (2 * cap) / scale.y,
+    };
+    const dashes: Point2D[] = [];
+    for (const segment of segments) {
+      this.metrics.pointCount += segment.length;
+      for (const point of buttCapDashes(dashPattern(segment, dash, scale, clip), cap, scale)) {
+        dashes.push(point);
+      }
+    }
+    this.strokeLineList(dashes, color, width);
   }
 
   /**
@@ -601,7 +634,7 @@ export class WebGL2DRenderer implements IRenderer {
 
   /**
    * Strokes independent line segments: each consecutive point pair of
-   * `points` is one segment (grids, axes, arrows, dashed boundaries).
+   * `points` is one segment (grids, axes, arrows, dashed boundaries and series).
    */
   private strokeLineList(points: Point2D[], color: RGBA, width: number): void {
     if (points.length < 2) return;
@@ -1033,6 +1066,7 @@ export class WebGL2DRenderer implements IRenderer {
    * Updates the view matrices and centre for the given viewport
    */
   private updateViewMatrix(viewport: Viewport): void {
+    this.frameViewport = viewport;
     const scaleX = 2 / (viewport.xMax - viewport.xMin);
     const scaleY = 2 / (viewport.yMax - viewport.yMin);
 

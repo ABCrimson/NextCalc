@@ -57,7 +57,7 @@ import type {
   Viewport,
 } from '../types/index';
 import { parseColor, type RGBA } from '../utils/color';
-import { dashPolyline, dashScaleFor } from '../utils/dash';
+import { buttCapDashes, dashPattern, dashPolyline, dashScaleFor } from '../utils/dash';
 import { gridLines } from '../utils/grid-lines';
 import type { ScalarField, ScalarGrid } from '../utils/implicit-field';
 import {
@@ -309,6 +309,8 @@ export class WebGPU2DRenderer implements IRenderer {
 
   /** Theme of the frame being drawn, resolved once per render(). */
   private theme: ResolvedPlotTheme = resolveTheme({});
+  /** Math-space rectangle of the frame being drawn; series dashes are measured against it. */
+  private frameViewport: Viewport = { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -595,8 +597,8 @@ export class WebGPU2DRenderer implements IRenderer {
 
   /**
    * Builds every pipeline the renderer draws with: the instanced line-strip
-   * pipeline, the instanced line-list pipelines for grids, axes, arrows and
-   * dashed boundaries, and the region-fill pipeline. All are built in
+   * pipeline, the instanced line-list pipelines for grids, axes, arrows,
+   * dashed boundaries and dashed series, and the region-fill pipeline. All are built in
    * parallel with `createRenderPipelineAsync`, which rejects on failure.
    */
   private async compilePipelines(): Promise<void> {
@@ -800,6 +802,7 @@ export class WebGPU2DRenderer implements IRenderer {
     // draw is encoded, and the clear needs the theme, so resolve both up front.
     const frame = this.frameSetup(config);
     this.theme = frame.theme;
+    this.frameViewport = frame.viewport;
     this.updateViewMatrix(frame.viewport);
 
     const startTime = performance.now();
@@ -897,6 +900,7 @@ export class WebGPU2DRenderer implements IRenderer {
         config.viewport,
         seriesColor(this.theme, func.style?.line?.color, i),
         func.style?.line?.width ?? LINE_WIDTHS.curve,
+        func.style?.line?.dash,
       );
     });
   }
@@ -911,6 +915,7 @@ export class WebGPU2DRenderer implements IRenderer {
         config.thetaRange,
         seriesColor(this.theme, func.style?.line?.color, i),
         func.style?.line?.width ?? LINE_WIDTHS.curve,
+        func.style?.line?.dash,
       );
     });
   }
@@ -928,6 +933,7 @@ export class WebGPU2DRenderer implements IRenderer {
         config.viewport,
         seriesColor(this.theme, func.style?.line?.color, i),
         func.style?.line?.width ?? LINE_WIDTHS.curve,
+        func.style?.line?.dash,
       );
     });
   }
@@ -957,6 +963,7 @@ export class WebGPU2DRenderer implements IRenderer {
         viewport,
         seriesColor(this.theme, func.style?.line?.color, i),
         func.style?.line?.width ?? LINE_WIDTHS.curve,
+        func.style?.line?.dash,
       );
     });
 
@@ -1348,10 +1355,54 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   /**
+   * Draws one series: its runs as instanced strips, or, when `dash` is not
+   * empty, as dashes measured in CSS pixels along the arc of each run
+   * (dashPattern over the frame's viewport) and shortened to butt-cap extents
+   * (buttCapDashes), drawn as one line list (ruling 98).
+   */
+  private drawSeries(
+    pass: GPURenderPassEncoder,
+    segments: Point2D[][],
+    color: RGBA,
+    width: number,
+    dash: readonly number[] | undefined,
+  ): void {
+    if (dash === undefined || dash.length === 0) {
+      for (const segment of segments) {
+        this.metrics.pointCount += segment.length;
+        this.drawLineStrip(pass, segment, color, width);
+      }
+      return;
+    }
+    const cssWidth = this.canvas.clientWidth || this.canvas.width || 1;
+    const cssHeight = this.canvas.clientHeight || this.canvas.height || 1;
+    const scale = dashScaleFor(cssWidth, cssHeight, this.frameViewport);
+    // Half the line width in CSS pixels (the width is in canvas pixels)
+    const cap = (0.5 * width * cssWidth) / (this.canvas.width || cssWidth);
+    // Dash only the frame plus two cap radii: a sampled curve can run 1e11 px off screen
+    const v = this.frameViewport;
+    const clip = {
+      xMin: v.xMin - (2 * cap) / scale.x,
+      xMax: v.xMax + (2 * cap) / scale.x,
+      yMin: v.yMin - (2 * cap) / scale.y,
+      yMax: v.yMax + (2 * cap) / scale.y,
+    };
+    const dashes: Point2D[] = [];
+    for (const segment of segments) {
+      this.metrics.pointCount += segment.length;
+      for (const point of buttCapDashes(dashPattern(segment, dash, scale, clip), cap, scale)) {
+        dashes.push(point);
+      }
+    }
+    this.drawLineList(pass, dashes, 'cartesian-line-list', color, width);
+  }
+
+  /**
    * Evaluates fn(x) over the viewport x range, then draws the resulting
    * polyline as instanced strips. The sampler emits NaN-y break markers at
    * poles/domain gaps — each contiguous segment is drawn as its own strip so
-   * discontinuities are never bridged.
+   * discontinuities are never bridged (a dashed series goes through
+   * drawSeries' line list).
    */
   private drawFunction2D(
     pass: GPURenderPassEncoder,
@@ -1359,6 +1410,7 @@ export class WebGPU2DRenderer implements IRenderer {
     viewport: Viewport,
     color: RGBA,
     width: number,
+    dash: readonly number[] | undefined,
   ): void {
     const points = this.sampleCache.get(fn, viewport.xMin, viewport.xMax, {
       yMin: viewport.yMin,
@@ -1366,10 +1418,7 @@ export class WebGPU2DRenderer implements IRenderer {
       width: this.canvas.clientWidth || this.canvas.width || 1,
       height: this.canvas.clientHeight || this.canvas.height || 1,
     });
-    for (const segment of splitSampleSegments(points)) {
-      this.metrics.pointCount += segment.length;
-      this.drawLineStrip(pass, segment, color, width);
-    }
+    this.drawSeries(pass, splitSampleSegments(points), color, width, dash);
   }
 
   /**
@@ -1377,7 +1426,8 @@ export class WebGPU2DRenderer implements IRenderer {
    * CPU in f64, so it stays exact once the vertices are made relative to the
    * viewport centre.
    * Angles where r throws or is non-finite become break markers, and each
-   * contiguous run is drawn as its own strip so gaps are never bridged.
+   * contiguous run is drawn as its own strip so gaps are never bridged (a
+   * dashed series goes through drawSeries' line list).
    */
   private drawPolarFunction(
     pass: GPURenderPassEncoder,
@@ -1385,6 +1435,7 @@ export class WebGPU2DRenderer implements IRenderer {
     thetaRange: { min: number; max: number },
     color: RGBA,
     width: number,
+    dash: readonly number[] | undefined,
   ): void {
     const samples = 1000;
     const dTheta = (thetaRange.max - thetaRange.min) / samples;
@@ -1395,17 +1446,15 @@ export class WebGPU2DRenderer implements IRenderer {
       points.push(polarSample(fn, theta));
     }
 
-    for (const segment of splitSampleSegments(points)) {
-      this.metrics.pointCount += segment.length;
-      this.drawLineStrip(pass, segment, color, width);
-    }
+    this.drawSeries(pass, splitSampleSegments(points), color, width, dash);
   }
 
   /**
    * Samples x(t), y(t) over tRange adaptively (1000 initial cells, refined
    * where the curve turns on screen) and draws the parametric curve. Samples
    * where either coordinate throws or is non-finite become break markers, and
-   * each contiguous run is drawn as its own strip so gaps are never bridged.
+   * each contiguous run is drawn as its own strip so gaps are never bridged
+   * (a dashed series goes through drawSeries' line list).
    * The vertices are made relative to the viewport centre in f64 when they
    * are packed (see pointsToFloat32).
    */
@@ -1417,6 +1466,7 @@ export class WebGPU2DRenderer implements IRenderer {
     viewport: Viewport,
     color: RGBA,
     width: number,
+    dash: readonly number[] | undefined,
   ): void {
     const { points } = adaptiveSampleParametric2D(
       xFn,
@@ -1431,10 +1481,7 @@ export class WebGPU2DRenderer implements IRenderer {
       },
     );
 
-    for (const segment of splitSampleSegments(points)) {
-      this.metrics.pointCount += segment.length;
-      this.drawLineStrip(pass, segment, color, width);
-    }
+    this.drawSeries(pass, splitSampleSegments(points), color, width, dash);
   }
 
   /**
