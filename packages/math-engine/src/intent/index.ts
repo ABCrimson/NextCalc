@@ -17,4 +17,12 @@ export type {
   ViewResult,
   ViewSpec,
 } from './views';
-export { LINE_WINDOW, VALUE_VIEW, VIEW_IDS, VIEW_RANKS, VIEW_SPECS, viewsFor } from './views';
+export {
+  GRAPH_VIEW,
+  LINE_WINDOW,
+  VALUE_VIEW,
+  VIEW_IDS,
+  VIEW_RANKS,
+  VIEW_SPECS,
+  viewsFor,
+} from './views';

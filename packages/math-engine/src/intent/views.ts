@@ -1,14 +1,18 @@
 /**
  * The Line's views (spec 3.9.3): each ViewSpec is a thin adapter that calls a producer and then its verifier.
- * This file starts as the registry only; the value (Task 14), graph (Task 16), roots (Task 21) and derivative
+ * The registry holds the value (Task 14) and graph (Task 16) views; the roots (Task 21) and derivative
  * (Task 23) views are appended to VIEW_SPECS in rank order. The worker, not `run`, decides to withhold a view.
  */
 import { evaluate } from '../parser/evaluator';
+import { parseRelationSystem } from '../parser/parser';
+import { compileRelationField } from '../parser/relation';
 import type { TraceParams, TraceRuleId } from '../trace/step-trace';
 import type { AngleUnit, Receipt, Verdict, Witness } from '../verify';
+import { verifyGraphSamples, verifyRelationSamples } from '../verify';
 import { certifiedValue, verifyEvaluation } from '../verify/evaluation';
 import { formatNumber } from '../verify/format';
 import type { Intent } from './classify';
+import { compileFunction1D } from './compile';
 
 export const VIEW_IDS = ['value', 'exact', 'graph', 'roots', 'derivative', 'check'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
@@ -194,8 +198,113 @@ export const VALUE_VIEW: ViewSpec = {
   },
 };
 
+/** A relation gets a Graph view only in exactly the variables x and y (spec:1156). */
+const isGraphRelation = (variables: readonly string[]): boolean =>
+  variables.length === 2 && variables.includes('x') && variables.includes('y');
+
+/** spec:1164 and :1166: radians, the view's clock, and what is left of the soft deadline as the budget. */
+const graphVerifyOptions = (ctx: ViewContext) =>
+  ({
+    angleUnit: 'rad',
+    now: ctx.now,
+    budgetMs: Math.max(0, ctx.softDeadlineAt - ctx.now()),
+  }) as const;
+
+/**
+ * The Graph view (spec 3.9.3, :1156). Functions plot their text; an equation plots and verifies
+ * F = (lhs) - (rhs), because neither `parse` nor mathjs reads `2x+3=7` as an expression; a relation
+ * in x and y is checked by the signs of its field. Always radians (spec:1164). Returns null when the
+ * producer cannot read the text, or for a relation chain (one `lhs op rhs` per view).
+ */
+export const GRAPH_VIEW: ViewSpec = {
+  id: 'graph',
+  rank: VIEW_RANKS.graph,
+  applies(intent) {
+    switch (intent.kind) {
+      case 'function':
+      case 'equation':
+        return intent.params.length === 0;
+      case 'relation':
+        return isGraphRelation(intent.variables);
+      default:
+        return false;
+    }
+  },
+  run(intent, ctx) {
+    const start = ctx.now();
+    const window = LINE_WINDOW;
+    if (intent.kind === 'relation') {
+      if (!isGraphRelation(intent.variables)) return null;
+      let field: (x: number, y: number) => number;
+      try {
+        const relations = parseRelationSystem(intent.text);
+        const [relation] = relations;
+        if (relations.length !== 1 || relation === undefined) return null;
+        field = compileRelationField(relation);
+      } catch {
+        return null;
+      }
+      const spec: GraphSpec = {
+        kind: 'relation',
+        text: intent.text,
+        angleUnit: 'rad',
+        window,
+        yWindow: window,
+      };
+      const receipt = verifyRelationSamples(
+        intent.text,
+        window,
+        window,
+        field,
+        graphVerifyOptions(ctx),
+      );
+      return {
+        id: 'graph',
+        verdict: receipt.verdict,
+        receipt,
+        display: { id: 'graph', spec },
+        elapsedMs: ctx.now() - start,
+      };
+    }
+    if (intent.kind !== 'function' && intent.kind !== 'equation') return null;
+    if (intent.params.length > 0) return null;
+    const text = intent.kind === 'function' ? intent.text : `(${intent.lhs}) - (${intent.rhs})`;
+    let claimed: (x: number) => number;
+    try {
+      claimed = compileFunction1D(text, intent.variable, { angleMode: 'rad' });
+    } catch {
+      return null;
+    }
+    const spec: GraphSpec =
+      intent.kind === 'function'
+        ? { kind: 'function', text, variable: intent.variable, window, angleUnit: 'rad' }
+        : {
+            kind: 'equation',
+            lhs: intent.lhs,
+            rhs: intent.rhs,
+            variable: intent.variable,
+            window,
+            angleUnit: 'rad',
+          };
+    const receipt = verifyGraphSamples(
+      text,
+      intent.variable,
+      window,
+      claimed,
+      graphVerifyOptions(ctx),
+    );
+    return {
+      id: 'graph',
+      verdict: receipt.verdict,
+      receipt,
+      display: { id: 'graph', spec },
+      elapsedMs: ctx.now() - start,
+    };
+  },
+};
+
 /** The registered views in rank order (spec 3.9.3); each S3 view task adds its constant. */
-export const VIEW_SPECS: readonly ViewSpec[] = [VALUE_VIEW];
+export const VIEW_SPECS: readonly ViewSpec[] = [VALUE_VIEW, GRAPH_VIEW];
 
 /**
  * The specs that apply to `intent`, in rank order, ties broken by VIEW_IDS order. `specs` defaults to

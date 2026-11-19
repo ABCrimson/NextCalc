@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '../parser/parser';
+import { verifyGraphSamples } from '../verify';
 import { verifyEvaluation } from '../verify/evaluation';
 import { MUST_REFUTE } from '../verify/fixtures/audit-2026-11-16';
 import { evalInterval } from '../verify/interp';
 import type { AngleUnit, CheckOutcome } from '../verify/types';
-import type { Intent } from './classify';
+import { classifyInput, type Intent } from './classify';
+import { compileFunction1D } from './compile';
 import * as barrel from './index';
 import {
+  GRAPH_VIEW,
   LINE_WINDOW,
   VALUE_VIEW,
   VIEW_IDS,
@@ -338,5 +341,184 @@ describe('the value view (Task 14)', () => {
     ).toBe(true);
     expect(display(result)).not.toHaveProperty('exact');
     expect(display(result)).not.toHaveProperty('rounded');
+  });
+});
+
+/** A distant deadline and a frozen clock: the same verdict on any machine (spec:1166). DEG on purpose: the
+ *  graph view runs in radians whatever the store says (spec:1164). */
+const GRAPH_CTX: ViewContext = {
+  angleUnit: 'deg',
+  softDeadlineAt: Number.POSITIVE_INFINITY,
+  now: () => 0,
+};
+const fnIntent = (text: string, variable = 'x', params: readonly string[] = []): Intent => ({
+  kind: 'function',
+  text,
+  variable,
+  params,
+});
+const relationIntent = (text: string, variables: readonly string[] = ['x', 'y']): Intent => ({
+  kind: 'relation',
+  text,
+  variables,
+});
+
+describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
+  it('U13: row 9 `2x+3=7` graphs and verifies F = (2x+3) - (7)', () => {
+    const { intent } = classifyInput('2x+3=7');
+    if (intent.kind !== 'equation') throw new Error(`row 9 is an equation, got ${intent.kind}`);
+    expect(GRAPH_VIEW.applies(intent)).toBe(true);
+    const result = GRAPH_VIEW.run(intent, GRAPH_CTX);
+    if (result === null) throw new Error('row 9 has a graph view');
+    expect(result.verdict).toBe('checked');
+    expect(result.verdict).toBe(result.receipt.verdict);
+    expect(result.display).toEqual({
+      id: 'graph',
+      spec: {
+        kind: 'equation',
+        lhs: intent.lhs,
+        rhs: intent.rhs,
+        variable: 'x',
+        window: [-10, 10],
+        angleUnit: 'rad',
+      },
+    });
+    // What was sampled is F = 2x - 4, not the left side 2x + 3: every evidence pair lies on F.
+    const check = result.receipt.checks.find((c) => c.checkId === 'graph.samples');
+    expect(check?.status).toBe('pass');
+    const evidence = check?.evidence ?? [];
+    expect(evidence.length).toBeGreaterThan(0);
+    for (const [x, y] of evidence) {
+      const f = 2 * x - 4;
+      expect(Math.abs(y - f)).toBeLessThanOrEqual(1e-9 * Math.max(1, Math.abs(f)));
+    }
+    // The main thread compiles the same string (spec 4.2): F vanishes at the root 2.
+    expect(
+      compileFunction1D(`(${intent.lhs}) - (${intent.rhs})`, 'x', { angleMode: 'rad' })(2),
+    ).toBe(0);
+  });
+
+  it('U21: a claimed closure off by 1e-7 relative is skipped inconclusive, never failed', () => {
+    const exact = compileFunction1D('x^2 + 1', 'x', { angleMode: 'rad' });
+    const receipt = verifyGraphSamples('x^2 + 1', 'x', LINE_WINDOW, (x) => exact(x) * (1 + 1e-7), {
+      now: () => 0,
+    });
+    const check = receipt.checks.find((c) => c.checkId === 'graph.samples');
+    expect(check).toMatchObject({ status: 'skipped', reason: 'inconclusive' });
+    expect(receipt.checks.some((c) => c.status === 'fail')).toBe(false);
+    expect(receipt.verdict).toBe('unverified');
+  });
+
+  it('an absorbed term is never checked: the graphs of sin and exp of x + 10^20 - 10^20 read unverified (rulings 116, 120)', () => {
+    // The closure Task 8 compiles absorbs x (x + 10^20 rounds to 10^20) and draws the constants 0 and 1;
+    // the interpreter's float reading agrees with it, and only the enclosure ([-1, 1] for sin, unbounded
+    // above for exp) shows that no sample is localized (ruling 120 G1: two finite ends and the width rule).
+    for (const [text, drawn] of [
+      ['sin(x + 10^20 - 10^20)', 0],
+      ['exp(x + 10^20 - 10^20)', 1],
+    ] as const) {
+      const closure = compileFunction1D(text, 'x', { angleMode: 'rad' });
+      expect([text, closure(-7), closure(3)]).toEqual([text, drawn, drawn]);
+      const result = GRAPH_VIEW.run(fnIntent(text), GRAPH_CTX);
+      if (result === null) throw new Error(`${text} has a graph view`);
+      expect([text, result.verdict]).toEqual([text, 'unverified']);
+      expect(result.verdict).toBe(result.receipt.verdict);
+      expect(result.receipt.checks.find((c) => c.checkId === 'graph.samples')).toMatchObject({
+        status: 'skipped',
+        reason: 'inconclusive',
+      });
+      expect(result.receipt.checks.some((c) => c.status === 'fail')).toBe(false);
+    }
+  });
+
+  it('builds a function GraphSpec on LINE_WINDOW in radians whatever ctx.angleUnit says', () => {
+    // Rows 10, 12 (`y = x^2` reads as the function x^2), 13, 18, 19, 21 of spec:1058-1089, and a trig curve.
+    for (const [text, variable] of [
+      ['x^3 - 3x^2 + 2x', 'x'],
+      ['x^2', 'x'],
+      ['x^2 - 4', 'x'],
+      ['sin(x)/x', 'x'],
+      ['e^x', 'x'],
+      ['2pi r', 'r'],
+      ['sin(x)', 'x'],
+    ] as const) {
+      const result = GRAPH_VIEW.run(fnIntent(text, variable), GRAPH_CTX);
+      expect([text, result?.verdict]).toEqual([text, 'checked']);
+      expect(result?.verdict).toBe(result?.receipt.verdict);
+      expect(result?.display).toEqual({
+        id: 'graph',
+        spec: { kind: 'function', text, variable, window: [-10, 10], angleUnit: 'rad' },
+      });
+    }
+  });
+
+  it('builds a relation GraphSpec with yWindow [-10, 10] for relations in exactly x and y', () => {
+    // Rows 14 (implicit curve) and 15 (region).
+    for (const text of ['x^2 + y^2 = 25', 'y < 2x + 1']) {
+      const intent = relationIntent(text);
+      expect(GRAPH_VIEW.applies(intent)).toBe(true);
+      const result = GRAPH_VIEW.run(intent, GRAPH_CTX);
+      expect([text, result?.verdict]).toEqual([text, 'checked']);
+      expect(result?.verdict).toBe(result?.receipt.verdict);
+      expect(result?.receipt.checks.map((c) => c.checkId)).toContain('graph.relationSigns');
+      expect(result?.display).toEqual({
+        id: 'graph',
+        spec: { kind: 'relation', text, angleUnit: 'rad', window: [-10, 10], yWindow: [-10, 10] },
+      });
+    }
+  });
+
+  it('returns null for a relation chain (one relation per Graph view in S3)', () => {
+    expect(GRAPH_VIEW.run(relationIntent('0 < y < x'), GRAPH_CTX)).toBeNull();
+  });
+
+  it('applies only to function and one-variable equation intents with no params and to {x, y} relations', () => {
+    expect(GRAPH_VIEW.applies(fnIntent('a e^(-b t) cos(w t)', 't', ['a', 'b', 'w']))).toBe(false); // row 22
+    expect(
+      GRAPH_VIEW.applies({
+        kind: 'equation',
+        text: 'x + y + z = 1',
+        lhs: 'x + y + z',
+        rhs: '1',
+        variable: 'x',
+        params: ['y', 'z'],
+      }),
+    ).toBe(false); // row 29
+    expect(GRAPH_VIEW.applies(relationIntent('x < t', ['t', 'x']))).toBe(false);
+    for (const intent of [
+      { kind: 'empty' },
+      { kind: 'number', text: '2+3*4' },
+      { kind: 'check', left: 'x(x-1)', right: 'x^2 - x', variables: ['x'] },
+      { kind: 'error', code: 'unexpected-end', at: 2 },
+      { kind: 'unsupported', reason: 'units' },
+    ] satisfies Intent[]) {
+      expect([intent.kind, GRAPH_VIEW.applies(intent)]).toEqual([intent.kind, false]);
+    }
+  });
+
+  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1166)', () => {
+    const result = GRAPH_VIEW.run(fnIntent('x^2'), {
+      angleUnit: 'rad',
+      softDeadlineAt: -1,
+      now: () => 0,
+    });
+    expect(result?.receipt.checks.length).toBeGreaterThan(0);
+    for (const c of result?.receipt.checks ?? []) {
+      expect(c).toMatchObject({ status: 'skipped', reason: 'budget' });
+    }
+    expect(result?.verdict).toBe('unverified');
+  });
+
+  it('returns null when the producer cannot read the text', () => {
+    expect(GRAPH_VIEW.run(fnIntent('2+'), GRAPH_CTX)).toBeNull();
+    expect(GRAPH_VIEW.run(relationIntent('y < ('), GRAPH_CTX)).toBeNull();
+  });
+
+  it('is registered after the value view, reached through viewsFor and the barrel', () => {
+    expect(VIEW_SPECS.indexOf(GRAPH_VIEW)).toBeGreaterThan(VIEW_SPECS.indexOf(VALUE_VIEW));
+    expect(GRAPH_VIEW.rank).toBe(20);
+    expect(viewsFor(fnIntent('x^2')).map((s) => s.id)).toContain('graph');
+    expect(viewsFor({ kind: 'number', text: '2' }).map((s) => s.id)).not.toContain('graph');
+    expect(barrel.GRAPH_VIEW).toBe(GRAPH_VIEW);
   });
 });
