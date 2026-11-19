@@ -955,6 +955,149 @@ describe('keyboard navigation', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Emitted viewports are snapshots
+// ---------------------------------------------------------------------------
+
+function isViewport(value: unknown): value is Viewport {
+  if (typeof value !== 'object' || value === null) return false;
+  return (['xMin', 'xMax', 'yMin', 'yMax'] as const).every(
+    (key) => key in value && typeof Reflect.get(value, key) === 'number',
+  );
+}
+
+/**
+ * The `viewport` an event carries, as the same object the listener received
+ * (identity is what these tests check); fails with a clear error when the
+ * event has none.
+ */
+function viewportOf(event: ControlEvent): Viewport {
+  const { data } = event;
+  const viewport =
+    typeof data === 'object' && data !== null && 'viewport' in data ? data.viewport : undefined;
+  if (!isViewport(viewport)) {
+    throw new Error(`expected a ${event.type} event carrying a viewport`);
+  }
+  return viewport;
+}
+
+describe('emitted viewports are snapshots', () => {
+  let canvas: HTMLCanvasElement;
+  let controller: Plot2DController;
+  let events: ControlEvent[];
+
+  beforeEach(() => {
+    canvas = document.createElement('canvas');
+    canvas.width = 400;
+    canvas.height = 300;
+    vi.spyOn(canvas, 'setPointerCapture').mockImplementation(() => {});
+    document.body.appendChild(canvas);
+    controller = new Plot2DController(canvas, { ...DEFAULT_VIEWPORT });
+    controller.enable();
+    canvas.focus();
+    events = [];
+    for (const type of ['pan', 'zoom', 'reset']) {
+      controller.addEventListener(type, (event) => events.push(event));
+    }
+  });
+
+  afterEach(() => {
+    controller.disable();
+    document.body.removeChild(canvas);
+  });
+
+  const press = (key: string) =>
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  it('two ArrowDown presses emit two distinct viewports with two different values', () => {
+    press('ArrowDown');
+    press('ArrowDown');
+
+    expect(events).toHaveLength(2);
+    const [first, second] = events.map(viewportOf);
+    expect(second).not.toBe(first);
+    expect(first?.yMax).toBeCloseTo(8, 10);
+    expect(second?.yMax).toBeCloseTo(6, 10);
+  });
+
+  // Every way the controller moves the viewport: each emitted viewport must
+  // keep its values when the controller moves again afterwards.
+  const moves: [string, () => void][] = [
+    ['an arrow key', () => press('ArrowLeft')],
+    ['a zoom key', () => press('+')],
+    [
+      'a drag',
+      () => {
+        canvas.dispatchEvent(pointer('pointerdown', { clientX: 100, clientY: 100 }));
+        canvas.dispatchEvent(pointer('pointermove', { clientX: 140, clientY: 130 }));
+        canvas.dispatchEvent(pointer('pointerup', {}));
+      },
+    ],
+    [
+      'a wheel notch',
+      () => {
+        const wheel = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true });
+        // happy-dom's WheelEvent drops the MouseEventInit coordinates
+        Object.defineProperties(wheel, { clientX: { value: 200 }, clientY: { value: 150 } });
+        canvas.dispatchEvent(wheel);
+      },
+    ],
+    [
+      'a pinch',
+      () => {
+        canvas.dispatchEvent(
+          pointer('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 75 }),
+        );
+        canvas.dispatchEvent(
+          pointer('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 75 }),
+        );
+        canvas.dispatchEvent(
+          pointer('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 160, clientY: 75 }),
+        );
+        canvas.dispatchEvent(pointer('pointerup', { pointerId: 1, pointerType: 'touch' }));
+        canvas.dispatchEvent(pointer('pointerup', { pointerId: 2, pointerType: 'touch' }));
+      },
+    ],
+    ['a reset', () => press('r')],
+    ['setViewport()', () => controller.setViewport({ xMin: -3, xMax: 3, yMin: -2, yMax: 2 })],
+  ];
+
+  it.each(moves)(
+    'a viewport emitted by %s keeps its values when the controller moves again',
+    (_, move) => {
+      press('ArrowUp'); // moves off the initial viewport, so a reset emits a change
+      events = [];
+      move();
+      const emitted = events.map(viewportOf);
+      expect(emitted.length).toBeGreaterThan(0);
+      const kept = emitted.map((viewport) => ({ ...viewport }));
+
+      press('ArrowDown');
+      press('-');
+
+      expect(emitted).toEqual(kept);
+    },
+  );
+
+  it('mutating an emitted viewport does not move the controller', () => {
+    press('ArrowRight');
+    const [emitted] = events.map(viewportOf);
+    const before = controller.getViewport();
+
+    if (emitted) emitted.yMax = 999;
+
+    expect(controller.getViewport()).toEqual(before);
+    press('ArrowDown');
+    expect(controller.getViewport().yMax).toBeCloseTo(before.yMax - 2, 10);
+  });
+
+  it('getViewport() returns a copy: mutating it does not move the controller', () => {
+    const copy = controller.getViewport();
+    copy.xMin = 999;
+    expect(controller.getViewport()).toEqual(DEFAULT_VIEWPORT);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Context menu suppression
 // ---------------------------------------------------------------------------
 

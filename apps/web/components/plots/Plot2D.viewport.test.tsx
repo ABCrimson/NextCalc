@@ -1,5 +1,6 @@
 /**
- * Plot2D regression tests: tick formatters reach the axis labels, the live
+ * Plot2D regression tests: tick formatters reach the axis labels, every
+ * keyboard pan moves the tick labels, the live
  * (panned) viewport survives config rebuilds, config bursts coalesce into one
  * render per frame, the polar hint matches the supported gestures,
  * `fillParent` drops the minimum-size clamps, resizes pass CSS pixels plus the
@@ -130,6 +131,26 @@ describe('Plot2D viewport and render scheduling', () => {
 
     const last = renderMock.mock.calls.at(-1)?.[0] as Plot2DCartesianConfig;
     expect(last.viewport).toEqual(panned);
+  });
+
+  it('moves the tick labels on every keyboard pan, not only the first', async () => {
+    render(<Plot2D config={makeConfig()} width={800} height={600} />);
+    await waitFor(() => expect(renderMock).toHaveBeenCalled());
+
+    const canvas = screen.getByRole('img', { name: 'plot2d.canvasLabel' });
+    const yTicks = () =>
+      Array.from(document.querySelectorAll('[data-tick-axis="y"]')).map((el) => el.textContent);
+    const seen = [yTicks()];
+    for (let press = 1; press <= 2; press++) {
+      fireEvent.keyDown(canvas, { key: 'ArrowDown' });
+      await waitFor(() => expect(yTicks()).not.toEqual(seen.at(-1)));
+      seen.push(yTicks());
+    }
+
+    // Each press pans 10% of the 20-unit height: y runs -12..8, then -14..6.
+    expect(seen[1]).toContain('-12');
+    expect(seen[2]).toContain('-14');
+    expect(seen[2]).not.toContain('8');
   });
 
   it('adopts a changed seed viewport', async () => {

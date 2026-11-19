@@ -606,6 +606,27 @@ test.describe('S2 foundation (spec 6.2)', () => {
       .toBe('inside');
   });
 
+  test('/plot: three ArrowDown presses move the tick labels three times', async ({ page }) => {
+    await page.goto('/plot');
+    // The renderer draws into the last canvas of the plot (a spent one keeps its place before it);
+    // the controller makes it focusable, and its arrow keys act only while it has focus.
+    const canvas = page.locator('#main-content canvas[tabindex="0"]').last();
+    // The tick-label layer names the visible ranges ("x from … to …, y from … to …").
+    const summary = page.locator('#main-content [role="img"]:has([data-tick-axis])');
+    await expect(summary).toHaveAttribute('aria-label', /y from/);
+    await canvas.focus();
+    const seen = [await summary.getAttribute('aria-label')];
+    for (let press = 1; press <= 3; press++) {
+      await page.keyboard.press('ArrowDown');
+      await expect(summary, `after press ${press}`).not.toHaveAttribute(
+        'aria-label',
+        seen.at(-1) ?? '',
+      );
+      seen.push(await summary.getAttribute('aria-label'));
+    }
+    expect(new Set(seen).size).toBe(4);
+  });
+
   for (const width of [390, 768, 1024, 1280]) {
     test(`/ at ${width} px: the shortcuts button and its tip cover no keypad key (rulings 78, 85)`, async ({
       page,

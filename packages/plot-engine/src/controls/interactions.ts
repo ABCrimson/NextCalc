@@ -9,6 +9,8 @@
  * with its backing-store size, which is `devicePixelRatio` times larger on
  * high-DPI displays. Keyboard shortcuts listen on the canvas itself, which
  * `enable()` makes focusable, so they act only while the plot has focus.
+ * Every `pan`, `zoom` and `reset` event carries a snapshot of the viewport, a
+ * new object per event that a listener may keep or change freely.
  *
  * @module controls/interactions
  */
@@ -134,7 +136,7 @@ export class Plot2DController implements IInteractionController {
    */
   reset(): void {
     this.state.viewport = { ...this.initialViewport };
-    this.emit('reset', { viewport: this.state.viewport });
+    this.emit('reset', { viewport: this.snapshot() });
   }
 
   /**
@@ -232,7 +234,7 @@ export class Plot2DController implements IInteractionController {
         factor,
       );
       this.state.pinchDistance = distance;
-      this.emit('zoom', { viewport: this.state.viewport, factor });
+      this.emit('zoom', { viewport: this.snapshot(), factor });
     }
   }
 
@@ -271,7 +273,7 @@ export class Plot2DController implements IInteractionController {
     this.state.viewport.yMin += worldDy;
     this.state.viewport.yMax += worldDy;
 
-    this.emit('pan', { viewport: this.state.viewport, dx: worldDx, dy: worldDy });
+    this.emit('pan', { viewport: this.snapshot(), dx: worldDx, dy: worldDy });
   }
 
   /**
@@ -295,7 +297,7 @@ export class Plot2DController implements IInteractionController {
 
     this.zoomViewport(mouseX, mouseY, zoomFactor);
 
-    this.emit('zoom', { viewport: this.state.viewport, factor: zoomFactor });
+    this.emit('zoom', { viewport: this.snapshot(), factor: zoomFactor });
   }
 
   /**
@@ -314,42 +316,42 @@ export class Plot2DController implements IInteractionController {
         e.preventDefault();
         this.state.viewport.xMin -= worldWidth * KEY_PAN_FRACTION;
         this.state.viewport.xMax -= worldWidth * KEY_PAN_FRACTION;
-        this.emit('pan', { viewport: this.state.viewport });
+        this.emit('pan', { viewport: this.snapshot() });
         break;
 
       case 'ArrowRight':
         e.preventDefault();
         this.state.viewport.xMin += worldWidth * KEY_PAN_FRACTION;
         this.state.viewport.xMax += worldWidth * KEY_PAN_FRACTION;
-        this.emit('pan', { viewport: this.state.viewport });
+        this.emit('pan', { viewport: this.snapshot() });
         break;
 
       case 'ArrowUp':
         e.preventDefault();
         this.state.viewport.yMin += worldHeight * KEY_PAN_FRACTION;
         this.state.viewport.yMax += worldHeight * KEY_PAN_FRACTION;
-        this.emit('pan', { viewport: this.state.viewport });
+        this.emit('pan', { viewport: this.snapshot() });
         break;
 
       case 'ArrowDown':
         e.preventDefault();
         this.state.viewport.yMin -= worldHeight * KEY_PAN_FRACTION;
         this.state.viewport.yMax -= worldHeight * KEY_PAN_FRACTION;
-        this.emit('pan', { viewport: this.state.viewport });
+        this.emit('pan', { viewport: this.snapshot() });
         break;
 
       case '+':
       case '=':
         e.preventDefault();
         this.zoomViewport(0.5, 0.5, KEY_ZOOM_IN);
-        this.emit('zoom', { viewport: this.state.viewport, factor: KEY_ZOOM_IN });
+        this.emit('zoom', { viewport: this.snapshot(), factor: KEY_ZOOM_IN });
         break;
 
       case '-':
       case '_':
         e.preventDefault();
         this.zoomViewport(0.5, 0.5, KEY_ZOOM_OUT);
-        this.emit('zoom', { viewport: this.state.viewport, factor: KEY_ZOOM_OUT });
+        this.emit('zoom', { viewport: this.snapshot(), factor: KEY_ZOOM_OUT });
         break;
 
       case 'r':
@@ -395,10 +397,19 @@ export class Plot2DController implements IInteractionController {
     this.dispose();
   }
 
-  /**
-   * Gets current viewport
-   */
+  /** Returns a copy of the current viewport; mutating it does not move the controller. */
   getViewport(): Viewport {
+    return this.snapshot();
+  }
+
+  /**
+   * A new object holding the viewport's current values. Every event carries
+   * one: the controller moves its own viewport in place, so a listener that
+   * kept the live object would see it change under it, and React, which skips
+   * a state update whose value is the object it already holds, would follow
+   * only the first pan or zoom.
+   */
+  private snapshot(): Viewport {
     return { ...this.state.viewport };
   }
 
@@ -407,6 +418,6 @@ export class Plot2DController implements IInteractionController {
    */
   setViewport(viewport: Viewport): void {
     this.state.viewport = { ...viewport };
-    this.emit('pan', { viewport: this.state.viewport });
+    this.emit('pan', { viewport: this.snapshot() });
   }
 }
