@@ -138,8 +138,8 @@ describe('degree-mode trig keeps the low bits of the angle', () => {
   });
 
   // An exact quadrant zero is +0 whatever the sign of the angle (sin(-180) is 0, as before), so
-  // the odd symmetry is compared after mapping a zero result to +0; every non-zero result and
-  // every zero that comes from Math.sin of a tiny angle is compared bit for bit.
+  // the odd symmetry is compared after mapping every zero result to +0 (the -0 that Math.sin
+  // gives for a tiny negative angle included); every non-zero result is compared bit for bit.
   const plusZero = (v: number) => (v === 0 ? 0 : v);
 
   it('sin is odd and cos is even for every finite angle', () => {
