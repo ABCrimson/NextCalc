@@ -2,8 +2,8 @@
 
 /**
  * The Value view (spec 4.2): the evaluated value beside its verdict seal, the exact fraction when
- * the engine found one (joined by `=`, or by `≈` when the shown decimal is rounded, ruling 117),
- * and the receipt under it. Each seal is an `<output>`; the Line's announcements stay on
+ * the engine found one (joined by `=`, or by `≈` when the shown decimal is rounded, ruling 117; an
+ * exact form equal to the shown value is not repeated), and the receipt under it. Each seal is an `<output>`; the Line's announcements stay on
  * `#line-status` (home-line-ui H1).
  * @module components/line/views/value-view
  */
@@ -38,7 +38,7 @@ export function ValueView({ view }: ViewProps): ReactElement | null {
         <span data-testid="value-plain" className="font-mono text-2xl text-foreground tabular-nums">
           {display.plain}
         </span>
-        {display.exact === undefined ? null : (
+        {display.exact === undefined || display.exact === display.plain ? null : (
           <span data-testid="value-exact" className="font-mono text-base text-muted-foreground">
             {display.rounded ? '≈' : '='} {display.exact}
           </span>

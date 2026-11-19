@@ -4,8 +4,9 @@ import { lineText, message, messagePattern } from './messages';
 
 /**
  * The Line on home (spec 6.3): the E2E rows E1-E7, the status-region row (Y2), the browser halves
- * of acceptance 1, 2, 6, 7 and 12, R10 and R13, and the install prompt's elevation (register item
- * T8-1, ruling 105 c). The hooks are the S3 plan's E18 table. The axe row (Y1, acceptance 11) is
+ * of acceptance 1, 2, 6, 7 and 12, R10 and R13, the install prompt's elevation (register item
+ * T8-1, ruling 105 c), the cold-load layout shift (CLS, register row 34) and the worker path (W,
+ * register row 38). The hooks are the S3 plan's E18 table. The axe row (Y1, acceptance 11) is
  * the existing `axe / ` and `axe /solver ` cases of visual/foundation.spec.ts, re-run, not copied.
  */
 
@@ -309,5 +310,80 @@ test.describe('the Line on home (spec 6.3)', () => {
     }).toPass(RUN_TIMEOUT);
     await expect(panel).toHaveCSS('border-top-width', '1px');
     expect(await panel.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+  });
+
+  test('CLS: a cold load of home shifts its layout by less than 0.1 while the example lands (register row 34)', async ({
+    browser,
+    browserName,
+    baseURL,
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'layout-shift entries (the Layout Instability API) exist only in Chromium; Firefox and WebKit have no such entry type',
+    );
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      const context = await browser.newContext({
+        viewport,
+        ...(baseURL === undefined ? {} : { baseURL }),
+      });
+      try {
+        // Layout shifts without recent input, summed from the first paint on.
+        await context.addInitScript(() => {
+          Reflect.set(globalThis, '__lineCls', 0);
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              if (!('value' in entry) || typeof entry.value !== 'number') continue;
+              if ('hadRecentInput' in entry && entry.hadRecentInput === true) continue;
+              Reflect.set(
+                globalThis,
+                '__lineCls',
+                Number(Reflect.get(globalThis, '__lineCls')) + entry.value,
+              );
+            }
+          }).observe({ type: 'layout-shift', buffered: true });
+        });
+        const page = await context.newPage();
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Network.enable');
+        await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+        await page.goto('/en');
+        await expect(page.getByTestId('line')).toHaveAttribute(
+          'data-line-status',
+          'settled',
+          RUN_TIMEOUT,
+        );
+        // The fonts' swap and the frame after the last view are part of the load.
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+        });
+        const cls = await page.evaluate(() => Number(Reflect.get(globalThis, '__lineCls')));
+        expect(cls, `CLS at ${viewport.width}x${viewport.height}`).toBeLessThan(0.1);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
+  test('W: the example runs in the compute worker, and no worker failure is logged (register row 38)', async ({
+    page,
+  }) => {
+    const failures: string[] = [];
+    page.on('console', (entry) => {
+      if (
+        (entry.type() === 'error' || entry.type() === 'warning') &&
+        /Failed to initialize compute worker|keeps failing/.test(entry.text())
+      )
+        failures.push(entry.text());
+    });
+    await openHome(page);
+    // page.workers() lists dedicated workers only, never the service worker (playwright-core types.d.ts).
+    expect(page.workers().length).toBeGreaterThan(0);
+    expect(failures).toEqual([]);
   });
 });

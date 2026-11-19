@@ -19,6 +19,7 @@ import { warmMathFont } from '@/components/math/math';
 import { isEditableTarget } from '@/components/plots/is-editable-target';
 import { useLineTranslator } from '@/lib/line/messages';
 import { LINE_ANNOUNCE_MIN_INTERVAL_MS, LINE_STATUS_DELAY_MS, useLine } from '@/lib/line/use-line';
+import { cn } from '@/lib/utils';
 import { LINE_INPUT_ID, LineInput } from './line-input';
 import { errorPosition, ReadAs } from './read-as';
 import { TryChips } from './try-chips';
@@ -59,10 +60,16 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
   const tWitness = useTranslations('witness');
   const lt = useLineTranslator();
   const locale = useLocale();
-  const { input, setInput, commit, state, compositionProps } = useLine({ angleUnit });
+  const { input, setInput: setLineInput, commit, state, compositionProps } = useLine({ angleUnit });
   const rootRef = useRef<HTMLDivElement>(null);
   const readAsId = useId();
   const statusTextId = useId();
+  // Whether the visitor (or initialInput) has set the input: from then on nothing is reserved (row 34 below).
+  const [edited, setEdited] = useState(initialInput !== undefined && initialInput !== '');
+  const setInput = (value: string) => {
+    setEdited(true);
+    setLineInput(value);
+  };
 
   // initialInput runs once, as typed input (replacing the example run).
   const initialRef = useRef(initialInput);
@@ -211,6 +218,19 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
   const stale =
     (state.status === 'pending' || state.status === 'running') && viewsRunId !== state.runId;
 
+  // Register row 34: from the first HTML until the example run settles, the example's frame holds the space its
+  // Read-as line and views take when settled, so nothing below moves when they land. Released when the run
+  // settles or the visitor edits; a cleared Line reserves nothing. Heights measured on the production build
+  // (2026-11-19, 8 locales, widths 360 to 1536 px): the Read-as line 21.31 px everywhere; the views region
+  // (Graph 426 + Roots 136 + Derivative 107.22 + two 24 px gaps) 717.22 px at every width from 640 px, and
+  // 717.22 to 757.22 px from 360 to 390 px, where a locale's Roots or Derivative wraps a line. Rounded down,
+  // so releasing the reservation never moves anything up.
+  const reserving =
+    !edited &&
+    input === '' &&
+    state.status !== 'settled' &&
+    (state.example || (state.status === 'empty' && state.runId === null));
+
   return (
     <div
       ref={rootRef}
@@ -227,7 +247,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
         describedBy={`${readAsId} ${statusTextId}`}
         compositionProps={compositionProps}
       />
-      <div id={readAsId} className="flex flex-col gap-1">
+      <div id={readAsId} className={cn('flex flex-col gap-1', reserving && 'min-h-[21px]')}>
         <ReadAs classification={state.classification} />
         {chips.length > 0 && (
           <ul data-testid="line-assumptions" className="flex flex-wrap gap-2">
@@ -259,7 +279,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
       <div id="line-status" role="status" aria-live="polite" className="sr-only">
         {announcement !== null && <span key={announcement.runId}>{announcement.text}</span>}
       </div>
-      {state.example && shownViews.length > 0 && (
+      {((state.example && shownViews.length > 0) || reserving) && (
         <p
           data-testid="line-example"
           className="text-xs text-muted-foreground [font-variant-caps:all-small-caps]"
@@ -267,7 +287,15 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
           {t('example')}
         </p>
       )}
-      <div aria-busy={stale} className={stale ? '**:text-muted-foreground' : undefined}>
+      {/* group/views: a stale Graph view's box dims with the text (graph-view.tsx, spec 4.3 Stale views). */}
+      <div
+        aria-busy={stale}
+        className={cn(
+          'group/views',
+          stale && '**:text-muted-foreground',
+          reserving && 'min-h-[717px]',
+        )}
+      >
         <ViewList views={state.views} withheld={state.withheld} />
       </div>
       {state.status === 'settled' && <WithheldNote withheld={state.withheld} />}

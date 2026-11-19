@@ -18,6 +18,9 @@ vi.mock('@/components/math/math', () => ({
   MathTex: ({ tex }: { tex: string }) => <span data-testid="tex">{tex}</span>,
   warmMathFont: vi.fn(),
 }));
+// No theme, so no plot: jsdom resolves no token colour (the plot engine's "Unrecognised colour" warning) and
+// has no canvas context; the views' plotting is views.test.tsx's.
+vi.mock('@/lib/plot/plot-theme', () => ({ usePlotTheme: () => null }));
 
 const EMPTY: LineState = {
   status: 'empty',
@@ -333,6 +336,36 @@ describe('Line', () => {
     expect(screen.getByTestId('line-withheld')).toBeInTheDocument();
   });
 
+  it('reserves the example’s space until it settles, and never after the visitor edits (register row 34)', () => {
+    const readAs = () => {
+      const id = field().getAttribute('aria-describedby')?.split(' ')[0] ?? '';
+      return document.getElementById(id);
+    };
+    const views = () => screen.getByTestId('line').querySelector(':scope > [aria-busy]');
+    const reserved = () => ({
+      readAs: readAs()?.classList.contains('min-h-[21px]'),
+      views: views()?.classList.contains('min-h-[717px]'),
+      label: screen.queryByTestId('line-example') !== null,
+    });
+    // The first HTML (no run yet), then the example running: its frame holds the space.
+    const { rerender } = renderWithIntl(<Line angleUnit="rad" />);
+    expect(reserved()).toEqual({ readAs: true, views: true, label: true });
+    hook({ status: 'running', runId: 1, example: true });
+    rerender(<Line angleUnit="rad" />);
+    expect(reserved()).toEqual({ readAs: true, views: true, label: true });
+    // Settled: the views fill it.
+    hook({ status: 'settled', runId: 1, example: true, views: [view('graph', 'checked')] });
+    rerender(<Line angleUnit="rad" />);
+    expect(reserved()).toEqual({ readAs: false, views: false, label: true });
+    // A visitor who types and clears sees the empty state with nothing reserved.
+    hook({ status: 'running', runId: 1, example: true });
+    rerender(<Line angleUnit="rad" />);
+    fireEvent.change(field(), { target: { value: 'x' } });
+    hook({});
+    rerender(<Line angleUnit="rad" />);
+    expect(reserved()).toEqual({ readAs: false, views: false, label: false });
+  });
+
   it('labels the example run "Example" above its views (acceptance 12)', () => {
     hook({ status: 'settled', runId: 1, example: true, views: [view('graph', 'checked')] });
     renderWithIntl(<Line angleUnit="rad" />);
@@ -383,6 +416,34 @@ describe('Line', () => {
     rerender(<Line angleUnit="rad" />);
     expect(list()).toHaveAttribute('aria-busy', 'false');
     expect(list()).not.toHaveClass('**:text-muted-foreground');
+  });
+
+  it('dims a stale Graph view’s box with its text (register row 35, spec 4.3 Stale views)', async () => {
+    const graph: ViewResult = {
+      ...view('graph', 'checked'),
+      display: {
+        id: 'graph',
+        spec: { kind: 'function', text: 'x^2', variable: 'x', window: [-10, 10], angleUnit: 'rad' },
+      },
+    };
+    const views = [graph];
+    // The box dims through `group-aria-busy/views:`: the class is on the box, the state on the views region.
+    const dimmed = () => {
+      const box = document.querySelector('[data-graph-box]');
+      if (box === null) throw new Error('no graph box');
+      expect(box).toHaveClass('group-aria-busy/views:opacity-60');
+      return box.closest('.group\\/views')?.getAttribute('aria-busy');
+    };
+    hook({ status: 'settled', runId: 1, classification: FUNCTION_X2, views });
+    const { rerender } = renderWithIntl(<Line angleUnit="rad" />);
+    await screen.findByRole('button', { name: en.line.graph.showValues });
+    expect(dimmed()).toBe('false');
+    hook({ status: 'running', runId: 2, classification: FUNCTION_X2, views });
+    rerender(<Line angleUnit="rad" />);
+    expect(dimmed()).toBe('true');
+    hook({ status: 'settled', runId: 2, classification: FUNCTION_X2, views: [graph] });
+    rerender(<Line angleUnit="rad" />);
+    expect(dimmed()).toBe('false');
   });
 
   it('underlines the whole input and names no position for an error without one, and from `at` for a decimal comma (rulings 108 f, 109 b)', () => {

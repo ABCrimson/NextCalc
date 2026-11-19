@@ -7,7 +7,9 @@
  * F = (lhs) - (rhs); the 2d-relation path of relation-config.ts for a relation. The curve is drawn
  * in the series-1 token with its dash. "Show values" lists 11 evenly spaced samples, so the curve
  * is not canvas-only content; the receipt sits under the view like every view's. Verified roots are
- * ink rings over the canvas and rows of the table; the plot takes no pan or zoom, so they stay on their roots.
+ * ink rings over the canvas and rows of the table (one table sorted by x, a root replacing the sample at
+ * its x); the plot takes no pan or zoom, so they stay on their roots.
+ * While the Line's views are stale (`aria-busy` on its `group/views` region), the box dims with the text (spec 4.3).
  * @module components/line/views/graph-view
  */
 
@@ -228,18 +230,25 @@ export function GraphView({ view, markers }: GraphViewProps): ReactElement | nul
   if (spec === null) return null;
   const sampler = current?.sampler ?? null;
   const [xMin, xMax] = spec.window;
+  // One table sorted by x: a verified root replaces the sample at the same x and reads f(x) = 0.
   const rows =
     sampler === null
       ? []
-      : Array.from({ length: GRAPH_TABLE_ROWS }, (_, i) => {
-          const x = xMin + ((xMax - xMin) * i) / (GRAPH_TABLE_ROWS - 1);
-          return { x, y: sampler.fn(x) };
-        });
+      : [
+          ...Array.from({ length: GRAPH_TABLE_ROWS }, (_, i) => {
+            const x = xMin + ((xMax - xMin) * i) / (GRAPH_TABLE_ROWS - 1);
+            return { x, y: sampler.fn(x), root: false };
+          }).filter(({ x }) => !markers.includes(x)),
+          ...markers.map((x) => ({ x, y: 0, root: true })),
+        ].sort((a, b) => a.x - b.x);
 
   return (
     <div className="flex flex-col gap-2">
       <ViewSeal receipt={view.receipt} />
-      <div className="relative h-72 w-full overflow-hidden rounded-md border border-border">
+      <div
+        data-graph-box
+        className="relative h-72 w-full overflow-hidden rounded-md border border-border group-aria-busy/views:opacity-60"
+      >
         {config === null ? null : (
           <Plot2D config={config} fillParent enableInteractions={false} className="h-full w-full" />
         )}
@@ -271,20 +280,16 @@ export function GraphView({ view, markers }: GraphViewProps): ReactElement | nul
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ x, y }) => (
-                  <tr key={x} className="border-b border-border/50">
+                {rows.map(({ x, y, root }) => (
+                  <tr
+                    key={x}
+                    {...(root ? { 'data-marker-row': '' } : {})}
+                    className="border-b border-border/50"
+                  >
                     <th scope="row" className="py-0.5 text-start font-normal">
                       {format(x)}
                     </th>
                     <td className="py-0.5">{Number.isFinite(y) ? format(y) : '—'}</td>
-                  </tr>
-                ))}
-                {markers.map((m) => (
-                  <tr key={`marker-${m}`} data-marker-row="" className="border-b border-border/50">
-                    <th scope="row" className="py-0.5 text-start font-normal">
-                      {format(m)}
-                    </th>
-                    <td className="py-0.5">{format(0)}</td>
                   </tr>
                 ))}
               </tbody>

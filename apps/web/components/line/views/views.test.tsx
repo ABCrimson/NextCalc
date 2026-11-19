@@ -107,6 +107,12 @@ describe('ValueView (spec 4.2)', () => {
     expect(screen.getByTestId('value-exact').textContent).toBe('≈ 1/3');
   });
 
+  it('does not repeat an exact form equal to the shown value: 14, not 14 = 14 (G-6)', () => {
+    renderWithIntl(<ValueView view={valueView({ plain: '14', latex: '14', exact: '14' })} />);
+    expect(screen.getByTestId('value-plain')).toHaveTextContent('14');
+    expect(screen.queryByTestId('value-exact')).toBeNull();
+  });
+
   it('shows no exact form when the display has none, and nothing for a non-value display', () => {
     const { container, rerender } = renderWithIntl(<ValueView view={valueView()} />);
     expect(screen.queryByTestId('value-exact')).toBeNull();
@@ -240,6 +246,29 @@ describe('GraphView (spec 4.2, 4.5)', () => {
     expect(hide).toHaveAttribute('aria-controls', table.id);
     fireEvent.click(hide);
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('"Show values" merges the verified roots into one table sorted by x, each x once (register row 37)', async () => {
+    renderWithIntl(
+      <GraphView
+        view={graphView({
+          kind: 'function',
+          text: 'x^3 - 3x^2 + 2x',
+          variable: 'x',
+          window: [-10, 10],
+          angleUnit: 'rad',
+        })}
+        markers={[0, 1, 2]}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: en.line.graph.showValues }));
+    const rows = [...screen.getByRole('table').querySelectorAll('tbody tr')];
+    const xs = rows.map((row) => row.querySelector('th')?.textContent);
+    expect(xs).toEqual(['-10', '-8', '-6', '-4', '-2', '0', '1', '2', '4', '6', '8', '10']);
+    // A root replaces the sample at its x (0 and 2) and adds a row at its own (1); each reads f(x) = 0.
+    const roots = rows.filter((row) => row.hasAttribute('data-marker-row'));
+    expect(roots.map((row) => row.querySelector('th')?.textContent)).toEqual(['0', '1', '2']);
+    for (const row of roots) expect(row.querySelector('td')).toHaveTextContent('0');
   });
 
   it('waits for the token theme before it mounts Plot2D', async () => {
