@@ -801,8 +801,8 @@ when it is set and with `=` when it is not (the join character is not a translat
 
 Ruling 108 i, j on `verifyEvaluation`: `value.specialAngle`'s table compare is skipped `too-large` when |θ| > 1e6
 rad (it can only lower a verdict; spec:644 trued at wrap-up); degree-mode sine of a tiny angle (`sin(1e-10)` in
-DEG, `parser/evaluator.ts`) is an engine defect owned by S4, and Task 13 pins one case showing the verifier does not
-confirm such a value, so the Value view withholds it.
+DEG, `parser/evaluator.ts`) was an engine defect, fixed in commit 35c337c (ruling 132 c); Task 13 pins one case that
+the wrong number is refuted and the engine's value is checked, so the Value view shows it.
 
 Rulings 110 a and 111 to 113 on every verifier S3 writes or touches (the class behind scan finding F-1: the parser
 stores a numeric literal as a float, so `10000000000000001 - 10000000000000000` reaches the verifier as 0). When any
@@ -2078,8 +2078,7 @@ report.
   every existing S1 assertion stays as it is (ruling 112). The test and gate counts are the task's (see the task).
 - **Acceptance:** 2 (the verifier half of "no Refuted view is displayed": refutation exists to withhold).
 - **Carry and rulings:** C1-C3 (only exact or disjoint-interval fails); fixture rows of 2.1 for value are asserted
-  by T23 (U15), not here; ruling 108 e, i, j (the degree-mode sine defect itself is S4's, with register items 3
-  and 27); ruling 110 a as amended by rulings 111 (the guard runs before any check, on every verifier Task 13
+  by T23 (U15), not here; ruling 108 e, i, j (the degree-mode sine defect itself was fixed in commit 35c337c, ruling 132 c); ruling 110 a as amended by rulings 111 (the guard runs before any check, on every verifier Task 13
   touches; the interval kernel's `interp.ts:936` is not edited), 112 (the reading test inside
   `literalsAreExact`), 113 (a radix literal is never exact) and 115 (the contract P1-P5: seat F1's code, names
   skipped whole, a quote inexact, finding F1r-3 as given); ruling 117 (`certifiedValue`'s exact `plain` and its
