@@ -23116,14 +23116,14 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
   });
 ```
 
-     Ruling 144 b (lane D2-origin) adds six cases in a describe `the origin label`, placed last in the file, after the `axis names` describe,
+     Ruling 144 b (lane D2-origin) adds eight cases in a describe `the origin label`, placed last in the file, after the `axis names` describe,
      inside `describe('AxisLabels', ...)`; the case above moves its viewport to `yMin: 2, yMax: 12` (y 12 at the
      top, y 2 at the bottom) because the origin at its corner now loses the y `0` tick:
 
 ```tsx
-  // Ruling 144 b: the origin is labelled once. When both axes render a tick at 0, the x axis's "0" labels
-  // the origin and the y axis drops its own tick at 0 (it sat between the root rings at x = 0 and x = 1 and read
-  // as "00"); with no tick at 0 on either axis, nothing changes.
+  // Ruling 144 b: the origin is labelled once. When the x axis's "0" sits on the y axis column and the y axis's "0"
+  // sits on the x axis row, the two would stand at the same crossing: the x axis's "0" labels the origin and the y
+  // axis drops its own tick at 0. Otherwise every y tick stays.
   describe('the origin label', () => {
     const zeroTicks = (container: HTMLElement): string[] =>
       Array.from(container.querySelectorAll<HTMLElement>('[data-tick-axis]'))
@@ -23192,6 +23192,36 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
       );
       expect(tickTexts(container, 'x')).toContain('O');
       expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '2', '4']);
+    });
+
+    it('keeps the y 0 when the origin is at the top edge and the x axis falls back to the bottom', () => {
+      // Five ArrowDown pans from the /plot default leave yMax at -2.22e-16: the y generator renders its 0 on the
+      // top row, the x 0 stands on the bottom row (the fallback for an axis line outside the view): two crossings.
+      const { container } = render(
+        <AxisLabels
+          viewport={{
+            xMin: -2 * Math.PI,
+            xMax: 2 * Math.PI,
+            yMin: -3,
+            yMax: -2.220446049250313e-16,
+          }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x', 'y']);
+    });
+
+    it('keeps the y 0 when the origin is at the right edge and the y axis falls back to the left', () => {
+      // The x 0 stands on the right edge (xMax is 1e-15 below 0), the y 0 on the left column (the fallback).
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -4 * Math.PI, xMax: -1e-15, yMin: -5, yMax: 5 }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x', 'y']);
     });
   });
 ```
@@ -23404,8 +23434,8 @@ const AXIS_NAME_CLASS = `
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
  * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
  * the widest y tick.
- * The origin is labelled once: when both axes render a tick at 0, the x tick labels it and the y axis drops its
- * tick at 0.
+ * The origin is labelled once: when the x tick at 0 and the y tick at 0 both sit at the axes' crossing, the x tick
+ * labels it and the y axis drops its tick at 0.
  * A label has no background box: the curve and the grid run whole behind it, and each glyph carries a
  * paper-coloured halo (see `HALO_CLASS`) that keeps it legible where a line crosses it.
 ```
@@ -23421,11 +23451,17 @@ const TICK_PAD_PX = 8;
      and above `const summary` add
 
 ```ts
-  // The origin is labelled once: when both axes render a tick at 0 (the tick generator includes 0 up to 1e-10 of a
-  // step outside a bound), the x axis's label names the origin and the y axis drops its own tick at 0, which would
-  // sit beside the markers at x = 0 and x = 1 and read as "00". With no tick at 0 on either axis, every y tick stays.
+  // The origin is labelled once: when the x axis's tick at 0 sits on the y axis column and the y axis's tick at 0
+  // sits on the x axis row (an axis line outside the view falls back to the left or bottom edge; the tick generator
+  // includes 0 up to 1e-10 of a step outside a bound), the two "0" labels would stand at the same crossing, so the
+  // x axis's label names the origin and the y axis drops its own tick at 0. Otherwise every y tick stays.
+  const xZero = xTicks.find((tick) => tick.value === 0);
+  const yZero = yTicks.find((tick) => tick.value === 0);
   const originLabelledByX =
-    xTicks.some((tick) => tick.value === 0) && yTicks.some((tick) => tick.value === 0);
+    xZero !== undefined &&
+    yZero !== undefined &&
+    Math.abs(xZero.position - yAxisX) < 1 &&
+    Math.abs(yZero.position - xAxisY) < 1;
   const shownYTicks = useMemo(
     () => (originLabelledByX ? yTicks.filter((tick) => tick.value !== 0) : yTicks),
     [originLabelledByX, yTicks],
@@ -23610,7 +23646,7 @@ const TICK_PAD_PX = 8;
   - summary: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
   - biome: `Checked <Task 25's count + 0> files in …. No fixes applied.`;
   - turbo: `Tasks:    21 successful, 21 total`; web `Test Files` + 0 and `Tests` - 5 (all passed): plus AxisLabels
-    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage; 1 more web case since ruling 143, lane D2-halo: +1 web and +1 coverage; and 6 more since ruling 144, lane D2-origin: +6 web and +6 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
+    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage; 1 more web case since ruling 143, lane D2-halo: +1 web and +1 coverage; and 8 more since ruling 144, lane D2-origin: +8 web and +8 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
     `page-contrast.test.ts` (:86 lists `[locale]/plot/page.tsx` in `FIXED_FILES`; :119-125 and :136 make one
     `it.each` case per distinct `text-<hue>-N dark:text-<hue>-M[/A]` pair) generates for the page's 9 pairs, all
     removed by Step 6.2, 6.4 and 6.5: cyan 700/400, green 800/100, teal 800/100, blue 800/300, blue 800/200/80,

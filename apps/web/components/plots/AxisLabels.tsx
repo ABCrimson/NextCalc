@@ -9,8 +9,8 @@
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
  * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
  * the widest y tick.
- * The origin is labelled once: when both axes render a tick at 0, the x tick labels it and the y axis drops its
- * tick at 0.
+ * The origin is labelled once: when the x tick at 0 and the y tick at 0 both sit at the axes' crossing, the x tick
+ * labels it and the y axis drops its tick at 0.
  * A label has no background box: the curve and the grid run whole behind it, and each glyph carries a
  * paper-coloured halo (see `HALO_CLASS`) that keeps it legible where a line crosses it.
  * @module components/plots/AxisLabels
@@ -208,11 +208,17 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
     return 0; // Left of viewport
   }, [viewport.xMin, viewport.xMax, width]);
 
-  // The origin is labelled once: when both axes render a tick at 0 (the tick generator includes 0 up to 1e-10 of a
-  // step outside a bound), the x axis's label names the origin and the y axis drops its own tick at 0, which would
-  // sit beside the markers at x = 0 and x = 1 and read as "00". With no tick at 0 on either axis, every y tick stays.
+  // The origin is labelled once: when the x axis's tick at 0 sits on the y axis column and the y axis's tick at 0
+  // sits on the x axis row (an axis line outside the view falls back to the left or bottom edge; the tick generator
+  // includes 0 up to 1e-10 of a step outside a bound), the two "0" labels would stand at the same crossing, so the
+  // x axis's label names the origin and the y axis drops its own tick at 0. Otherwise every y tick stays.
+  const xZero = xTicks.find((tick) => tick.value === 0);
+  const yZero = yTicks.find((tick) => tick.value === 0);
   const originLabelledByX =
-    xTicks.some((tick) => tick.value === 0) && yTicks.some((tick) => tick.value === 0);
+    xZero !== undefined &&
+    yZero !== undefined &&
+    Math.abs(xZero.position - yAxisX) < 1 &&
+    Math.abs(yZero.position - xAxisY) < 1;
   const shownYTicks = useMemo(
     () => (originLabelledByX ? yTicks.filter((tick) => tick.value !== 0) : yTicks),
     [originLabelledByX, yTicks],

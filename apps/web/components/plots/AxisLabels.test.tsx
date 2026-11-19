@@ -268,9 +268,9 @@ describe('AxisLabels', () => {
     });
   });
 
-  // Ruling 144 b: the origin is labelled once. When both axis lines lie in the viewport, the x axis's "0" labels
-  // the origin and the y axis drops its own tick at 0 (it sat between the root rings at x = 0 and x = 1 and read
-  // as "00"); with only one axis line in view, nothing changes.
+  // Ruling 144 b: the origin is labelled once. When the x axis's "0" sits on the y axis column and the y axis's "0"
+  // sits on the x axis row, the two would stand at the same crossing: the x axis's "0" labels the origin and the y
+  // axis drops its own tick at 0. Otherwise every y tick stays.
   describe('the origin label', () => {
     const zeroTicks = (container: HTMLElement): string[] =>
       Array.from(container.querySelectorAll<HTMLElement>('[data-tick-axis]'))
@@ -339,6 +339,36 @@ describe('AxisLabels', () => {
       );
       expect(tickTexts(container, 'x')).toContain('O');
       expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '2', '4']);
+    });
+
+    it('keeps the y 0 when the origin is at the top edge and the x axis falls back to the bottom', () => {
+      // Five ArrowDown pans from the /plot default leave yMax at -2.22e-16: the y generator renders its 0 on the
+      // top row, the x 0 stands on the bottom row (the fallback for an axis line outside the view): two crossings.
+      const { container } = render(
+        <AxisLabels
+          viewport={{
+            xMin: -2 * Math.PI,
+            xMax: 2 * Math.PI,
+            yMin: -3,
+            yMax: -2.220446049250313e-16,
+          }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x', 'y']);
+    });
+
+    it('keeps the y 0 when the origin is at the right edge and the y axis falls back to the left', () => {
+      // The x 0 stands on the right edge (xMax is 1e-15 below 0), the y 0 on the left column (the fallback).
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -4 * Math.PI, xMax: -1e-15, yMin: -5, yMax: 5 }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x', 'y']);
     });
   });
 });
