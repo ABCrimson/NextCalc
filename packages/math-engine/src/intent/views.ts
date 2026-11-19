@@ -48,8 +48,9 @@ export type ViewDisplay =
       readonly plain: string;
       readonly latex: string;
       readonly exact?: string; // the certified value: '1/2'
+      /** Present only when `plain` is rounded from `exact` (ruling 117): `≈`, else `=`. */
       readonly rounded?: true;
-    } // present only when `plain` is rounded from `exact` (ruling 117): `≈`, else `=`
+    }
   | { readonly id: 'exact'; readonly plain: string; readonly latex: string }
   | { readonly id: 'graph'; readonly spec: GraphSpec }
   | {
