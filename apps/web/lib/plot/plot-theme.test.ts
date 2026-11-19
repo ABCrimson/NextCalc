@@ -12,7 +12,8 @@ const FONTS = { sans: 'Plex Sans, sans-serif', mono: 'Plex Mono, monospace' };
 /** getComputedStyle by the token the probe holds (`color: var(<token>)`) and the `<html>` scheme. */
 function stubComputed(colourOf: (token: string, scheme: string) => string) {
   return vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
-    const declared = (element as HTMLElement).style.color;
+    if (!(element instanceof HTMLElement)) throw new Error('readPlotTheme probes an HTMLElement');
+    const declared = element.style.color;
     const token = /var\((--[a-z0-9-]+)\)/.exec(declared)?.[1] ?? '';
     const scheme = document.documentElement.getAttribute('data-theme') ?? 'light';
     return { color: colourOf(token, scheme) } as CSSStyleDeclaration;
