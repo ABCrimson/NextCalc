@@ -194,7 +194,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
   }, [viewport.xMin, viewport.xMax, width]);
 
   // The x ticks are 20 px high from xTickTop; the 28 px name sits 2 px above that row, or 2 px below it when the
-  // axis runs within 30 px of the top edge, so the name never shares the tick row.
+  // row starts less than 30 px from the top edge (the axis less than 26 px from it), so it never shares the tick row.
   const xTickTop = Math.min(xAxisY + 4, height - 20);
   const xNameTop = xTickTop >= 30 ? xTickTop - 30 : xTickTop + 22;
 

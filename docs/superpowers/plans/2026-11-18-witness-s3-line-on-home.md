@@ -23259,7 +23259,7 @@ const TICK_PAD_PX = 8;
 
 ```ts
   // The x ticks are 20 px high from xTickTop; the 28 px name sits 2 px above that row, or 2 px below it when the
-  // axis runs within 30 px of the top edge, so the name never shares the tick row.
+  // row starts less than 30 px from the top edge (the axis less than 26 px from it), so it never shares the tick row.
   const xTickTop = Math.min(xAxisY + 4, height - 20);
   const xNameTop = xTickTop >= 30 ? xTickTop - 30 : xTickTop + 22;
 
@@ -23285,7 +23285,7 @@ const TICK_PAD_PX = 8;
 
      The x name is 28 px high (text-sm 20 px line plus py-1) and the x ticks are 20 px high (text-xs 16 px line plus
      py-0.5) from `xTickTop = min(xAxisY + 4, height - 20)`; the name sits 2 px above that row (its bottom is
-     `xTickTop - 2`) and, when the axis runs within 30 px of the top edge, where there is no room above, 2 px below it
+     `xTickTop - 2`) and, when the row starts less than 30 px from the top edge (the axis less than 26 px from it), where there is no room above, 2 px below it
      (its top is `xTickTop + 22`), so it never shares the tick row. The y name was 10..38 px from the top
      and covered the lower half of a top y tick at 0 px; it now starts right of the widest tick.
 
