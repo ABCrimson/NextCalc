@@ -98,7 +98,7 @@ test.describe('the Line on home (spec 6.3)', () => {
     await expect(
       page.getByTestId('line-read-as').locator('[data-rewrite-reason="function-space"]'),
     ).toHaveCount(1);
-    await expect(view(page, 'value')).toContainText('0.5');
+    await expect(view(page, 'value').getByTestId('value-plain')).toHaveText('0.5');
     await expect(
       page.getByTestId('line-assumptions').locator('[data-assumption="angle.degrees"]'),
     ).toHaveText(lineText('angle.deg'));
@@ -151,6 +151,8 @@ test.describe('the Line on home (spec 6.3)', () => {
   test('Y2: six quick characters give one announcement in the polite region (spec 4.5)', async ({
     page,
   }) => {
+    // The fake clock comes before the page loads (time still flows); runFor below fires the held timer.
+    await page.clock.install();
     await openHome(page);
     // The example run announces nothing (4.3 Empty); record every later non-empty change.
     await page.locator('#line-status').evaluate((region) => {
@@ -165,8 +167,8 @@ test.describe('the Line on home (spec 6.3)', () => {
     const line = page.getByTestId('line');
     await expect(line).toHaveAttribute('data-example', 'false');
     await expect(line).toHaveAttribute('data-line-status', 'settled', RUN_TIMEOUT);
-    // LINE_ANNOUNCE_MIN_INTERVAL_MS is 1000 (E12): wait past it, so a late second announcement shows.
-    await page.waitForTimeout(1_500);
+    // LINE_ANNOUNCE_MIN_INTERVAL_MS is 1000 (E12): fire any announcement the throttle still holds.
+    await page.clock.runFor(1_500);
     const heard = await page.evaluate(() => Reflect.get(window, '__lineHeard') as string[]);
     expect(heard).toHaveLength(1);
   });

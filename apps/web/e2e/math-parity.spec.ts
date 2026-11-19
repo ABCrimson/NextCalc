@@ -74,9 +74,8 @@ const CORPUS: readonly ParityRow[] = [
 /**
  * The rows that fail per engine, recorded from this spec's runs on win32 (Task 29 Step 5) and
  * transcribed into MATH_PARITY in components/math/math.tsx (an engine passes only with []).
- * 'not-run': no browser build of that engine on the recording host (ruling 99).
  */
-const PARITY_FAILS: Readonly<Record<Engine, readonly string[] | 'not-run'>> = {
+const PARITY_FAILS: Readonly<Record<Engine, readonly string[]>> = {
   chromium: [
     'fraction',
     'fraction-rational',
@@ -322,12 +321,10 @@ test.describe('MathML parity (spec 5.3, R7, R14)', () => {
       page,
       browserName,
     }) => {
-      const recorded = PARITY_FAILS[browserName];
-      if (recorded === 'not-run') {
-        test.skip(true, `${browserName} parity was not recorded on win32 (ruling 99)`);
-        return;
-      }
-      test.fail(recorded.includes(row.id), `recorded as failing in ${browserName} (PARITY_FAILS)`);
+      test.fail(
+        PARITY_FAILS[browserName].includes(row.id),
+        `recorded as failing in ${browserName} (PARITY_FAILS)`,
+      );
       const { reference, mathml } = await mount(page, row);
       const [referenceBox, mathmlBox] = [await reference.boundingBox(), await mathml.boundingBox()];
       if (!referenceBox || !mathmlBox) throw new Error(`${row.id}: a rendering has no box`);

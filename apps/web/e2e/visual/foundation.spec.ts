@@ -335,10 +335,40 @@ test.describe('S2 foundation (spec 6.2)', () => {
         await page.goto(route);
         await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
         await expect(page.locator('#main-content')).toBeVisible();
+        if (route === '/') {
+          // Acceptance 11 is about the Line: scan it settled, with the example's views and seals drawn.
+          await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled', {
+            timeout: 20_000,
+          });
+        }
         await settleForAxe(page);
         expect(await severeViolations(page)).toEqual([]);
       });
     }
+
+    test(`axe / with the receipt and the values open ${scheme}: no serious or critical violation`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      await expect(page.locator('#main-content')).toBeVisible();
+      await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled', {
+        timeout: 20_000,
+      });
+      // The example's Roots receipt and the Graph's value table are closed by default: open both,
+      // so the scan covers their bodies too.
+      const roots = page.getByTestId('line-views').locator('li[data-view-id="roots"]');
+      // The receipt is a <details>: its summary carries the "Show receipt" text.
+      await roots.getByText('Show receipt').click();
+      await expect(roots.locator('details')).toHaveAttribute('open', '');
+      await page.getByRole('button', { name: 'Show values' }).click();
+      await expect(page.getByRole('button', { name: 'Hide values' })).toBeVisible();
+      await settleForAxe(page);
+      expect(await severeViolations(page)).toEqual([]);
+    });
 
     test(`axe /solver solved ${scheme}: no serious or critical violation (spec 4.5, WL-7)`, async ({
       context,
@@ -744,8 +774,9 @@ test.describe('S2 foundation (spec 6.2)', () => {
         `button ${JSON.stringify(button)}`,
       ).toEqual([]);
       if (width >= 1024) {
-        // The first-visit tip mounts 1.5 s after load (settleForAxe has emulated reduced motion,
-        // so it only fades) and unmounts 6 s later; measured while mounted. A tip hidden by its
+        // The first-visit tip mounts 1.5 s after the keypad mounts, which is when openKeypad opens
+        // the disclosure (settleForAxe has emulated reduced motion, so it only fades), and unmounts
+        // 6 s later; measured while mounted. A tip hidden by its
         // breakpoint has no box and covers nothing (ruling 85).
         const tip = page.getByRole('status', {
           name: message('calc.shortcuts.tipLabel'),
