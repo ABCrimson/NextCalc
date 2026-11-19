@@ -25,6 +25,39 @@ function firstEvent(spy: ControlEventSpy): ControlEvent {
   return call[0];
 }
 
+function isViewport(value: unknown): value is Viewport {
+  if (typeof value !== 'object' || value === null) return false;
+  return (['xMin', 'xMax', 'yMin', 'yMax'] as const).every(
+    (key) => key in value && typeof Reflect.get(value, key) === 'number',
+  );
+}
+
+/**
+ * The `viewport` an event carries, as the same object the listener received
+ * (identity is what these tests check); fails with a clear error when the
+ * event has none.
+ */
+function viewportOf(event: ControlEvent): Viewport {
+  const { data } = event;
+  const viewport =
+    typeof data === 'object' && data !== null && 'viewport' in data ? data.viewport : undefined;
+  if (!isViewport(viewport)) {
+    throw new Error(`expected a ${event.type} event carrying a viewport`);
+  }
+  return viewport;
+}
+
+/** The `factor` a zoom event carries; fails with a clear error when it has none. */
+function factorOf(event: ControlEvent): number {
+  const { data } = event;
+  const factor =
+    typeof data === 'object' && data !== null && 'factor' in data ? data.factor : undefined;
+  if (typeof factor !== 'number') {
+    throw new Error(`expected a ${event.type} event carrying a factor`);
+  }
+  return factor;
+}
+
 /**
  * Creates a minimal HTMLCanvasElement stub. The canvas is 400×300 pixels;
  * getBoundingClientRect returns a rect anchored at the origin.
@@ -242,7 +275,7 @@ describe('reset()', () => {
     expect(handler).toHaveBeenCalledOnce();
     const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('reset');
-    expect((event.data as { viewport: Viewport }).viewport).toEqual(DEFAULT_VIEWPORT);
+    expect(viewportOf(event)).toEqual(DEFAULT_VIEWPORT);
   });
 });
 
@@ -511,7 +544,7 @@ describe('wheel event contract', () => {
     expect(handler).toHaveBeenCalledOnce();
     const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('zoom');
-    expect((event.data as { factor: number }).factor).toBeCloseTo(1 / 1.1, 12);
+    expect(factorOf(event)).toBeCloseTo(1 / 1.1, 12);
   });
 
   it('should emit a "zoom" event with factor 1.1 for a 100 px scroll-down notch', () => {
@@ -523,7 +556,7 @@ describe('wheel event contract', () => {
     expect(handler).toHaveBeenCalledOnce();
     const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('zoom');
-    expect((event.data as { factor: number }).factor).toBeCloseTo(1.1, 12);
+    expect(factorOf(event)).toBeCloseTo(1.1, 12);
   });
 
   it('zooms by scroll distance, not event count: 60 trackpad deltas of 2 px = one 120 px delta', () => {
@@ -544,7 +577,7 @@ describe('wheel event contract', () => {
 
     wheel({ deltaY: 3, deltaMode: 1 }); // DOM_DELTA_LINE
 
-    expect((firstEvent(handler).data as { factor: number }).factor).toBeCloseTo(1.1 ** 0.48, 12);
+    expect(factorOf(firstEvent(handler))).toBeCloseTo(1.1 ** 0.48, 12);
   });
 
   it('keeps the world point under the cursor fixed', () => {
@@ -958,28 +991,6 @@ describe('keyboard navigation', () => {
 // Emitted viewports are snapshots
 // ---------------------------------------------------------------------------
 
-function isViewport(value: unknown): value is Viewport {
-  if (typeof value !== 'object' || value === null) return false;
-  return (['xMin', 'xMax', 'yMin', 'yMax'] as const).every(
-    (key) => key in value && typeof Reflect.get(value, key) === 'number',
-  );
-}
-
-/**
- * The `viewport` an event carries, as the same object the listener received
- * (identity is what these tests check); fails with a clear error when the
- * event has none.
- */
-function viewportOf(event: ControlEvent): Viewport {
-  const { data } = event;
-  const viewport =
-    typeof data === 'object' && data !== null && 'viewport' in data ? data.viewport : undefined;
-  if (!isViewport(viewport)) {
-    throw new Error(`expected a ${event.type} event carrying a viewport`);
-  }
-  return viewport;
-}
-
 describe('emitted viewports are snapshots', () => {
   let canvas: HTMLCanvasElement;
   let controller: Plot2DController;
@@ -1094,6 +1105,20 @@ describe('emitted viewports are snapshots', () => {
     expect(controller.getViewport()).toEqual(before);
     press('ArrowDown');
     expect(controller.getViewport().yMax).toBeCloseTo(before.yMax - 2, 10);
+  });
+
+  it('hands the listeners of one emit the same viewport object, as the module header says', () => {
+    const seen: Viewport[] = [];
+    controller.addEventListener('pan', (event) => seen.push(viewportOf(event)));
+    controller.addEventListener('pan', (event) => seen.push(viewportOf(event)));
+    events = [];
+
+    press('ArrowLeft');
+
+    // The two listeners added here, after the one in beforeEach, share one object per emit.
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toBe(seen[1]);
+    expect(seen[0]).toBe(events.map(viewportOf)[0]);
   });
 
   it('getViewport() returns a copy: mutating it does not move the controller', () => {

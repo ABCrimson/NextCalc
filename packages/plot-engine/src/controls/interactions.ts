@@ -10,7 +10,8 @@
  * high-DPI displays. Keyboard shortcuts listen on the canvas itself, which
  * `enable()` makes focusable, so they act only while the plot has focus.
  * Every `pan`, `zoom` and `reset` event carries a snapshot of the viewport, a
- * new object per event that a listener may keep or change freely.
+ * new object per emit. A listener may keep it, but the emit's listeners all
+ * receive that one object, so a listener copies it before changing it.
  *
  * @module controls/interactions
  */
