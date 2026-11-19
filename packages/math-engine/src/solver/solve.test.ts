@@ -339,7 +339,8 @@ describe('solve', () => {
 
   describe('an F that vanishes wherever it is defined (S1 register, ruling 96)', () => {
     // Each is 0 at every start of the scan where it is defined and undefined at a hole: the search used to
-    // answer its 42 start points as roots.
+    // answer its defined start points as roots (42 of them; 43 for (x^(-1))^0 = 1, which the evaluator
+    // reads as 1 at the hole x = 0).
     const VANISHING = ['(1/x)^0 = 1', '(x^(-1))^0 = 1', '0/(1/x) = 0'];
     const FAMILY = ['x/x = 1', '(x-1)/(x-1) = 1', 'tan(x)*cos(x) = sin(x)'];
 
