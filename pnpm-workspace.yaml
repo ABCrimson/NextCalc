@@ -51,15 +51,15 @@ minimumReleaseAgeExclude:
   - "@cloudflare/workerd-linux-arm64@1.20261118.1"
   - "@cloudflare/workerd-windows-64@1.20261118.1"
   - "@fastify/busboy@3.2.6"
-  - "@next/env@16.5.0-canary.54"
-  - "@next/swc-darwin-arm64@16.5.0-canary.54"
-  - "@next/swc-darwin-x64@16.5.0-canary.54"
-  - "@next/swc-linux-arm64-gnu@16.5.0-canary.54"
-  - "@next/swc-linux-arm64-musl@16.5.0-canary.54"
-  - "@next/swc-linux-x64-gnu@16.5.0-canary.54"
-  - "@next/swc-linux-x64-musl@16.5.0-canary.54"
-  - "@next/swc-win32-arm64-msvc@16.5.0-canary.54"
-  - "@next/swc-win32-x64-msvc@16.5.0-canary.54"
+  - "@next/env@16.5.0-canary.55"
+  - "@next/swc-darwin-arm64@16.5.0-canary.55"
+  - "@next/swc-darwin-x64@16.5.0-canary.55"
+  - "@next/swc-linux-arm64-gnu@16.5.0-canary.55"
+  - "@next/swc-linux-arm64-musl@16.5.0-canary.55"
+  - "@next/swc-linux-x64-gnu@16.5.0-canary.55"
+  - "@next/swc-linux-x64-musl@16.5.0-canary.55"
+  - "@next/swc-win32-arm64-msvc@16.5.0-canary.55"
+  - "@next/swc-win32-x64-msvc@16.5.0-canary.55"
   - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-11-18"
   - "@sentry/browser-utils@11.14.0"
@@ -77,7 +77,7 @@ minimumReleaseAgeExclude:
   - "@sentry/server-runtime-injection@11.14.0"
   - "@sentry/server-utils@11.14.0"
   - "@sentry/vercel-edge@11.14.0"
-  - "@testing-library/user-event@14.6.12"
+  - "@testing-library/user-event@14.6.13"
   - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261118.1"
   - "@typescript/typescript-darwin-x64@7.1.0-dev.20261118.1"
   - "@typescript/typescript-linux-arm@7.1.0-dev.20261118.1"
@@ -88,7 +88,7 @@ minimumReleaseAgeExclude:
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261118.0-beta
   - minimatch@11.0.9
-  - next@16.5.0-canary.54
+  - next@16.5.0-canary.55
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-11-18
   - playwright@1.66.0-alpha-2026-11-18
@@ -109,7 +109,7 @@ minimumReleaseAgeExclude:
   - "@turbo/linux-arm64@2.11.13"
   - "@turbo/windows-64@2.11.13"
   - "@turbo/windows-arm64@2.11.13"
-  - tailwind-merge@3.7.0-dev.a029133441590d36bfaed7a5b63b4d0feb6a32ff
+  - tailwind-merge@3.7.0-dev.726b9e4c4f6ac9679bd7c49a5a406ff86582add7
   - turbo@2.11.13
   - "@vitest/coverage-v8@5.1.1"
   - "@vitest/mocker@5.1.1"
