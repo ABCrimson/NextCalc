@@ -2,7 +2,7 @@
 
 /**
  * The Derivative view (spec 3.9.3): the claim verifyDerivative checked, typeset from its LaTeX, beside the seal
- * and the receipt. What is displayed is what was verified (spec:1162): data-plain carries the claim string.
+ * and the receipt. What is displayed is what was verified (spec:1170): data-plain carries the claim string.
  */
 import { MathTex } from '@/components/math/math';
 import { ReceiptView } from '@/components/witness/receipt';

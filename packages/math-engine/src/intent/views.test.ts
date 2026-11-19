@@ -130,7 +130,7 @@ describe('the ./intent barrel (E9)', () => {
   });
 });
 
-// Task 14: the value view (spec 3.9.3 value row, spec:1162, spec:1164, spec:1166; 6.3 rows U4-U10).
+// Task 14: the value view (spec 3.9.3 value row, spec:1163, spec:1172, spec:1174; 6.3 rows U4-U10).
 describe('the value view (Task 14)', () => {
   const valueCtx = (angleUnit: AngleUnit): ViewContext => ({
     angleUnit,
@@ -289,7 +289,7 @@ describe('the value view (Task 14)', () => {
     });
   });
 
-  it('display: an exact integer past 2^53 shows q, never its float (spec:643)', () => {
+  it('display: an exact integer past 2^53 shows q, never its float (spec:1163)', () => {
     const result = runValue('9007199254740992 + 1', 'rad');
     expect(result.verdict).toBe('proved');
     expect(result.receipt.claim).toBe('9007199254740992');
@@ -327,7 +327,7 @@ describe('the value view (Task 14)', () => {
     expect(rad.verdict).toBe('checked');
   });
 
-  it('spec:1166: past the soft deadline every check is skipped budget and the result is unverified', () => {
+  it('spec:1174: past the soft deadline every check is skipped budget and the result is unverified', () => {
     const late = VALUE_VIEW.run(numberIntent('0.1 + 0.2'), {
       angleUnit: 'rad',
       softDeadlineAt: -1,
@@ -356,7 +356,7 @@ describe('the value view (Task 14)', () => {
   });
 });
 
-/** A distant deadline and a frozen clock: the same verdict on any machine (spec:1166). DEG on purpose: the
+/** A distant deadline and a frozen clock: the same verdict on any machine (spec:1174). DEG on purpose: the
  *  graph view runs in radians whatever the store says (spec:1164). */
 const GRAPH_CTX: ViewContext = {
   angleUnit: 'deg',
@@ -375,7 +375,7 @@ const relationIntent = (text: string, variables: readonly string[] = ['x', 'y'])
   variables,
 });
 
-describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
+describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1164)', () => {
   it('U13: row 9 `2x+3=7` graphs and verifies F = (2x+3) - (7)', () => {
     const { intent } = classifyInput('2x+3=7');
     if (intent.kind !== 'equation') throw new Error(`row 9 is an equation, got ${intent.kind}`);
@@ -444,7 +444,7 @@ describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
   });
 
   it('builds a function GraphSpec on LINE_WINDOW in radians whatever ctx.angleUnit says', () => {
-    // Rows 10, 12 (`y = x^2` reads as the function x^2), 13, 18, 19, 21 of spec:1058-1089, and a trig curve.
+    // Rows 10, 12 (`y = x^2` reads as the function x^2), 13, 18, 19, 21 of spec:1068-1089, and a trig curve.
     for (const [text, variable] of [
       ['x^3 - 3x^2 + 2x', 'x'],
       ['x^2', 'x'],
@@ -508,7 +508,7 @@ describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
     }
   });
 
-  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1166)', () => {
+  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1174)', () => {
     const result = GRAPH_VIEW.run(fnIntent('x^2'), {
       angleUnit: 'rad',
       softDeadlineAt: -1,
@@ -599,7 +599,7 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
         { plain: '2.00000000', latex: '2.00000000', multiplicity: 1 },
       ],
     });
-    // Steps come from curateTrace, as LaTeX of the step's before and after (spec:1130).
+    // Steps come from curateTrace, as LaTeX of the step's before and after (spec:1138).
     expect(view?.steps?.length).toBeGreaterThan(0);
     for (const step of view?.steps ?? []) {
       expect(typeof step.beforeLatex).toBe('string');
@@ -617,11 +617,11 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
     expect(display.complete).toBe(false);
     expect(display.roots.some((root) => root.plain === '3.141592653589793')).toBe(true);
     for (const root of display.roots) expect(root).not.toHaveProperty('multiplicity');
-    // Roots outside [-10, 10] are listed here only (spec:1166); the graph markers drop them.
+    // Roots outside [-10, 10] are listed here only (spec:1174); the graph markers drop them.
     expect(display.roots.some((root) => Math.abs(Number(root.plain)) > 10)).toBe(true);
   });
 
-  it('solves an equation as F = (lhs) - (rhs), in radians whatever ctx.angleUnit (spec:1164)', () => {
+  it('solves an equation as F = (lhs) - (rhs), in radians whatever ctx.angleUnit (spec:1165)', () => {
     const nine = ROOTS_VIEW.run(eq('2x+3', '7'), CTX);
     expect(nine?.verdict).toBe('proved');
     expect(nine?.receipt.input).toEqual({ equation: '(2x+3) - (7)', variable: 'x' });
@@ -649,13 +649,13 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
     });
   });
 
-  it('returns null when solve claims every x or finds nothing (spec:1145)', () => {
+  it('returns null when solve claims every x or finds nothing (spec:1153)', () => {
     expect(ROOTS_VIEW.run(eq('x', 'x'), CTX)).toBeNull();
     expect(ROOTS_VIEW.run(fn('e^x'), CTX)).toBeNull();
     expect(ROOTS_VIEW.run({ kind: 'number', text: '2' }, CTX)).toBeNull();
   });
 
-  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1166)', () => {
+  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1174)', () => {
     const view = ROOTS_VIEW.run(fn('x^2 - 4'), {
       angleUnit: 'rad',
       softDeadlineAt: 0,
@@ -713,7 +713,7 @@ describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1162 display rule)', () =>
     expect(viewsFor(fn('x^2')).map((spec) => spec.id)).toEqual(['graph', 'roots', 'derivative']);
   });
 
-  it('displays exactly the claim string it verified (spec:1162)', () => {
+  it('displays exactly the claim string it verified (spec:1170)', () => {
     for (const text of ['x^3 - 3x^2 + 2x', 'x*(x-1)(x-2)', 'sin(x)/x', 'e^x']) {
       const view = DERIVATIVE_VIEW.run(fn(text), CTX);
       const display = derivativeOf(view);
@@ -935,7 +935,7 @@ describe('fixture rows 11-19 of spec 2.1 (U15, C4; rows 11-15 also pinned by Tas
 
     // Judgment call I1 (ruling 107): S3 has no verifyIdentity, so the two printers are compared through the
     // graph check, which can refute only by a disjoint evalInterval enclosure; S4 adds the literal
-    // verifyIdentity(formatAst(a), astToString(a), { equal: true }) form of spec:1162.
+    // verifyIdentity(formatAst(a), astToString(a), { equal: true }) form of spec:1170.
     it('200 random ASTs: formatAst against the engine reading of astToString is never refuted', () => {
       fc.assert(
         fc.property(randomAst, (a) => {

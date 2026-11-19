@@ -134,7 +134,7 @@ export const VIEW_RANKS = {
 export const LINE_WINDOW = [-10, 10] as const;
 
 /**
- * The value view's display (spec 3.9.3 table, value row; spec:1162): a value proved by an exact
+ * The value view's display (spec 3.9.3 table, value row; spec:1163): a value proved by an exact
  * check shows what that check certified (the exact decimal and the fraction, or the table value and
  * the closed form), never the engine float, and is marked `rounded` exactly when that decimal is not
  * the exact value (ruling 117: a fraction with no terminating decimal, an irrational table value);
@@ -174,7 +174,7 @@ function valueDisplay(
  * Value (rank 10, `number` intents; spec 3.9.3): the engine's evaluate() in the caller's angle unit
  * (the store's mode, ruling 103), checked by verifyEvaluation in the same unit. null when the
  * producer fails or gives no number. A run past its soft deadline still returns a result: the
- * verifier then gets budgetMs 0 and skips every check as `budget` (spec:1166), and the worker
+ * verifier then gets budgetMs 0 and skips every check as `budget` (spec:1174), and the worker
  * withholds it.
  */
 export const VALUE_VIEW: ViewSpec = {
@@ -205,11 +205,11 @@ export const VALUE_VIEW: ViewSpec = {
   },
 };
 
-/** A relation gets a Graph view only in exactly the variables x and y (spec:1156). */
+/** A relation gets a Graph view only in exactly the variables x and y (spec:1164). */
 const isGraphRelation = (variables: readonly string[]): boolean =>
   variables.length === 2 && variables.includes('x') && variables.includes('y');
 
-/** spec:1164 and :1166: radians, the view's clock, and what is left of the soft deadline as the budget. */
+/** spec:1172 and :1174: radians, the view's clock, and what is left of the soft deadline as the budget. */
 const graphVerifyOptions = (ctx: ViewContext) =>
   ({
     angleUnit: 'rad',
@@ -310,7 +310,7 @@ export const GRAPH_VIEW: ViewSpec = {
   },
 };
 
-/** The equation the roots view solves, F = 0: a function's text, or `(lhs) - (rhs)` for an equation (spec:1157). */
+/** The equation the roots view solves, F = 0: a function's text, or `(lhs) - (rhs)` for an equation (spec:1165). */
 function rootsInputOf(intent: Intent): { readonly F: string; readonly variable: string } | null {
   if (intent.kind === 'function' && intent.params.length === 0) {
     return { F: intent.text, variable: intent.variable };
@@ -324,7 +324,7 @@ function rootsInputOf(intent: Intent): { readonly F: string; readonly variable: 
 type ShownRoot = Extract<ViewDisplay, { readonly id: 'roots' }>['roots'][number];
 
 /**
- * What the roots view shows (spec:1157, 3.6.1): real roots in ascending order, each as its certified decimal
+ * What the roots view shows (spec:1165, 3.6.1): real roots in ascending order, each as its certified decimal
  * when the receipt has one (else the value as the receipt writes claims, roots.ts:131-137), with a
  * multiplicity only when certified; then the non-real roots in claim order. `latex` is the plain decimal:
  * astToLatex of a parsed decimal would round it (engine-api hazard "astToLatex constant formatting").
@@ -366,8 +366,8 @@ function shownRoots(result: SolveResult, receipt: Receipt): ShownRoot[] {
 
 /**
  * The Roots view (spec 3.9.3, :1157): solves F = 0 with a trace and checks the claim with verifyRoots, in
- * radians (spec:1164) under what is left of the soft deadline (spec:1166). Returns null when solve throws,
- * answers every x, or finds nothing ("none found" is not an answer, spec:1145).
+ * radians (spec:1165) under what is left of the soft deadline (spec:1174). Returns null when solve throws,
+ * answers every x, or finds nothing ("none found" is not an answer, spec:1153).
  */
 export const ROOTS_VIEW: ViewSpec = {
   id: 'roots',
@@ -382,7 +382,7 @@ export const ROOTS_VIEW: ViewSpec = {
     try {
       result = solve(input.F, input.variable, { trace });
     } catch {
-      return null; // the producer failed: the Line says nothing (spec:1145)
+      return null; // the producer failed: the Line says nothing (spec:1153)
     }
     // Nothing worth a view: every x solves it, or an empty incomplete set ("none found", not "none exist").
     if (
@@ -391,7 +391,7 @@ export const ROOTS_VIEW: ViewSpec = {
     ) {
       return null;
     }
-    // spec:1166: past the soft deadline budgetMs is 0, so verifyRoots skips every check `budget`.
+    // spec:1174: past the soft deadline budgetMs is 0, so verifyRoots skips every check `budget`.
     const receipt = verifyRoots(input.F, input.variable, rootsClaimFromSolveResult(result), {
       angleUnit: 'rad',
       now: ctx.now,
@@ -422,7 +422,7 @@ export const ROOTS_VIEW: ViewSpec = {
  * It displays exactly the string it verified (spec:1170): `plain` is the claim, `latex` is astToLatexExact of
  * it, every constant in its own digits (astToLatex would print the claim 2e-10*x as 0x).
  * differentiate throws on %, floor, ceil, round and factorial, and simplify throws past 100 passes; a throw
- * means the producer has nothing to say, so the view is absent (spec:1145).
+ * means the producer has nothing to say, so the view is absent (spec:1153).
  */
 export const DERIVATIVE_VIEW: ViewSpec = {
   id: 'derivative',

@@ -421,7 +421,7 @@ describe('classifyInput: procedure details (3.9.2)', () => {
       right: '2',
       variables: [],
     });
-    // Three or more variables: an equation with params (spec:1054), never unsupported 'parameters' (ruling 108 d).
+    // Three or more variables: an equation with params (spec:1062), never unsupported 'parameters' (ruling 108 d).
     expect(classifyInput('a+b+c+d = 0').intent).toEqual({
       kind: 'equation',
       text: 'a+b+c+d = 0',

@@ -2,7 +2,7 @@
 
 /**
  * The Graph view (spec 4.2, 4.5). Closures cannot cross the worker boundary, so the main thread
- * compiles the string the worker verified, loading the engine by dynamic import (spec:1285):
+ * compiles the string the worker verified, loading the engine by dynamic import (spec:1294):
  * compileFunction1D with the spec's angle unit for a function, and for an equation its
  * F = (lhs) - (rhs); the 2d-relation path of relation-config.ts for a relation. The curve is drawn
  * in the series-1 token with its dash. "Show values" lists 11 evenly spaced samples, so the curve

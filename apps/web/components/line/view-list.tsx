@@ -34,7 +34,7 @@ export function isShownView(view: ViewResult, withheld: readonly Withheld[]): bo
 }
 
 /**
- * The Graph view's markers (spec:1252, acceptance 7): the real roots of the run's roots view inside
+ * The Graph view's markers (spec:1260, acceptance 7): the real roots of the run's roots view inside
  * LINE_WINDOW, ascending; [] until a roots view that isShownView admits is in `views`. ViewList passes
  * the list it shows, so a withheld roots view gives none (P7).
  */
