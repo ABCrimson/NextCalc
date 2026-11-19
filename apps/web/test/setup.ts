@@ -1,10 +1,10 @@
 /**
- * Vitest setup for @nextcalc/web: jest-dom and jest-axe matchers, DOM API
+ * Vitest setup for @nextcalc/web: jest-dom (the vitest entry registers them) and jest-axe matchers, DOM API
  * stubs happy-dom lacks, and global mocks for next-intl, next/navigation,
  * motion and the virtualizer.
  */
 
-import * as matchers from '@testing-library/jest-dom/matchers';
+import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { toHaveNoViolations } from 'jest-axe';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
@@ -16,9 +16,6 @@ configure({ asyncUtilTimeout: 5000 });
 // Testing Library sets IS_REACT_ACT_ENVIRONMENT in a global beforeAll only when Vitest globals are on; they are
 // off, so set it once per test file as that hook did, and React keeps warning about updates outside act().
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-
-// Extend Vitest's expect with jest-dom matchers
-expect.extend(matchers);
 
 // Extend Vitest's expect with jest-axe matchers
 expect.extend(toHaveNoViolations);

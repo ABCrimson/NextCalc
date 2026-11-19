@@ -77,6 +77,7 @@ minimumReleaseAgeExclude:
   - "@sentry/server-runtime-injection@11.14.0"
   - "@sentry/server-utils@11.14.0"
   - "@sentry/vercel-edge@11.14.0"
+  - "@testing-library/jest-dom@8.0.0"
   - "@testing-library/user-event@14.6.13"
   - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261118.1"
   - "@typescript/typescript-darwin-x64@7.1.0-dev.20261118.1"
