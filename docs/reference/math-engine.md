@@ -26,6 +26,7 @@
 | Equivalence | `@nextcalc/math-engine/equivalence` | CAS answer-equivalence grading (`checkEquivalence`, `checkGradedAnswer`) |
 | Trace | `@nextcalc/math-engine/trace` | StepTrace -- structured, rule-tagged solution steps (`limitWithSteps`) |
 | Verify | `@nextcalc/math-engine/verify` | Witness: independent checks of engine results, with receipts (`verifyRoots`, `combineVerdict`) |
+| Intent | `@nextcalc/math-engine/intent` | The Line's input reading and views (`normalizeLineInput`, `classifyInput`, `compileFunction1D`, `viewsFor`) |
 | Prover | `@nextcalc/math-engine/prover` | Logic core + proof search |
 | Knowledge | `@nextcalc/math-engine/knowledge` | Mathematical knowledge base |
 | Content | `@nextcalc/math-engine/content` | Educational content, LaTeX/Markdown |

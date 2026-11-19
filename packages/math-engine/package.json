@@ -104,6 +104,10 @@
     "./verify": {
       "types": "./src/verify/index.ts",
       "default": "./src/verify/index.ts"
+    },
+    "./intent": {
+      "types": "./src/intent/index.ts",
+      "default": "./src/intent/index.ts"
     }
   },
   "scripts": {
