@@ -106,12 +106,21 @@ async function bodyPaint(page: Page): Promise<string> {
   return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 }
 
-/** Opens the palette on a hydrated home page (the keypad mounts client-side). */
+/** Opens the palette on a hydrated home page (the example run settles only after hydration). */
 async function openPalette(page: Page): Promise<void> {
   await page.goto('/');
-  await expect(page.getByRole('group', { name: en.calc.keyboard, exact: true })).toBeVisible();
+  await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled');
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByRole('dialog')).toBeVisible();
+}
+
+/** Opens the home Keypad disclosure after hydration (it is closed above 40rem, ruling 92). */
+async function openKeypad(page: Page): Promise<void> {
+  await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled');
+  const disclosure = page.getByTestId('keypad-disclosure');
+  if (!(await disclosure.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await disclosure.locator('summary').click();
+  }
 }
 
 /** Longest transition duration on the open palette surface, in ms. */
@@ -504,6 +513,7 @@ test.describe('S2 foundation (spec 6.2)', () => {
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
+      await openKeypad(page);
       const keypad = page.getByRole('group', { name: message('calc.keyboard'), exact: true });
       await expect(keypad.getByRole('button').first()).toBeVisible();
       await settleForAxe(page);
@@ -545,10 +555,9 @@ test.describe('S2 foundation (spec 6.2)', () => {
         ).toEqual([]);
       }
       if (width === 390) {
-        // The `?` key still opens the dialog where the button is hidden.
-        await page.evaluate(() => {
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        });
+        // The `?` key still opens the dialog where the button is hidden; it acts only with focus
+        // inside the keypad scope (ruling 106).
+        await keypad.getByRole('button').first().focus();
         await page.keyboard.press('?');
         await expect(
           page.getByRole('dialog', { name: message('calc.shortcuts.title'), exact: true }),
@@ -563,7 +572,8 @@ test.describe('S2 foundation (spec 6.2)', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    // The tip shows 1.5 s after load on a first visit and hides itself 6 s later.
+    await openKeypad(page);
+    // The tip shows 1.5 s after the keypad mounts on a first visit and hides itself 6 s later.
     const tip = page.getByRole('status', { name: message('calc.shortcuts.tipLabel'), exact: true });
     await expect(tip).toBeVisible();
     const dismiss = page.getByRole('button', {
@@ -653,7 +663,12 @@ test.describe('S2 foundation (spec 6.2)', () => {
     await expect(listbox).toHaveCount(0);
 
     await page.goto('/');
-    await expect(page.getByRole('group', { name: en.calc.keyboard, exact: true })).toBeVisible();
+    await openKeypad(page);
+    await page
+      .getByRole('group', { name: message('calc.keyboard'), exact: true })
+      .getByRole('button')
+      .first()
+      .focus();
     await page.keyboard.type('2+3');
     await page.keyboard.press('Enter');
     const display = page.getByRole('region', { name: message('calc.display'), exact: true });
@@ -911,8 +926,10 @@ test.describe('S2 foundation (spec 6.2)', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
+    await openKeypad(page);
     const keypad = page.getByRole('group', { name: message('calc.keyboard'), exact: true });
     await expect(keypad.getByRole('button').first()).toBeVisible();
+    await keypad.getByRole('button').first().focus();
     await page.keyboard.type('2^300');
     await page.keyboard.press('Enter');
     const display = page.getByRole('region', { name: message('calc.display'), exact: true });
@@ -1031,6 +1048,12 @@ test.describe('S2 foundation (spec 6.2)', () => {
     ).not.toBe('none');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await openKeypad(page);
+    await page
+      .getByRole('group', { name: message('calc.keyboard'), exact: true })
+      .getByRole('button')
+      .first()
+      .focus();
     // An expression enables the Share and Export triggers (both are disabled while it is empty).
     await page.keyboard.type('2+3');
     await page.keyboard.press('Enter');

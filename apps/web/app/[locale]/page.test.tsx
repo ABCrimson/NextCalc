@@ -32,6 +32,17 @@ vi.mock('./_components/home-calculator', () => ({
   HomeCalculator: () => <div data-testid="calculator-island" />,
   HomeInstallPrompt: () => <div data-testid="pwa-island" />,
 }));
+vi.mock('./_components/home-line', () => ({
+  HomeLine: () => <div data-testid="line-island" />,
+}));
+vi.mock('./_components/keypad-disclosure', () => ({
+  KeypadDisclosure: ({ summary, children }: { summary: string; children: ReactNode }) => (
+    <details data-testid="keypad-island">
+      <summary>{summary}</summary>
+      {children}
+    </details>
+  ),
+}));
 
 import Home, { generateMetadata } from './page';
 
@@ -41,7 +52,8 @@ describe('Home page (server component)', () => {
     render(ui);
 
     expect(setRequestLocale).toHaveBeenCalledWith('de');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('home.hero.title');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('home.line.caption');
+    expect(screen.getByTestId('line-island')).toBeInTheDocument();
     expect(screen.getByTestId('calculator-island')).toBeInTheDocument();
     expect(screen.getByTestId('pwa-island')).toBeInTheDocument();
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toContain('/plot');
@@ -65,7 +77,33 @@ describe('Home page (server component)', () => {
     expect(container.querySelector('main')).toBeNull();
   });
 
-  it('paints the hero heading and card titles with the theme tokens, not raw palette steps', async () => {
+  it('lays out the Line, the Keypad, the tools and the footer in ruling 91 order', async () => {
+    const { container } = render(await Home({ params: Promise.resolve({ locale: 'en' }) }));
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1).toHaveAttribute('id', 'line-caption');
+    const section = h1.closest('section');
+    expect(section).toHaveAttribute('aria-labelledby', 'line-caption');
+    expect(section).toHaveClass('graph-paper');
+    expect(section).toContainElement(screen.getByTestId('line-island'));
+
+    const keypad = screen.getByTestId('keypad-island');
+    expect(keypad).toHaveTextContent('home.keypad.summary');
+    expect(keypad).toContainElement(screen.getByTestId('calculator-island'));
+    const firstTool = screen.getAllByRole('link')[0];
+    const footer = container.querySelector('footer');
+    const follows = (a: Node | null | undefined, b: Node | null | undefined) =>
+      a != null &&
+      b != null &&
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(section, keypad)).toBe(true);
+    expect(follows(keypad, firstTool)).toBe(true);
+    expect(follows(firstTool, footer)).toBe(true);
+    expect(footer).toHaveTextContent(/React.*Next\.js.*TypeScript.*Tailwind CSS/);
+    expect(follows(footer, screen.getByTestId('pwa-island'))).toBe(true);
+    expect(container.querySelector('.overflow-hidden')).toBeNull();
+  });
+
+  it('paints the caption heading and card titles with the theme tokens, not raw palette steps', async () => {
     const { container } = render(await Home({ params: Promise.resolve({ locale: 'en' }) }));
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toHaveClass('font-serif', 'text-foreground');

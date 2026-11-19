@@ -4,7 +4,9 @@
  * ShortcutsModal — Keyboard Shortcuts Reference Dialog
  *
  * Opens on `?` or `Shift+/` key press, or via the floating `?` trigger button, which shows
- * from the lg breakpoint up (below it the button would sit over keypad keys).
+ * from the lg breakpoint up (below it the button would sit over keypad keys). Where a keypad
+ * key scope is provided (the home Keypad disclosure, ruling 106), the key opens it only when
+ * typed inside that scope.
  * Shows all keyboard shortcuts organized by category.
  * Includes a first-visit onboarding tooltip above the button, shown from the xl breakpoint up
  * (between lg and xl it would cover keypad keys), that auto-dismisses after 6 seconds.
@@ -27,7 +29,7 @@
 import { Keyboard, X } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { type Messages, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -37,6 +39,7 @@ import {
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { isOutsideKeypadScope, KeypadScopeContext } from './keypad-scope';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -369,8 +372,10 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
   // -----------------------------------------------------------------------
   // Global hotkey: `?` or `Shift+/`
   // -----------------------------------------------------------------------
+  const scope = use(KeypadScopeContext);
   const handleGlobalKeydown = useCallback(
     (event: KeyboardEvent) => {
+      if (isOutsideKeypadScope(scope, event.target)) return;
       // Ignore when focus is inside a text input so we don't hijack typing.
       if (
         event.target instanceof HTMLInputElement ||
@@ -390,7 +395,7 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
         dismissOnboarding();
       }
     },
-    [dismissOnboarding],
+    [dismissOnboarding, scope],
   );
 
   useEffect(() => {

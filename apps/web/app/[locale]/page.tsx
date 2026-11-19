@@ -5,6 +5,8 @@ import { Link } from '@/i18n/navigation';
 import { type NavHref, navRoute } from '@/lib/nav/routes';
 import { STACK_VERSIONS } from '@/lib/stack-versions';
 import { HomeCalculator, HomeInstallPrompt } from './_components/home-calculator';
+import { HomeLine } from './_components/home-line';
+import { KeypadDisclosure } from './_components/keypad-disclosure';
 import { localeFromParams } from './locale-params';
 import { getLocaleAlternates } from './seo';
 
@@ -109,31 +111,27 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const [t, tf] = await Promise.all([getTranslations(), getTranslations('home.feature')]);
 
   return (
-    <div className="min-h-screen py-12 relative overflow-hidden">
+    <div className="min-h-screen py-12">
       <div className="page-gutter">
-        {/* Hero Section */}
-        <header className="text-center mb-12 animate-slide-up">
-          <h1 className="text-6xl md:text-7xl font-bold font-serif text-foreground mb-4">
-            {t('home.hero.title')}
-          </h1>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            {/* <react>/<nextjs> are rich-text tags: next-intl takes a render function per tag. */}
-            {t.rich('home.hero.subtitle', {
-              react: (chunks) => (
-                <span className="font-semibold text-foreground">
-                  {chunks} {STACK_VERSIONS.react}
-                </span>
-              ),
-              nextjs: (chunks) => (
-                <span className="font-semibold text-foreground">
-                  {chunks} {STACK_VERSIONS.next}
-                </span>
-              ),
-            })}
-          </p>
-        </header>
+        {/* The Line on graph paper, its caption the page H1 (ruling 91) */}
+        <section
+          aria-labelledby="line-caption"
+          className="graph-paper mb-12 border-t border-border pt-8"
+        >
+          <header className="mb-6">
+            <h1
+              id="line-caption"
+              className="font-serif text-foreground text-3xl md:text-4xl font-bold"
+            >
+              {t('home.line.caption')}
+            </h1>
+          </header>
+          <HomeLine />
+        </section>
 
-        <HomeCalculator />
+        <KeypadDisclosure summary={t('home.keypad.summary')}>
+          <HomeCalculator />
+        </KeypadDisclosure>
 
         {/* Quick links to the advanced tools */}
         <div className="mt-12 flex flex-col items-center gap-6">

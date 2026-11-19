@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { type ReactNode, useRef } from 'react';
 import { describe, expect, it } from 'vitest';
+import { KeypadScopeContext } from './keypad-scope';
 import { ShortcutsModal } from './shortcuts-modal';
 
 describe('ShortcutsModal key list', () => {
@@ -44,5 +46,37 @@ describe('ShortcutsModal key list', () => {
       (k) => k.textContent,
     );
     expect(keys).toEqual(expect.arrayContaining(['Enter', 'Esc', 'Tab', 'Backspace', 'Alt', 'P']));
+  });
+});
+
+function Scoped({ children }: { children: ReactNode }) {
+  const scope = useRef<HTMLDivElement>(null);
+  return (
+    <KeypadScopeContext value={scope}>
+      <div ref={scope}>{children}</div>
+    </KeypadScopeContext>
+  );
+}
+
+describe('ShortcutsModal hotkey scope (ruling 106, E19)', () => {
+  it('opens no dialog for ? typed outside the provided scope', () => {
+    render(
+      <Scoped>
+        <ShortcutsModal />
+      </Scoped>,
+    );
+    expect(fireEvent.keyDown(document.body, { key: '?' })).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens the dialog for ? typed inside the scope', () => {
+    render(
+      <Scoped>
+        <button type="button">inside</button>
+        <ShortcutsModal />
+      </Scoped>,
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'inside' }), { key: '?' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

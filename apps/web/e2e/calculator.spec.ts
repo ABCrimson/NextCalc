@@ -1,9 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
-import { en, toolsMenuItem } from './nav-locators';
+import { en, mainNav, navLabel, toolsMenuItem } from './nav-locators';
 
 const { calc } = en;
 
-/** The calculator keypad; it mounts client-side, so it doubles as the hydration signal. */
+/** The calculator keypad inside the home Keypad disclosure (ruling 92). */
 function keypad(page: Page) {
   return page.getByRole('group', { name: calc.keyboard, exact: true });
 }
@@ -46,9 +46,16 @@ function expression(page: Page) {
 }
 
 /** Opens the calculator and waits until the keypad is interactive. */
-async function openCalculator(page: Page) {
+async function openCalculator(page: Page): Promise<void> {
   await page.goto('/');
+  await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled');
+  const disclosure = page.getByTestId('keypad-disclosure');
+  if (!(await disclosure.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await disclosure.locator('summary').click();
+  }
   await expect(keypad(page)).toBeVisible();
+  // Keys typed page-wide act only inside the keypad scope (ruling 106).
+  await key(page, '7').focus();
 }
 
 /** Reads the numeric result once the pending text has been replaced by a number. */
@@ -62,7 +69,7 @@ test.describe('Calculator - Basic Operations', () => {
     await openCalculator(page);
 
     await expect(page).toHaveTitle(/NextCalc/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.home.hero.title);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.home.line.caption);
   });
 
   test('should perform basic arithmetic', async ({ page }) => {
@@ -212,6 +219,41 @@ test.describe('Navigation', () => {
   }
 });
 
+test.describe('Keypad key scope (ruling 106)', () => {
+  test('? typed outside the keypad opens no shortcuts dialog', async ({ page }) => {
+    await openCalculator(page);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Shift+Slash');
+    await page.locator('[data-try-chip]').first().focus();
+    await page.keyboard.press('Shift+Slash');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('a digit typed on a nav link does not reach the keypad', async ({ page }) => {
+    await openCalculator(page);
+    await mainNav(page)
+      .getByRole('link', { name: navLabel(en.nav.worksheet) })
+      .focus();
+    await page.keyboard.press('8');
+    await expect(expression(page)).not.toContainText('8');
+  });
+
+  test('a keypad key acts; / and Escape from the page reach the Line', async ({ page }) => {
+    await openCalculator(page);
+    await page.keyboard.press('8');
+    await expect(expression(page)).toContainText('8');
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('/');
+    const input = page.locator('#line-input');
+    await expect(input).toBeFocused();
+    await input.fill('1+1');
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveValue('');
+    // The keypad's Escape (clear) did not fire: its expression still holds the 8.
+    await expect(expression(page)).toContainText('8');
+  });
+});
+
 test.describe('2D Plotting', () => {
   test('should plot a simple function', async ({ page }) => {
     await page.goto('/plot');
@@ -265,13 +307,12 @@ test.describe('Accessibility', () => {
 // Mobile tests moved to separate file (mobile.spec.ts) due to device config requiring top-level test.use()
 test.describe('Responsive Design', () => {
   test('should have touch-friendly buttons', async ({ page }) => {
-    await page.goto('/');
+    await openCalculator(page);
 
     // Keypad keys should be at least 44x44 px (WCAG AAA); key 7 stands for the keypad.
     const key7 = page
       .getByRole('group', { name: en.calc.keyboard, exact: true })
       .getByRole('button', { name: '7', exact: true });
-    await expect(key7).toBeVisible({ timeout: 10000 });
 
     // Poll: the key scales in from 0.8 while framer animates it.
     await expect

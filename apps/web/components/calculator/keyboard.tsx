@@ -2,8 +2,9 @@
 
 import { m } from 'motion/react';
 import { type Messages, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { use, useCallback, useEffect, useId, useRef } from 'react';
 import type { AngleMode, CalculatorAction } from '@/types/calculator';
+import { isOutsideKeypadScope, KeypadScopeContext } from './keypad-scope';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -184,14 +185,18 @@ export function Keyboard({
   const t = useTranslations('calc');
   const keyboardRef = useRef<HTMLDivElement>(null);
   const instructionsId = useId();
+  const scope = use(KeypadScopeContext);
 
   // Page-wide typing goes to the calculator, except where the key belongs to
   // someone else: browser and OS shortcuts (Ctrl/Cmd/Alt chords, such as the
   // Ctrl/Cmd +, - and 0 zoom keys), IME composition, editable fields and open
   // dialogs. Enter evaluates only when focus is on the keypad or nowhere, so
-  // Enter on any other control keeps activating that control.
+  // Enter on any other control keeps activating that control. Where a key
+  // scope is provided (the home Keypad disclosure, ruling 106), only keys
+  // typed inside it count.
   const handleKeyPress = useCallback(
     (event: KeyboardEvent) => {
+      if (isOutsideKeypadScope(scope, event.target)) return;
       if (disabled) return;
       if (event.defaultPrevented || event.isComposing) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -211,7 +216,7 @@ export function Keyboard({
       event.preventDefault();
       onInput({ type: 'KEY_PRESS', payload: key });
     },
-    [onInput, disabled],
+    [onInput, disabled, scope],
   );
 
   useEffect(() => {

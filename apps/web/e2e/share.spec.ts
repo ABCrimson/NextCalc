@@ -14,10 +14,22 @@ test.describe('Share a calculation', { tag: AUTH_TAG }, () => {
     browser,
   }) => {
     await page.goto('/en');
+    // The keypad sits in the home Keypad disclosure, closed above 40rem (ruling 92).
+    await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled');
+    const disclosure = page.getByTestId('keypad-disclosure');
+    if (!(await disclosure.evaluate((el) => (el as HTMLDetailsElement).open))) {
+      await disclosure.locator('summary').click();
+    }
 
-    // Keystrokes before hydration are lost, so type until the display shows them.
+    // Keystrokes before hydration are lost, so type until the display shows them. Keys act
+    // only with focus inside the keypad scope (ruling 106), so focus a keypad key first.
     const expression = page.getByRole('group', { name: message('calc.expression'), exact: true });
     await expect(async () => {
+      await page
+        .getByRole('group', { name: message('calc.keyboard'), exact: true })
+        .getByRole('button')
+        .first()
+        .focus();
       await page.keyboard.press('Escape');
       await page.keyboard.type(EXPRESSION);
       await expect(expression).toHaveText(EXPRESSION, { timeout: 2000 });

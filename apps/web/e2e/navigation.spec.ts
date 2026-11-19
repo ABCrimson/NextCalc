@@ -19,9 +19,9 @@ test.describe('Navigation', () => {
   });
 
   test('command palette opens with Ctrl+K', async ({ page }) => {
-    // The calculator keypad mounts client-side, so its presence means the page is
+    // The example run settles only after hydration, so a settled Line means the page is
     // hydrated and the palette's global key listener is attached.
-    await expect(page.getByRole('group', { name: en.calc.keyboard, exact: true })).toBeVisible();
+    await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled');
 
     await page.keyboard.press('Control+k');
 

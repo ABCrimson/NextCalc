@@ -1,4 +1,4 @@
-/** The home hero without decoration (spec 5.7, 5.8): no mesh, noise, orbs, pills, glow or pulse. */
+/** The home page without decoration (spec 5.7, 5.8): no mesh, noise, orbs, pills, glow or pulse. */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -27,9 +27,9 @@ describe('home page decoration (spec 5.8)', () => {
     });
   }
 
-  it('sets the H1 in solid ink in Source Serif 4', () => {
-    expect(SOURCE).toMatch(/<h1 className="[^"]*font-serif[^"]*"/);
-    expect(SOURCE).toMatch(/<h1 className="[^"]*text-foreground[^"]*"/);
+  it('sets the Line caption H1 in solid ink in Source Serif 4 (ruling 91)', () => {
+    expect(SOURCE).toMatch(/<h1\s+id="line-caption"\s+className="[^"]*font-serif[^"]*"/);
+    expect(SOURCE).toMatch(/<h1\s+id="line-caption"\s+className="[^"]*text-foreground[^"]*"/);
   });
 
   it('sets the page column with page-gutter (Task 4, design-system-ux-15)', () => {
@@ -44,5 +44,22 @@ describe('home page decoration (spec 5.8)', () => {
     for (const key of ['typescript', 'tailwind', 'react', 'next']) {
       expect(SOURCE.indexOf(`STACK_VERSIONS.${key}`, footer), key).toBeGreaterThan(footer);
     }
+    expect(SOURCE.indexOf('STACK_VERSIONS.')).toBeGreaterThan(footer);
+  });
+
+  it('has no overflow-hidden on the home wrapper (ruling 91, spec 4.5 Focus)', () => {
+    expect(SOURCE).not.toContain('overflow-hidden');
+  });
+
+  it('puts the Line on graph paper, then the Keypad disclosure, then the footer (ruling 91)', () => {
+    expect(SOURCE).toMatch(
+      /<section\s+aria-labelledby="line-caption"\s+className="graph-paper[ "]/,
+    );
+    const line = SOURCE.indexOf('<HomeLine />');
+    const keypad = SOURCE.indexOf('<KeypadDisclosure');
+    const footer = SOURCE.indexOf('<footer');
+    expect(line).toBeGreaterThan(-1);
+    expect(keypad).toBeGreaterThan(line);
+    expect(footer).toBeGreaterThan(keypad);
   });
 });

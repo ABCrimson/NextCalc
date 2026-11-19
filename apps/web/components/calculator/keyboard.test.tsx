@@ -5,15 +5,20 @@
  * WCAG 2.5.3 (Label in Name): a key whose face shows text has an accessible
  * name that starts with that text, so a speech-input user can say what they
  * see. The description from the `calc` messages follows the face.
+ *
+ * Also the keypad's key scope (ruling 106, E19): with a scope provided, page-wide keys act only
+ * when their target lies inside it.
  */
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { type ReactNode, useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { Keyboard } from './keyboard';
+import { KeypadScopeContext } from './keypad-scope';
 
 vi.unmock('next-intl');
 
@@ -101,5 +106,47 @@ describe('Keyboard key colours (spec 5.2: the primary, destructive and calculato
     expect(source).not.toMatch(
       /(?:from|bg)-(?:calculator-(?:equals|operator|special)|destructive)\b[^`]*\btext-white\b/,
     );
+  });
+});
+
+/** The home Keypad disclosure in miniature: a scope element around the keypad (E19). */
+function Scoped({ children }: { children: ReactNode }) {
+  const scope = useRef<HTMLDivElement>(null);
+  return (
+    <KeypadScopeContext value={scope}>
+      <div ref={scope}>{children}</div>
+    </KeypadScopeContext>
+  );
+}
+
+describe('Keyboard key scope (ruling 106, E19)', () => {
+  it('ignores a key whose target lies outside the provided scope', () => {
+    const onInput = vi.fn();
+    renderWithIntl(
+      <Scoped>
+        <Keyboard onInput={onInput} />
+      </Scoped>,
+    );
+    // fireEvent returns false when a handler called preventDefault.
+    expect(fireEvent.keyDown(document.body, { key: '7' })).toBe(true);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it('acts on a key typed with focus inside the scope', () => {
+    const onInput = vi.fn();
+    renderWithIntl(
+      <Scoped>
+        <Keyboard onInput={onInput} />
+      </Scoped>,
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: '7' }), { key: '7' });
+    expect(onInput).toHaveBeenCalledWith({ type: 'KEY_PRESS', payload: '7' });
+  });
+
+  it('acts on a body key as before when no scope is provided', () => {
+    const onInput = vi.fn();
+    renderWithIntl(<Keyboard onInput={onInput} />);
+    expect(fireEvent.keyDown(document.body, { key: '7' })).toBe(false);
+    expect(onInput).toHaveBeenCalledWith({ type: 'KEY_PRESS', payload: '7' });
   });
 });
