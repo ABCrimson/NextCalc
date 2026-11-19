@@ -1,11 +1,11 @@
 /**
  * verifyGraphSamples and verifyRelationSamples (spec 3.6.2, 3.7): receipts for what a plot draws.
- * The plot's own closure is sampled at 64 seeded points and compared with the interpreter. A check
- * fails only where the interval enclosure at that point excludes what the plot drew (C1); every
- * other disagreement is `inconclusive`, and an agreement counts only where the enclosure localizes
- * the value and holds what was drawn within its band (rulings 116, 120 and 122). Nothing here
- * throws: unreadable input, a bad window and a closure that throws give skipped checks or dropped
- * points.
+ * The plot's own closure is sampled at 64 points (8 fixed and 56 seeded for a curve, 64 seeded for a
+ * relation) and compared with the interpreter. A check fails only where the interval enclosure at
+ * that point excludes what the plot drew (C1); every other disagreement is `inconclusive`, and an
+ * agreement counts only where the enclosure localizes the value and holds what was drawn within its
+ * band (rulings 116, 120 and 122). Nothing here throws: unreadable input, a bad window and a closure
+ * that throws give skipped checks or dropped points.
  */
 import type { ExpressionNode, RelationalNode } from '../parser/ast';
 import { isRelationalNode } from '../parser/ast';
