@@ -23469,12 +23469,13 @@ plot.md DELTAs 10-13." -m "<the executing model's Co-Authored-By trailer>"
   case among them), `apps/web/e2e/share.spec.ts` (:15-23)
 - Not modified: `apps/web/components/calculator/calculator.tsx` (ruling 92, spec 5.7 item 4);
   `apps/web/e2e/mobile.spec.ts` (its home case asserts only a visible H1 and no horizontal overflow, which the new
-  markup keeps: `mobile.spec.ts:7-17`; Step 7 runs it in "Mobile Chrome" (it also
+  markup keeps only because `keypad-disclosure.tsx` clips the keypad on the x axis: `calculator.tsx`'s quick actions
+  overflow below about 400 px (follow-up, review finding F2); `mobile.spec.ts:7-17`; Step 7 runs it in "Mobile Chrome" (it also
   matches "Mobile Safari", `playwright.config.ts:92-94`, which `e2e-run.sh` never runs));
   `apps/web/test/design/raw-colour-ratchet.json` (the `keyboard.tsx` entry stays
   13, ruling 106a; home has no entry and stays at zero, carry A1); the page-gutter case of `foundation.spec.ts`
   (`home content and nav share the page-gutter edge at ${width} px (Task 9 and 10 reviews)`; the Line section keeps a `<header>` around the H1, so `#main-content header` still exists and still starts at the
-  gutter edge).
+  gutter edge; its "no horizontal scroll" check at 375 px passes only because of the same x-axis clip of `keypad-disclosure.tsx`, review finding F3).
 
 **Tier:** judgment
 
@@ -25924,6 +25925,7 @@ grep -c -e 'never widens a pass' "$S"
   - A8, the full `roots.ts` split (Task 1 moved helpers only): owner S4.
   - A8, the ruling 40 class (all-reals checks): owner S4.
   - math-rendering DELTA 9, `MathRenderer` migration to `MathTex`: not in 6.3 Files; owner the page sweep.
+  - `calculator.tsx`'s quick-action row overflows below about 400 px (nowrap buttons in `flex-1 max-w-xs` links); `keypad-disclosure.tsx` clips it on the x axis meanwhile, 16 px further in than the old page wrapper did; the fix is `flex-wrap` on the row and `min-w-0` on both links, after which the clip wrapper goes (review finding F2): owner the page sweep (ruling 89).
   - A10, the home tabs-to-Export/Share gap: ruling 102, owner the page sweep.
   - CI-deferred (ruling 99): the linux baselines of `e2e/math-parity.spec.ts` (Task 29) and the first CI run of the performance gate (Task 30); owner the controller's first CI run.
   - Ruling 104 (b), the Motion-prop sweep predicate: owner the page sweep.
@@ -26538,6 +26540,10 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
   running along an edge (there the walk agrees with the exact visible length and the float oracle does not);
   containment is exact everywhere. Owner: S4 register (plot engine), as Task 32 Step 4 prints it.
 - math-rendering DELTA 9, `MathRenderer`'s migration to `MathTex` (not in 6.3 Files). Owner: page sweep.
+- `calculator.tsx`'s quick-action row overflows below about 400 px (nowrap buttons in `flex-1 max-w-xs` links);
+  `keypad-disclosure.tsx` clips it on the x axis meanwhile, 16 px further in than the old page wrapper did; the fix
+  is `flex-wrap` on the row and `min-w-0` on both links, after which the clip wrapper goes (review finding F2).
+  Owner: the page sweep (ruling 89).
 - A10, the home tabs-to-Export/Share gap, inside `calculator.tsx` (ruling 102). Owner: page sweep.
 - Ruling 104 (b), the decorative-layer design test's Motion-prop predicate. Owner: page sweep.
 - Ruling 105 (c) T2-r1, T5-2 and T6-2, and 105 (d) the keypad entrance stagger. Owner: page sweep.
