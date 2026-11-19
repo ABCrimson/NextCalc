@@ -195,8 +195,9 @@ jobs:
   # ---------------------------------------------------------------------------
   # The Line in a browser (spec 6.3, ruling 99): chromium runs e2e/line.spec.ts
   # and the foundation suite's axe cases on / and /solver in both schemes
-  # (acceptance 11) against the production build. firefox and webkit run in
-  # e2e-nightly.yml. Making this job a required check is a repository setting
+  # (acceptance 11) and the performance gate (P8; the benchmark numbers are in
+  # the uploaded report) against the production build. firefox and webkit run
+  # in e2e-nightly.yml. Making this job a required check is a repository setting
   # (spec question 6). Every variable below is a non-secret dummy, as in smoke.
   # ---------------------------------------------------------------------------
   line-e2e:
@@ -246,8 +247,11 @@ jobs:
       - name: Run the axe cases on / and /solver
         run: pnpm --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium --grep "axe / (light|dark)|axe /solver (solved )?(light|dark)"
 
+      - name: Run the Line performance gate
+        run: pnpm --filter @nextcalc/web exec playwright test e2e/line-performance.spec.ts --project=chromium --workers=1
+
       - name: Upload Playwright report
-        if: ${{ failure() }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-line-report
