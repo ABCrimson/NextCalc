@@ -27125,7 +27125,7 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
   is 2; the keys stay). Owner: S4.
 - Register row 45 (ruling 153 f): `/plot` keeps hardcoded English strings older than S3 ("2D Cartesian Plot", the
   container descriptions, "Example Code", the preset group labels); the polar description says "drag to pan" and
-  polar has no pan. Owner: the page sweep (ruling 89).
+  polar has no pan; three looping spinners remain under components/plots (Plot3D.tsx:276, PlotContainer.tsx:109, PlotExportToolbar.tsx:481; spec 5.5 rule 1, ruling 155 b). Owner: the page sweep (ruling 89).
 - Register row 46 (ruling 153 f): holding "+" or "-" on a plot runs the range to subnormal or non-finite after
   7,416 presses; a clamp in `zoomViewport` closes it; older unreasoned casts in `interactions.ts` and
   `Plot2D.tsx:526` want a typed event map. Owner: next plot plan.
