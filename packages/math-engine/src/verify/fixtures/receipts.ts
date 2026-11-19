@@ -282,9 +282,12 @@ const DEG = { now: () => 0, angleUnit: 'deg' } as const;
 
 /**
  * The S3 fixture calls, each a name and a call of an S3 verifier (final review G-4): P6 runs each twice, P9 scans
- * each receipt. Two rows make the seed matter: the `ln(x)` derivative row (its derivative.dualNumber sample count
- * was 12, 16 and 14 under the default seed, 'other' and 'third' on 2026-11-19) and the flipped relation field (its
- * witness point moves with the seed).
+ * each receipt. Six rows make the seed matter: the two graph rows and the flipped relation field (their receipts,
+ * the seed string and elapsedMs set aside, are three different ones under the default seed, 'other' and 'third'),
+ * and the derivative rows `ln(x)`, `ln(x + 2)` and `sqrt(3 - x)`, whose derivative.dualNumber sample counts under
+ * those three seeds were 12, 16 and 14, 18, 21 and 19, and 23, 19 and 20 on 2026-11-19. Their domain cuts differ, so
+ * no two of the seeds s1 to s40 leave all three derivative receipts alike (lane FW4b's verifier, 780 pairs). The
+ * other nine rows give one receipt under every seed.
  */
 export const S3_FIXTURE_CALLS: ReadonlyArray<readonly [string, () => Receipt]> = [
   ['evaluation sin(1) + 1/3', () => verifyEvaluation('sin(1) + 1/3', Math.sin(1) + 1 / 3, O)],
