@@ -432,7 +432,7 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     });
   });
 
-  it('reads as astToLatex of the parsed input, and as nothing for empty, error and unsupported', () => {
+  it('reads as astToLatexExact of the parsed input, and as nothing for empty, error and unsupported', () => {
     expect(classifyInput('x(x-1)(x-2)').readAs).toBe(
       'x \\cdot \\left(x - 1\\right) \\cdot \\left(x - 2\\right)',
     );
@@ -443,6 +443,21 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     );
     for (const raw of ['', '2+', '1,5', 'i^2', '3 km to m'])
       expect(classifyInput(raw).readAs).toBe('');
+  });
+
+  // Final review A-2, G-2 (ruling 153; spec:290): the Read-as line states what the parser read.
+  it('reads each numeric literal as the decimal the parser read, never rounded or folded', () => {
+    expect(classifyInput('0.0000000001*x^2').readAs).toBe('1\\times 10^{-10}x^{2}');
+    expect(classifyInput('2.5e-7*x^3').readAs).toBe('2.5\\times 10^{-7}x^{3}');
+    expect(classifyInput('1.0000000001^2').readAs).toBe('1.0000000001^{2}');
+    expect(classifyInput('12345678901234 + 1').readAs).toBe('12345678901234 + 1');
+    expect(classifyInput('y > 0.1234567*x').readAs).toBe('y > 0.1234567x');
+    expect(classifyInput('0.3333333333x').readAs).toBe('0.3333333333x');
+    expect(classifyInput('0.1 + 0.2').readAs).toBe('0.1 + 0.2');
+    expect(classifyInput('x^2 + y^2 = 0.0000000001').readAs).toBe(
+      'x^{2} + y^{2} = 1\\times 10^{-10}',
+    );
+    expect(classifyInput('x^2 - 0.000000000123').readAs).toBe('x^{2} - 1.23\\times 10^{-10}');
   });
 
   it('keeps its code and reason lists in the spec order', () => {

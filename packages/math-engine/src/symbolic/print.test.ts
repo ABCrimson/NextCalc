@@ -13,11 +13,14 @@ import {
   createOperatorNode,
   createSymbolNode,
   createUnaryOperatorNode,
+  isConstantNode,
+  isOperatorNode,
+  isUnaryOperatorNode,
 } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
 import { integrate } from './integrate';
-import { astToLatex, astToString } from './print';
+import { astToLatex, astToLatexExact, astToString } from './print';
 import { ProblemType, solveWithSteps } from './step-solver';
 
 const x = createSymbolNode('x');
@@ -221,5 +224,100 @@ describe('power bases that are not a single token', () => {
     expect(text).toBe('(0.3333333333333333)^(2)');
     const result = evaluate(parse(text));
     expect(result.success && Number(result.value)).toBeCloseTo(1 / 9, 15);
+  });
+});
+
+// ============================================================================
+// EXACT CONSTANTS: astToLatexExact (final review A-1, A-2, G-1, G-2; ruling 153)
+// ============================================================================
+
+describe('astToLatexExact - every constant in its own digits', () => {
+  const INPUTS = ['0.3333333333*x', '2.5e-7*x^3', '0.0000000001*x^2'] as const;
+
+  it('leaves astToLatex as it is on decimal inputs (spec P10)', () => {
+    expect(INPUTS.map((text) => astToLatex(parse(text)))).toEqual([
+      String.raw`\frac{1}{3}x`,
+      '2.5e-7x^{3}',
+      '0x^{2}',
+    ]);
+  });
+
+  it('prints each decimal as the shortest decimal of its float, an exponent as a power of ten', () => {
+    expect(INPUTS.map((text) => astToLatexExact(parse(text)))).toEqual([
+      '0.3333333333x',
+      String.raw`2.5\times 10^{-7}x^{3}`,
+      String.raw`1\times 10^{-10}x^{2}`,
+    ]);
+  });
+
+  // The property: the numerals read off the LaTeX are, as a multiset of floats, the absolute values of the
+  // AST's numeric constants. A numeral `a\times 10^{b}` reads as a * 10^b, a plain decimal as itself, and a
+  // `\frac` of two numerals is allowed only where the AST divides two constants. The one allowed difference
+  // mirrors the printer's isConstantEqualTo(..., 1) elisions: a unit coefficient (`1 * u` prints `u`), a
+  // minus-one coefficient (`-1 * u` prints `-u`) and a unit denominator (`u / -1` prints `-u`) drop a 1, so
+  // the value 1 is removed from both sides before they are compared. Mutant killed: exactConstantLatex
+  // swapped back to formatConstantLatex inside astToLatexExact (2e-10 prints `0`, 0.5 prints `\frac{1}{2}`,
+  // 1.5e-7 prints `1.5e-7`).
+  const decimal = fc
+    .tuple(
+      fc.integer({ min: 1, max: 9 }),
+      fc.array(fc.integer({ min: 0, max: 9 }), { maxLength: 16 }),
+      fc.integer({ min: -30, max: 30 }),
+    )
+    .map(([lead, rest, exponent]) =>
+      Number(`${lead}${rest.length > 0 ? `.${rest.join('')}` : ''}e${exponent}`),
+    );
+  const { expression } = fc.letrec<{ expression: ExpressionNode }>((recurse) => ({
+    expression: fc.oneof(
+      { depthSize: 'small', maxDepth: 4 },
+      fc.oneof(
+        fc.constant(x),
+        decimal.map(num),
+        decimal.map((v) => num(-v)),
+      ),
+      fc.tuple(recurse('expression'), recurse('expression')).map(([l, r]) => add(l, r)),
+      fc.tuple(recurse('expression'), recurse('expression')).map(([l, r]) => sub(l, r)),
+      fc.tuple(recurse('expression'), recurse('expression')).map(([l, r]) => mul(l, r)),
+      fc.tuple(recurse('expression'), recurse('expression')).map(([l, r]) => div(l, r)),
+      fc.tuple(recurse('expression'), recurse('expression')).map(([l, r]) => pow(l, r)),
+      recurse('expression').map(neg),
+    ),
+  }));
+
+  const NUMERAL = /(\d+(?:\.\d+)?)(?:\\times 10\^\{(-?\d+)\})?/g;
+  const NUMERAL_FRACTION = /\\frac\{-?\d+(?:\.\d+)?\}\{-?\d+(?:\.\d+)?\}/g;
+  const withoutOnes = (values: readonly number[]): number[] =>
+    values.filter((v) => v !== 1).sort((p, q) => p - q);
+  const numeralsOf = (latex: string): number[] =>
+    [...latex.matchAll(NUMERAL)].map((m) =>
+      Number(m[2] === undefined ? m[1] : `${m[1] ?? ''}e${m[2]}`),
+    );
+  const constantsOf = (node: ExpressionNode): number[] => {
+    if (isConstantNode(node)) return typeof node.value === 'number' ? [Math.abs(node.value)] : [];
+    if (isOperatorNode(node) || isUnaryOperatorNode(node)) return node.args.flatMap(constantsOf);
+    return [];
+  };
+  const isSignedConstant = (node: ExpressionNode): boolean =>
+    isConstantNode(node) || (isUnaryOperatorNode(node) && isSignedConstant(node.args[0]));
+  const constantQuotients = (node: ExpressionNode): number => {
+    if (isUnaryOperatorNode(node)) return constantQuotients(node.args[0]);
+    if (!isOperatorNode(node)) return 0;
+    const [l, r] = node.args;
+    const own = node.op === '/' && isSignedConstant(l) && isSignedConstant(r) ? 1 : 0;
+    return own + constantQuotients(l) + constantQuotients(r);
+  };
+
+  it('500 random ASTs of decimal literals: the LaTeX carries exactly the AST constants', () => {
+    fc.assert(
+      fc.property(expression, (tree) => {
+        const latex = astToLatexExact(tree);
+        expect(latex).not.toMatch(/\de/);
+        expect((latex.match(NUMERAL_FRACTION) ?? []).length).toBeLessThanOrEqual(
+          constantQuotients(tree),
+        );
+        expect(withoutOnes(numeralsOf(latex))).toEqual(withoutOnes(constantsOf(tree)));
+      }),
+      { seed: 20261119, numRuns: 500 },
+    );
   });
 });

@@ -1,8 +1,9 @@
 /**
- * AST printers shared by the symbolic modules: `astToLatex` for display and
- * `astToString` for fully parenthesized infix text.
+ * AST printers shared by the symbolic modules: `astToLatex` for display,
+ * `astToLatexExact` for display beside a verdict (each numeric constant in its
+ * own digits) and `astToString` for fully parenthesized infix text.
  *
- * Both printers follow the same sign typography: a product whose constant
+ * All three printers follow the same sign typography: a product whose constant
  * coefficient is exactly -1 prints as a leading minus (`-x^{3}`), a
  * coefficient of exactly 1 is not printed, a quotient with a negated
  * numerator prints its sign in front of the fraction (`-\frac{x^{3}}{3}`), a
@@ -30,6 +31,7 @@ import {
   isUnaryOperatorNode,
   visit,
 } from '../parser/ast';
+import { formatNumber } from '../verify/format';
 
 // ============================================================================
 // SIGNS
@@ -144,6 +146,40 @@ export function astToLatex(node: ExpressionNode): string {
 }
 
 /**
+ * Convert an AST expression node to LaTeX like {@link astToLatex}, except that
+ * every numeric constant prints in its own digits: the shortest decimal that
+ * reads back to the same float, never rounded, snapped to an integer or folded
+ * to a fraction, with an exponent as a power of ten (`2e-10` prints
+ * `2\times 10^{-10}`, `1e21` prints `1\times 10^{21}`). It is the printer for
+ * an expression shown beside a verdict, where the shown expression must be the
+ * one verified (spec:1170) or the one the parser read (spec:290).
+ *
+ * @param node - The AST node to convert
+ * @returns LaTeX string representation
+ *
+ * @example
+ * ```typescript
+ * astToLatexExact(parse('0.0000000001*x^2')); // '1\\times 10^{-10}x^{2}'
+ * astToLatex(parse('0.0000000001*x^2')); // '0x^{2}'
+ * ```
+ */
+export function astToLatexExact(node: ExpressionNode): string {
+  return nodeToLatex(node, 0, exactConstantLatex);
+}
+
+/**
+ * A plain decimal as LaTeX: the e-notation of `String(number)` (and of the
+ * verifiers' `formatNumber`) becomes `m\times 10^{k}`, and `Infinity` becomes
+ * `\infty`; any other text is returned unchanged.
+ */
+export function decimalLatex(plain: string): string {
+  if (plain === 'Infinity' || plain === '-Infinity') return plain.replace('Infinity', '\\infty');
+  const m = /^(-?[0-9.]+)e([+-])([0-9]+)$/.exec(plain);
+  if (m === null) return plain;
+  return `${m[1] ?? ''}\\times 10^{${m[2] === '-' ? '-' : ''}${m[3] ?? ''}}`;
+}
+
+/**
  * Operator precedence levels for parenthesization decisions.
  * Higher numbers bind more tightly.
  */
@@ -220,6 +256,22 @@ function formatConstantLatex(value: number | bigint | string): string {
 }
 
 /**
+ * Format a numeric constant as LaTeX in its own digits, for
+ * {@link astToLatexExact}: a bigint or a string prints as
+ * {@link formatConstantLatex} prints it, and so do NaN and the infinities;
+ * any other number prints as `decimalLatex(formatNumber(value))`, the shortest
+ * decimal that reads back to the same float (`-0` as `0`): the text a
+ * receipt's claim carries, with its exponent as a power of ten.
+ */
+function exactConstantLatex(value: number | bigint | string): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return formatConstantLatex(value);
+  return decimalLatex(formatNumber(value));
+}
+
+/** Formats one numeric constant as LaTeX: {@link formatConstantLatex} or {@link exactConstantLatex}. */
+type ConstantLatex = (value: number | bigint | string) => string;
+
+/**
  * Convert a MathFunction name to its LaTeX command.
  */
 function functionToLatex(fn: string): string {
@@ -260,11 +312,19 @@ function functionToLatex(fn: string): string {
  * @param node - The AST node to serialize.
  * @param parentPrecedence - Precedence of the enclosing operator, used to
  *   decide whether this subexpression needs to be parenthesized.
+ * @param constant - The formatter of every numeric constant in the tree;
+ *   coefficients are still elided and signed by their exact values.
  */
-function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
+function nodeToLatex(
+  node: ExpressionNode,
+  parentPrecedence = 0,
+  constant: ConstantLatex = formatConstantLatex,
+): string {
+  const latex = (child: ExpressionNode, precedence: number): string =>
+    nodeToLatex(child, precedence, constant);
   return visit<string>(node, {
     visitConstant(n: ConstantNode): string {
-      return formatConstantLatex(n.value);
+      return constant(n.value);
     },
 
     visitSymbol(n): string {
@@ -272,8 +332,8 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
     },
 
     visitUnaryOperator(n: UnaryOperatorNode): string {
-      if (n.op === '-') return negationToLatex(n.args[0], parentPrecedence);
-      return nodeToLatex(n.args[0], 25);
+      if (n.op === '-') return negationToLatex(n.args[0], parentPrecedence, constant);
+      return latex(n.args[0], 25);
     },
 
     visitOperator(n: OperatorNode): string {
@@ -284,13 +344,13 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
       // negated numerator in front of the fraction.
       if (n.op === '/') {
         const magnitude = negatedMagnitude(n);
-        if (magnitude !== undefined) return negationToLatex(magnitude, parentPrecedence);
+        if (magnitude !== undefined) return negationToLatex(magnitude, parentPrecedence, constant);
         const positive = positiveQuotient(n);
-        if (positive !== undefined) return nodeToLatex(positive, parentPrecedence);
+        if (positive !== undefined) return latex(positive, parentPrecedence);
         // \frac{...}{...} never needs outer parentheses because its
         // horizontal bar is an implicit grouping.
-        const num = nodeToLatex(left, 0);
-        const den = nodeToLatex(right, 0);
+        const num = latex(left, 0);
+        const den = latex(right, 0);
         const frac = `\\frac{${num}}{${den}}`;
         return parentPrecedence > 20 ? `\\left(${frac}\\right)` : frac;
       }
@@ -300,16 +360,16 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
         // The base must be parenthesized when it is not a single token: a
         // binary operation (including another power), a unary operation, a
         // negative constant (-2^{2} means -(2^{2})), or a constant that prints
-        // as anything but an unsigned decimal (\frac{1}{3}, 1.5e-7).
-        const bareBase = nodeToLatex(left, 30);
+        // as anything but an unsigned decimal (\frac{1}{3}, 1.5e-7, 1.5\times 10^{-7}).
+        const bareBase = latex(left, 30);
         const baseNeedsParens =
           isOperatorNode(left) ||
           isUnaryOperatorNode(left) ||
           negatedMagnitude(left) !== undefined ||
           (isConstantNode(left) && !/^\d+(?:\.\d+)?$/.test(bareBase));
-        const baseStr = baseNeedsParens ? `\\left(${nodeToLatex(left, 0)}\\right)` : bareBase;
+        const baseStr = baseNeedsParens ? `\\left(${latex(left, 0)}\\right)` : bareBase;
         // The exponent is always braced in LaTeX so no extra parens needed.
-        const expStr = nodeToLatex(right, 0);
+        const expStr = latex(right, 0);
         const power = `${baseStr}^{${expStr}}`;
         // Exponentiation right-associative; still parenthesize if embedded
         // as right child of another ^ or as child of * / etc.
@@ -317,7 +377,7 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
       }
 
       if (n.op === '+' || n.op === '-') {
-        return additiveToLatex(n.op, left, right, parentPrecedence);
+        return additiveToLatex(n.op, left, right, parentPrecedence, constant);
       }
 
       // Multiplication: a coefficient of 1 is not printed and a coefficient
@@ -326,13 +386,13 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
       // is a numeric constant and the right factor is a symbol or a power
       // thereof (e.g. 3x, 3x^2).
       if (n.op === '*') {
-        if (isConstantEqualTo(left, 1)) return nodeToLatex(right, parentPrecedence);
-        if (isMinusOne(left)) return negationToLatex(right, parentPrecedence);
+        if (isConstantEqualTo(left, 1)) return latex(right, parentPrecedence);
+        if (isMinusOne(left)) return negationToLatex(right, parentPrecedence, constant);
         // A leading minus on the left factor negates the whole product, so
         // that factor needs no parentheses; a right factor that prints with
         // a leading minus does.
-        const leftStr = nodeToLatex(left, negatedMagnitude(left) === undefined ? prec : 10);
-        const rawRight = nodeToLatex(right, prec);
+        const leftStr = latex(left, negatedMagnitude(left) === undefined ? prec : 10);
+        const rawRight = latex(right, prec);
         const rightStr = rawRight.startsWith('-') ? `\\left(${rawRight}\\right)` : rawRight;
 
         const isLeftNumeric = isConstantNode(left);
@@ -347,13 +407,13 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
 
       // Modulo: render with \bmod, because a bare % starts a comment in KaTeX
       if (n.op === '%') {
-        const expr = `${nodeToLatex(left, 21)} \\bmod ${nodeToLatex(right, 21)}`;
+        const expr = `${latex(left, 21)} \\bmod ${latex(right, 21)}`;
         return parentPrecedence >= 20 ? `\\left(${expr}\\right)` : expr;
       }
 
       // Fallback for any other operator
-      const leftStr = nodeToLatex(left, prec);
-      const rightStr = nodeToLatex(right, prec);
+      const leftStr = latex(left, prec);
+      const rightStr = latex(right, prec);
       return `${leftStr} ${n.op} ${rightStr}`;
     },
 
@@ -361,31 +421,31 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
       // Special rendering for functions that use delimiters instead of
       // parentheses: abs, ceil, floor.
       if (n.fn === 'abs') {
-        const inner = nodeToLatex(n.args[0] ?? createConstantNode(0), 0);
+        const inner = latex(n.args[0] ?? createConstantNode(0), 0);
         return `\\left|${inner}\\right|`;
       }
       if (n.fn === 'ceil') {
-        const inner = nodeToLatex(n.args[0] ?? createConstantNode(0), 0);
+        const inner = latex(n.args[0] ?? createConstantNode(0), 0);
         return `\\left\\lceil ${inner} \\right\\rceil`;
       }
       if (n.fn === 'floor') {
-        const inner = nodeToLatex(n.args[0] ?? createConstantNode(0), 0);
+        const inner = latex(n.args[0] ?? createConstantNode(0), 0);
         return `\\left\\lfloor ${inner} \\right\\rfloor`;
       }
 
       // sqrt and cbrt use \sqrt[n]{...} syntax (no outer parens needed)
       if (n.fn === 'sqrt') {
-        const inner = nodeToLatex(n.args[0] ?? createConstantNode(0), 0);
+        const inner = latex(n.args[0] ?? createConstantNode(0), 0);
         return `\\sqrt{${inner}}`;
       }
       if (n.fn === 'cbrt') {
-        const inner = nodeToLatex(n.args[0] ?? createConstantNode(0), 0);
+        const inner = latex(n.args[0] ?? createConstantNode(0), 0);
         return `\\sqrt[3]{${inner}}`;
       }
 
       // Standard function: \fn(arg1, arg2, ...)
       const cmd = functionToLatex(n.fn);
-      const args = n.args.map((a) => nodeToLatex(a, 0)).join(', ');
+      const args = n.args.map((a) => latex(a, 0)).join(', ');
       return `${cmd}\\left(${args}\\right)`;
     },
 
@@ -397,8 +457,8 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
         '>': '>',
         '>=': '\\ge',
       };
-      const left = nodeToLatex(n.args[0], 0);
-      const right = nodeToLatex(n.args[1], 0);
+      const left = latex(n.args[0], 0);
+      const right = latex(n.args[1], 0);
       return `${left} ${relationLatex[n.op] ?? n.op} ${right}`;
     },
   });
@@ -411,8 +471,12 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
  * minus is parenthesized. The negation is parenthesized inside anything that
  * binds tighter than addition.
  */
-function negationToLatex(operand: ExpressionNode, parentPrecedence: number): string {
-  const inner = nodeToLatex(operand, operatorPrecedence('*'));
+function negationToLatex(
+  operand: ExpressionNode,
+  parentPrecedence: number,
+  constant: ConstantLatex,
+): string {
+  const inner = nodeToLatex(operand, operatorPrecedence('*'), constant);
   const negation = inner.startsWith('-') ? `-\\left(${inner}\\right)` : `-${inner}`;
   return parentPrecedence > operatorPrecedence('+') ? `\\left(${negation}\\right)` : negation;
 }
@@ -428,18 +492,19 @@ function additiveToLatex(
   left: ExpressionNode,
   right: ExpressionNode,
   parentPrecedence: number,
+  constant: ConstantLatex,
 ): string {
   const magnitude = negatedMagnitude(right);
   if (magnitude !== undefined) {
-    return additiveToLatex(op === '+' ? '-' : '+', left, magnitude, parentPrecedence);
+    return additiveToLatex(op === '+' ? '-' : '+', left, magnitude, parentPrecedence, constant);
   }
   const prec = operatorPrecedence('+');
-  const leftStr = nodeToLatex(left, prec);
+  const leftStr = nodeToLatex(left, prec, constant);
   const rightIsAdditive = isOperatorNode(right) && (right.op === '+' || right.op === '-');
   const rightStr =
     op === '-' && rightIsAdditive
-      ? `\\left(${nodeToLatex(right, 0)}\\right)`
-      : nodeToLatex(right, prec);
+      ? `\\left(${nodeToLatex(right, 0, constant)}\\right)`
+      : nodeToLatex(right, prec, constant);
   const expr = `${leftStr} ${op} ${rightStr}`;
   // Wrap in parens when this additive expression appears inside a
   // higher-precedence context (*, /, ^).

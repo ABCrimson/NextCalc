@@ -592,6 +592,8 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | ME/intent/compile.test.ts | Add | unit (DEG/RAD, undefined points give NaN) | 8 |
 | ME/intent/views.ts | Add, Change | `VIEW_IDS`, `VIEW_RANKS`, view types (the value display with `rounded?: true`, ruling 117), `viewsFor`, `VIEW_SPECS` (8); value, `rounded` set from `certifiedValue` (14), graph (16), roots (21), derivative (23) entries | 8, 14, 16, 21, 23 |
 | ME/intent/views.test.ts | Add, Change | rank order (8); rows per view (14, 16, 21, 23) | 8, 14, 16, 21, 23 |
+| ME/symbolic/print.ts | Change | `astToLatexExact` (`astToLatex` with each numeric constant as the shortest decimal of its float) and `decimalLatex`, moved from `intent/views.ts`; `astToLatex` output unchanged (P10) | lane FW1 (ruling 153) |
+| ME/symbolic/print.test.ts | Change | `astToLatex` unchanged and `astToLatexExact` on three decimal inputs; the 500-AST property that the LaTeX carries exactly the AST constants | lane FW1 (ruling 153) |
 | ME/intent/index.ts | Add, Change | the `./intent` barrel (8); each view constant (14, 16, 21, 23) | 8, 14, 16, 21, 23 |
 | packages/math-engine/package.json | Change | `"./intent"` export | 8 |
 | ME/index.ts | Change | the subpath list in its header comment (`src/index.ts:12-25`) | 8 |
@@ -1034,7 +1036,7 @@ export type Intent =
 export interface Classification {
   readonly intent: Intent;
   readonly rewrites: readonly Rewrite[];
-  readonly readAs: string;              // astToLatex of the parsed input, or '' for empty, error and unsupported
+  readonly readAs: string;              // astToLatexExact of the parsed input, or '' for empty, error and unsupported
 }
 export function classifyInput(raw: string): Classification;
 ```
@@ -8254,7 +8256,7 @@ export type Intent =
 export interface Classification {
   readonly intent: Intent;
   readonly rewrites: readonly Rewrite[];
-  readonly readAs: string;              // astToLatex of the parsed input, or '' for empty, error and unsupported
+  readonly readAs: string;              // astToLatexExact of the parsed input, or '' for empty, error and unsupported
 }
 
 /** Step 1: longer raw input is unsupported `too-long`. */
@@ -26320,7 +26322,7 @@ grep -c -e 'never widens a pass' "$S"
   - Seat pF1's follow-up: the engine turns a mathjs `true` or `null` constant into the string constant `'true'` or `'null'` (`convertConstantNode`, `packages/math-engine/src/parser/parser.ts:105-124` as Step 1 read it), which both kernels read through `Number` as NaN (`verify/interp.ts:136`, `verify/rational.ts:154` on 2026-11-18); not a literal reading, so outside ruling 115: owner S4, parser (register).
   - Finding Ir-2 (ruling 119): the exact witness search of `derivative.polynomialIdentity` (`findWitnessPoint`, `poly.ts`) does not read the budget, so a near-equal false polynomial claim scans to the end (`3*x` claimed `3.000001` with `budgetMs: 40` took 984 ms; the verdict stays right, the worker is blocked past its budget): owner S4 (register).
   - Ruling 111, the interval kernel's literal rule (`packages/math-engine/src/verify/interp.ts:936` as Step 1 read it: an integer-valued float up to 2^53 is taken as an exact point, so a typed 2^53 + 1 is the point 2^53), not edited in S3 because the entry guard (rulings 112 and 113) lets through only a plain decimal literal whose decimal is its float's shortest round-trip decimal, and such a literal whose float is an integer up to 2^53 is that integer: owner S4 (register).
-  - The printer (Task 23's follow-up; findings I-8, X-11): `astToLatex` folds float constants (the checked claim `0.9000000000000001*x^2` displays as `\frac{9}{10}x^{2}`) and `d/dx e^x` displays `e^x*log(e)` (simplify does not fold `log(e)`); no soundness loss, `data-plain` carries the verified string: owner S4.
+  - The printer (Task 23's follow-up; findings I-8, X-11): the shown derivative and the Read-as line printed rounded constants (`1e-10` as `0`); fixed by `astToLatexExact` (final review A-1, G-1, ruling 153); `d/dx e^x` still shows `e^x*log(e)` (simplify does not fold `log(e)`): owner S4.
   - Spec questions 6 and 7 (Playwright as a required CI check; the p75 gate on CI): owner questions, open until the owner answers (rulings 99).
   - The outcomes of Tasks 28 and 29 that ruling 108 (o) makes stop-and-report (R10, a blank Graph canvas under WebGPU; the removal of `katex.min.css`): as their reports and the controller's rulings state them.
   - Every follow-up the Task 1-31 reports raised (the controller passes the list; copy each with its owner as the report states it).
@@ -26913,8 +26915,9 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - Seat pF1: a mathjs `true` or `null` constant becomes the string constant `'true'` or `'null'`
   (`convertConstantNode`, `parser/parser.ts:105-124`), read by both kernels as NaN; outside ruling 115. Owner: S4,
   parser (register).
-- The printer (Task 23; findings I-8, X-11): `astToLatex` folds float constants and `d/dx e^x` displays
-  `e^x*log(e)`; `data-plain` carries the verified string. Owner: S4.
+- The printer (Task 23; findings I-8, X-11): the shown derivative and the Read-as line printed rounded constants
+  (`1e-10` as `0`); fixed by `astToLatexExact` (final review A-1, G-1, ruling 153); `d/dx e^x` still shows
+  `e^x*log(e)`: owner S4.
 - Ruling 127, the clipped dash walk (`dashPattern` with `clip`, Task 4; rulings 118, 123, 125 and 127): K3's
   length clause (the drawn length equals the unclipped dashes cut to the rectangle, to 1e-6) is not claimed for a
   clip whose extent is below 1e-6 of its distance from the origin, nor for a segment within 1e-9 clip sizes of

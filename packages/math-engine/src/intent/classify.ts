@@ -11,7 +11,7 @@ import {
   parseRelationSystem,
 } from '../parser/parser';
 import { isExplicitYRelation } from '../parser/relation';
-import { astToLatex } from '../symbolic/print';
+import { astToLatexExact } from '../symbolic/print';
 import {
   KNOWN_FUNCTIONS,
   type NormalizedLine,
@@ -75,7 +75,7 @@ export type Intent =
 export interface Classification {
   readonly intent: Intent;
   readonly rewrites: readonly Rewrite[];
-  readonly readAs: string; // astToLatex of the parsed input, or '' for empty, error and unsupported
+  readonly readAs: string; // astToLatexExact of the parsed input (constants as the parser read them), or '' for empty, error and unsupported
 }
 
 /** Step 1: longer raw input is unsupported `too-long`. */
@@ -327,13 +327,13 @@ const RELATION_LATEX: Readonly<Record<RelationalNode['op'], string>> = {
   '>=': '\\ge',
 };
 
-/** One relation through astToLatex; a chain `1 < x < 2` as one line, each shared middle printed once. */
+/** One relation through astToLatexExact; a chain `1 < x < 2` as one line, each shared middle printed once. */
 function relationsLatex(relations: readonly RelationalNode[]): string {
   const [first, ...rest] = relations;
   if (first === undefined) return '';
   return [
-    astToLatex(first),
-    ...rest.map((r) => `${RELATION_LATEX[r.op]} ${astToLatex(r.args[1])}`),
+    astToLatexExact(first),
+    ...rest.map((r) => `${RELATION_LATEX[r.op]} ${astToLatexExact(r.args[1])}`),
   ].join(' ');
 }
 
@@ -367,7 +367,7 @@ function classifyNormalized(
     const variables = orderVariables([...extractVariables(l), ...extractVariables(r)]);
     return {
       intent: { kind: 'check', left: left.text, right: right.text, variables },
-      readAs: `${astToLatex(l)} \\overset{?}{=} ${astToLatex(r)}`,
+      readAs: `${astToLatexExact(l)} \\overset{?}{=} ${astToLatexExact(r)}`,
     };
   }
 
@@ -422,7 +422,7 @@ function classifyNormalized(
     variable === undefined
       ? { kind: 'number', text }
       : { kind: 'function', text, variable, params };
-  return { intent, readAs: astToLatex(ast) };
+  return { intent, readAs: astToLatexExact(ast) };
 }
 
 export function classifyInput(raw: string): Classification {

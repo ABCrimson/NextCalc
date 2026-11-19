@@ -8,7 +8,7 @@ import { parse, parseRelationSystem } from '../parser/parser';
 import { compileRelationField } from '../parser/relation';
 import { type SolveResult, solve } from '../solver/solve';
 import { differentiate } from '../symbolic/differentiate';
-import { astToLatex, astToString } from '../symbolic/print';
+import { astToLatexExact, astToString, decimalLatex } from '../symbolic/print';
 import { simplify } from '../symbolic/simplify';
 import {
   curateTrace,
@@ -35,8 +35,8 @@ export type ViewId = (typeof VIEW_IDS)[number];
 export interface SerializedStep {
   readonly ruleId: TraceRuleId;
   readonly params: TraceParams;
-  readonly beforeLatex: string; // astToLatex(step.before)
-  readonly afterLatex: string; // astToLatex(step.after)
+  readonly beforeLatex: string; // astToLatexExact(step.before)
+  readonly afterLatex: string; // astToLatexExact(step.after)
 }
 
 export type GraphSpec =
@@ -132,14 +132,6 @@ export const VIEW_RANKS = {
 
 /** The graph window, x and the relation yWindow alike, fixed in 2.0 (spec 3.9.3). */
 export const LINE_WINDOW = [-10, 10] as const;
-
-/** A plain decimal as LaTeX: formatNumber's e-notation becomes `m\times 10^{k}`, Infinity `\infty`. */
-function decimalLatex(plain: string): string {
-  if (plain === 'Infinity' || plain === '-Infinity') return plain.replace('Infinity', '\\infty');
-  const m = /^(-?[0-9.]+)e([+-])([0-9]+)$/.exec(plain);
-  if (m === null) return plain;
-  return `${m[1] ?? ''}\\times 10^{${m[2] === '-' ? '-' : ''}${m[3] ?? ''}}`;
-}
 
 /**
  * The value view's display (spec 3.9.3 table, value row; spec:1162): a value proved by an exact
@@ -417,8 +409,8 @@ export const ROOTS_VIEW: ViewSpec = {
       steps: curateTrace(trace.steps).map((step) => ({
         ruleId: step.ruleId,
         params: step.params,
-        beforeLatex: astToLatex(step.before),
-        afterLatex: astToLatex(step.after),
+        beforeLatex: astToLatexExact(step.before),
+        afterLatex: astToLatexExact(step.after),
       })),
       elapsedMs: ctx.now() - start,
     };
@@ -427,7 +419,8 @@ export const ROOTS_VIEW: ViewSpec = {
 
 /**
  * The derivative view (spec 3.9.3 derivative row): the engine's d/dx, simplified, checked by verifyDerivative.
- * It displays exactly the string it verified (spec:1162): `plain` is the claim, `latex` is printed from it.
+ * It displays exactly the string it verified (spec:1170): `plain` is the claim, `latex` is astToLatexExact of
+ * it, every constant in its own digits (astToLatex would print the claim 2e-10*x as 0x).
  * differentiate throws on %, floor, ceil, round and factorial, and simplify throws past 100 passes; a throw
  * means the producer has nothing to say, so the view is absent (spec:1145).
  */
@@ -442,7 +435,7 @@ export const DERIVATIVE_VIEW: ViewSpec = {
     let latex: string;
     try {
       claim = astToString(simplify(differentiate(parse(intent.text), intent.variable)));
-      latex = astToLatex(parse(claim));
+      latex = astToLatexExact(parse(claim));
     } catch {
       return null;
     }

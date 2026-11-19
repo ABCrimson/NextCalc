@@ -9,7 +9,7 @@ import {
   type ExpressionNode,
 } from '../parser/ast';
 import { parse } from '../parser/parser';
-import { astToLatex, astToString } from '../symbolic/print';
+import { astToLatex, astToLatexExact, astToString } from '../symbolic/print';
 import { formatAst, verifyDerivative, verifyGraphSamples } from '../verify';
 import { verifyEvaluation } from '../verify/evaluation';
 import { MUST_REFUTE } from '../verify/fixtures/audit-2026-11-16';
@@ -720,9 +720,10 @@ describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1162 display rule)', () =>
       expect(view?.verdict).toBe(view?.receipt.verdict);
       expect(view?.receipt.operation).toBe('differentiate');
       expect(view?.receipt.input).toEqual({ f: text, variable: 'x' });
-      // The receipt's claim is formatAst of the very string displayed; the LaTeX is printed from that string.
+      // The receipt's claim is formatAst of the very string displayed; the LaTeX is printed from that
+      // string with every constant in its own digits.
       expect(view?.receipt.claim).toBe(formatAst(parse(display.plain)));
-      expect(display.latex).toBe(astToLatex(parse(display.plain)));
+      expect(display.latex).toBe(astToLatexExact(parse(display.plain)));
       expect(display.variable).toBe('x');
     }
     expect(derivativeOf(DERIVATIVE_VIEW.run(fn('x^3 - 3x^2 + 2x'), CTX))).toEqual({
@@ -731,6 +732,37 @@ describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1162 display rule)', () =>
       plain: '(((3 * (x)^(2)) - (6 * x)) + 2)',
       latex: '3x^{2} - 6x + 2',
     });
+  });
+
+  // Final review A-1, G-1 (ruling 153): the LaTeX beside the seal carries each constant of the verified
+  // claim as the shortest decimal of its float, never rounded, zeroed, folded to a fraction or e-notated.
+  it.each([
+    ['0.0000000001x', 'proved', '1e-10', '1\\times 10^{-10}'],
+    ['0.0000000001*x^2', 'proved', '(2e-10 * x)', '2\\times 10^{-10}x'],
+    ['2.5e-7*x^3', 'proved', '(7.5e-7 * (x)^(2))', '7.5\\times 10^{-7}x^{2}'],
+    ['123456789.123*x^2', 'proved', '(246913578.246 * x)', '246913578.246x'],
+    ['12345678901234*x', 'proved', '12345678901234', '12345678901234'],
+    ['1.0000000001x', 'proved', '1.0000000001', '1.0000000001'],
+    ['0.3333333333x', 'proved', '0.3333333333', '0.3333333333'],
+    ['1.23456789x^2', 'proved', '(2.46913578 * x)', '2.46913578x'],
+    ['-0.75*x^2', 'proved', '(-1.5 * x)', '-1.5 \\cdot x'],
+    ['0.1*x^3 + 0.2*x^3', 'checked', '(0.9000000000000001 * (x)^(2))', '0.9000000000000001x^{2}'],
+    ['x^2 + 0.0000000001x', 'proved', '((2 * x) + 1e-10)', '2x + 1\\times 10^{-10}'],
+    ['x/0.0003', 'checked', '3333.3333333333335', '3333.3333333333335'],
+    ['1e21*x^2', 'proved', '(2e+21 * x)', '2\\times 10^{21}x'],
+  ] as const)('d/dx %s is %s, plain %s, latex %s (spec:1170)', (raw, verdict, plain, latex) => {
+    const view = DERIVATIVE_VIEW.run(classifyInput(raw).intent, CTX);
+    expect(view?.verdict).toBe(verdict);
+    expect(derivativeOf(view).plain).toBe(plain);
+    expect(derivativeOf(view).latex).toBe(latex);
+  });
+
+  it('shows the 1e-10 summand of d/dx x^2 + 0.0000000001x, never "+ 0"', () => {
+    const { latex } = derivativeOf(
+      DERIVATIVE_VIEW.run(classifyInput('x^2 + 0.0000000001x').intent, CTX),
+    );
+    expect(latex).toContain('10^{-10}');
+    expect(latex.endsWith('+ 0')).toBe(false);
   });
 
   it('proves the example and checks d/dx sin(x)^2 = 2*sin(x)*cos(x) (U14, fixture row 18)', () => {
