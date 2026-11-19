@@ -226,6 +226,56 @@ async function computed(locator: Locator, property: 'borderTopColor' | 'backgrou
   return locator.evaluate((el, key) => getComputedStyle(el)[key], property);
 }
 
+/**
+ * {@link CANVAS_ONLY} with every transition off. Outside reduced motion the /plot annotation
+ * toolbar's buttons transition `all`, so the injected `visibility: hidden` runs as a transition and
+ * they still paint while the screenshot is taken: on the blank forced-colours canvas they measured
+ * 0.013, above the threshold, where the canvas alone measured 0.002.
+ */
+const FORCED_CANVAS_ONLY = `${CANVAS_ONLY} * { transition: none !important; }`;
+
+/**
+ * The share of a canvas screenshot's pixels that differ by more than 24 in a channel from the
+ * screenshot's most common colour. The forced-colours cases measure ink this way, not with
+ * `inkedFraction`, whose paper reference is the first pixel: the canvas's rounded corner leaves
+ * that pixel showing the page behind it, which is Canvas under forced colours, so a canvas filled
+ * edge to edge with CanvasText (the blank canvas of ruling 144) measured 0.996 on `/` and 0.998
+ * on `/plot` against it.
+ */
+async function inkAgainstMostCommon(page: Page, png: Buffer): Promise<number> {
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('no 2d canvas');
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const counts = new Map<number, number>();
+    for (let i = 0; i < data.length; i += 4) {
+      const key = ((data[i] ?? 0) << 16) | ((data[i + 1] ?? 0) << 8) | (data[i + 2] ?? 0);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    let paper = 0;
+    let most = -1;
+    for (const [key, count] of counts) {
+      if (count > most) [paper, most] = [key, count];
+    }
+    const [r0, g0, b0] = [paper >> 16, (paper >> 8) & 255, paper & 255];
+    let inked = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const differs =
+        Math.abs((data[i] ?? 0) - r0) > 24 ||
+        Math.abs((data[i + 1] ?? 0) - g0) > 24 ||
+        Math.abs((data[i + 2] ?? 0) - b0) > 24;
+      if (differs) inked += 1;
+    }
+    return inked / (data.length / 4);
+  }, png.toString('base64'));
+}
+
 test.describe('S2 foundation (spec 6.2)', () => {
   test.skip(
     ({ browserName, isMobile }) => browserName !== 'chromium' || isMobile,
@@ -308,6 +358,28 @@ test.describe('S2 foundation (spec 6.2)', () => {
         .poll(async () => inkedFraction(page, await canvas.screenshot({ style: CANVAS_ONLY })))
         .toBeGreaterThan(0.005);
     });
+
+    for (const route of ['/', '/plot'] as const) {
+      test(`${route} ${scheme} under forced colours: the canvas holds ink (ruling 144 a)`, async ({
+        context,
+        page,
+        baseURL,
+      }) => {
+        // Forced colours force the token probe's colour to CanvasText; lib/plot/plot-theme.ts
+        // then draws in the system colours, so the curve, axes and grid stand off the Canvas paper.
+        await useScheme(context, page, baseURL, scheme);
+        await page.emulateMedia({ forcedColors: 'active' });
+        await page.goto(route);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        // The renderer draws into the last canvas of the plot (a spent one keeps its place before it).
+        const canvas = page.locator('#main-content canvas').last();
+        await expect
+          .poll(async () =>
+            inkAgainstMostCommon(page, await canvas.screenshot({ style: FORCED_CANVAS_ONLY })),
+          )
+          .toBeGreaterThan(0.005);
+      });
+    }
 
     test(`/solver hairlines are the rule token and the card dot ink-muted, ${scheme} (Task 2 review)`, async ({
       context,

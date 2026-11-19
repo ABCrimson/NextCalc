@@ -7,8 +7,13 @@
  * transitions and read back through getComputedStyle, then normalised to the rgb/rgba form by the
  * engine's own parseColor and rgbaToString; a colour parseColor cannot read is painted on a 1x1
  * canvas and read back.
- * `usePlotTheme` re-resolves when lib/theme.ts paints a new scheme, when the OS scheme changes and
- * once the web fonts have loaded, so a canvas follows the toggle without a reload (acceptance 9).
+ * Under forced colours (a contrast theme) the browser forces the probe's `color` to CanvasText, so
+ * every token would read as that one colour; the probe is then asked for the visitor's system
+ * colours instead (ruling 144 a): paper Canvas, axis and label ink CanvasText, grid GrayText,
+ * series 1 to 4 CanvasText and 5 to 8 LinkText, each with its own dash.
+ * `usePlotTheme` re-resolves when lib/theme.ts paints a new scheme, when the OS scheme changes,
+ * when forced colours start or stop, and once the web fonts have loaded, so a canvas follows the
+ * toggle without a reload (acceptance 9).
  * @module lib/plot/plot-theme
  */
 
@@ -41,6 +46,24 @@ export const PLOT_TOKENS = {
   ],
 } as const;
 
+/** Matches while the visitor's contrast theme forces the page's colours. */
+export const FORCED_COLORS_QUERY = '(forced-colors: active)';
+
+/** The system colours a plot is drawn in under forced colours (ruling 144 a). */
+const FORCED_PLOT_COLOURS = {
+  paper: 'Canvas',
+  grid: 'GrayText',
+  gridMajor: 'GrayText',
+  axisInk: 'CanvasText',
+  labelInk: 'CanvasText',
+} as const;
+
+/**
+ * Series 1 to 4 (index 0 to 3) take CanvasText and 5 to 8 LinkText under forced colours, so the
+ * series that share a dash pattern (spec 5.6: 1/8, 2/7, 3/6, 4/5) differ in colour here too.
+ */
+const forcedSeries = (index: number): string => (index < 4 ? 'CanvasText' : 'LinkText');
+
 /** The attribute `paint()` in lib/theme.ts writes on the root element. */
 const SCHEME_ATTRIBUTE = 'data-theme';
 /** A fallback no real colour equals: parseColor returns a copy of it for a string it cannot read. */
@@ -60,10 +83,11 @@ function viaCanvas(colour: string, doc: Document): string | null {
   return rgbaToString({ r: r / 255, g: g / 255, b: b / 255, a: a / 255 });
 }
 
-function resolveToken(probe: HTMLElement, token: string): string {
+/** Reads a CSS colour (a `var()` of a token, or a system colour keyword) through the probe. */
+function resolveColour(probe: HTMLElement, colour: string): string {
   const view = probe.ownerDocument.defaultView;
   if (view === null) return NEUTRAL;
-  probe.style.color = `var(${token})`;
+  probe.style.color = colour;
   const computed = view.getComputedStyle(probe).color;
   const rgba = parseColor(computed, UNREAD);
   if (!Number.isNaN(rgba.r)) return rgbaToString(rgba);
@@ -85,15 +109,18 @@ export function readPlotTheme(element: Element, fonts: PlotFonts): PlotThemeSpec
   probe.style.transitionProperty = 'none';
   element.append(probe);
   try {
-    const read = (token: string): string => resolveToken(probe, token);
+    const forced = doc.defaultView?.matchMedia(FORCED_COLORS_QUERY).matches === true;
+    // Under forced colours each token's place is taken by its system colour keyword.
+    const read = (token: string, keyword: string): string =>
+      resolveColour(probe, forced ? keyword : `var(${token})`);
     return {
       scheme: doc.documentElement.getAttribute(SCHEME_ATTRIBUTE) === 'dark' ? 'dark' : 'light',
-      paper: read(PLOT_TOKENS.paper),
-      grid: read(PLOT_TOKENS.grid),
-      gridMajor: read(PLOT_TOKENS.gridMajor),
-      axisInk: read(PLOT_TOKENS.axisInk),
-      labelInk: read(PLOT_TOKENS.labelInk),
-      series: PLOT_TOKENS.series.map(read),
+      paper: read(PLOT_TOKENS.paper, FORCED_PLOT_COLOURS.paper),
+      grid: read(PLOT_TOKENS.grid, FORCED_PLOT_COLOURS.grid),
+      gridMajor: read(PLOT_TOKENS.gridMajor, FORCED_PLOT_COLOURS.gridMajor),
+      axisInk: read(PLOT_TOKENS.axisInk, FORCED_PLOT_COLOURS.axisInk),
+      labelInk: read(PLOT_TOKENS.labelInk, FORCED_PLOT_COLOURS.labelInk),
+      series: PLOT_TOKENS.series.map((token, index) => read(token, forcedSeries(index))),
       fonts,
     };
   } finally {
@@ -131,6 +158,8 @@ function watch(): () => void {
   });
   const media = window.matchMedia(DARK_QUERY);
   media.addEventListener('change', onScheme);
+  const forcedMedia = window.matchMedia(FORCED_COLORS_QUERY);
+  forcedMedia.addEventListener('change', onScheme);
   let live = true;
   // Labels are measured in the loaded family only after the web fonts settle (carry A4).
   if (typeof document.fonts !== 'undefined' && document.fonts.status !== 'loaded') {
@@ -142,6 +171,7 @@ function watch(): () => void {
     live = false;
     observer.disconnect();
     media.removeEventListener('change', onScheme);
+    forcedMedia.removeEventListener('change', onScheme);
   };
 }
 
@@ -164,7 +194,7 @@ function subscribe(onChange: () => void): () => void {
 const getSnapshot = (): PlotThemeSpec | null => snapshot;
 const getServerSnapshot = (): null => null;
 
-/** The token theme; null before mount, re-resolved when the scheme changes (E15). */
+/** The token theme; null before mount, re-resolved when the scheme or forced colours change (E15). */
 export function usePlotTheme(): PlotThemeSpec | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

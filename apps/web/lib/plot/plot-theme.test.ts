@@ -1,11 +1,14 @@
-/** The one token probe of ruling 98 (E15): tokens to the rgb form, re-resolved on scheme change. */
+/**
+ * The one token probe of ruling 98 (E15): tokens to the rgb form, re-resolved on scheme change;
+ * under forced colours the system colours of ruling 144 a, re-resolved when forced colours change.
+ */
 import { parseColor, rgbaToString } from '@nextcalc/plot-engine';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { plexMono, plexSans } from '@/styles/fonts';
-import { PLOT_TOKENS, readPlotTheme, usePlotTheme } from './plot-theme';
+import { FORCED_COLORS_QUERY, PLOT_TOKENS, readPlotTheme, usePlotTheme } from './plot-theme';
 
 const FONTS = { sans: 'Plex Sans, sans-serif', mono: 'Plex Mono, monospace' };
 
@@ -18,6 +21,84 @@ function stubComputed(colourOf: (token: string, scheme: string) => string) {
     const scheme = document.documentElement.getAttribute('data-theme') ?? 'light';
     return { color: colourOf(token, scheme) } as CSSStyleDeclaration;
   });
+}
+
+/** A system colour the stubbed getComputedStyle hands back for a keyword set as the probe's colour. */
+const SYSTEM: Readonly<Record<string, string>> = {
+  Canvas: 'rgb(255, 255, 255)',
+  CanvasText: 'rgb(0, 0, 0)',
+  GrayText: 'rgb(109, 109, 109)',
+  LinkText: 'rgb(0, 0, 238)',
+};
+
+/**
+ * happy-dom drops a system colour keyword set as `color` (it parses none), so the forced-colours
+ * cases give every element a plain style record that keeps the colour the probe was asked for, and
+ * a getComputedStyle that answers from it: a token's own colour, else the keyword's system colour.
+ */
+function stubDeclaredStyle(tokenColour: (token: string) => string | undefined) {
+  const declared: string[] = [];
+  const styles = new WeakMap<HTMLElement, Record<string, string>>();
+  const record = (element: HTMLElement): Record<string, string> => {
+    const style = styles.get(element) ?? {};
+    styles.set(element, style);
+    return style;
+  };
+  vi.spyOn(HTMLElement.prototype, 'style', 'get').mockImplementation(function (this: HTMLElement) {
+    const style = record(this);
+    // A Proxy that records each colour assigned; readPlotTheme only assigns and reads plain
+    // properties, so the record stands in for a CSSStyleDeclaration (the cast says so).
+    return new Proxy(style, {
+      set(target, key, value) {
+        if (typeof key === 'string' && typeof value === 'string') {
+          target[key] = value;
+          if (key === 'color') declared.push(value);
+        }
+        return true;
+      },
+    }) as unknown as CSSStyleDeclaration;
+  });
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error('readPlotTheme probes an HTMLElement');
+    const colour = record(element)['color'] ?? '';
+    const token = /var\((--[a-z0-9-]+)\)/.exec(colour)?.[1];
+    const resolved = token === undefined ? SYSTEM[colour] : tokenColour(token);
+    // The stub hands back only the one property readPlotTheme reads.
+    return { color: resolved ?? 'rgb(1, 2, 3)' } as CSSStyleDeclaration;
+  });
+  return declared;
+}
+
+/**
+ * matchMedia as test/setup.ts mocks it, except that `(forced-colors: active)` matches while
+ * `forced()` is true; `fire()` runs the change listeners added for that query.
+ */
+function stubForcedColours(forced: () => boolean) {
+  const changes = new Set<EventListenerOrEventListenerObject>();
+  vi.mocked(window.matchMedia).mockImplementation((query: string) => ({
+    matches: query === FORCED_COLORS_QUERY && forced(),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+      if (query === FORCED_COLORS_QUERY) changes.add(listener);
+    },
+    removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+      changes.delete(listener);
+    },
+    dispatchEvent: vi.fn(() => true),
+  }));
+  return {
+    listening: () => changes.size,
+    fire: () => {
+      const event = new Event('change');
+      for (const listener of changes) {
+        if (typeof listener === 'function') listener(event);
+        else listener.handleEvent(event);
+      }
+    },
+  };
 }
 
 beforeEach(() => {
@@ -98,6 +179,42 @@ describe('readPlotTheme', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
     expect(readPlotTheme(document.body, FONTS).scheme).toBe('dark');
   });
+
+  it('asks the probe for the system colours, not the tokens, under forced colours (ruling 144 a)', () => {
+    // Under forced colours the browser forces the probe's `color` to CanvasText, so every token,
+    // the paper included, would read as one colour and the canvas would be drawn blank.
+    stubForcedColours(() => true);
+    const declared = stubDeclaredStyle(() => 'rgb(1, 2, 3)');
+    const theme = readPlotTheme(document.body, FONTS);
+    expect(declared).toEqual([
+      'Canvas',
+      'GrayText',
+      'GrayText',
+      'CanvasText',
+      'CanvasText',
+      ...Array<string>(4).fill('CanvasText'),
+      ...Array<string>(4).fill('LinkText'),
+    ]);
+    expect(theme.paper).toBe('rgb(255, 255, 255)');
+    expect(theme.grid).toBe('rgb(109, 109, 109)');
+    expect(theme.gridMajor).toBe('rgb(109, 109, 109)');
+    expect(theme.axisInk).toBe('rgb(0, 0, 0)');
+    expect(theme.labelInk).toBe('rgb(0, 0, 0)');
+    expect(theme.series).toEqual([
+      ...Array<string>(4).fill('rgb(0, 0, 0)'),
+      ...Array<string>(4).fill('rgb(0, 0, 238)'),
+    ]);
+    // The series that share a dash pattern (spec 5.6: 1/8, 2/7, 3/6, 4/5) differ in colour.
+    for (const [a, b] of [
+      [0, 7],
+      [1, 6],
+      [2, 5],
+      [3, 4],
+    ] as const) {
+      expect(theme.series[a]).not.toBe(theme.series[b]);
+    }
+    expect(theme.fonts).toBe(FONTS);
+  });
 });
 
 describe('usePlotTheme', () => {
@@ -161,5 +278,23 @@ describe('usePlotTheme', () => {
     await waitFor(() => expect(spy.mock.calls.length).toBeGreaterThan(reads));
     expect(result.current).toBe(first);
     unmount();
+  });
+
+  it('re-resolves when (forced-colors: active) starts and stops matching, without a reload', async () => {
+    let forced = false;
+    const media = stubForcedColours(() => forced);
+    stubDeclaredStyle((token) => (token === PLOT_TOKENS.paper ? 'rgb(250, 250, 248)' : undefined));
+    const { result, unmount } = renderHook(() => usePlotTheme());
+    await waitFor(() => expect(result.current?.paper).toBe('rgb(250, 250, 248)'));
+    expect(media.listening()).toBe(1);
+    forced = true;
+    act(() => media.fire());
+    await waitFor(() => expect(result.current?.paper).toBe('rgb(255, 255, 255)'));
+    expect(result.current?.series[4]).toBe('rgb(0, 0, 238)');
+    forced = false;
+    act(() => media.fire());
+    await waitFor(() => expect(result.current?.paper).toBe('rgb(250, 250, 248)'));
+    unmount();
+    expect(media.listening()).toBe(0);
   });
 });
