@@ -319,22 +319,66 @@ class ASTEvaluator implements ASTVisitor<number | bigint | string> {
   }
 }
 
+/** sin and cos at 0, 90, 180 and 270 degrees, indexed by quadrant. */
+const QUADRANT_SIN = [0, 1, 0, -1] as const;
+const QUADRANT_COS = [1, 0, -1, 0] as const;
+
 /**
- * Sine of an angle in degrees. The angle is reduced to [0, 360) first, and the
- * quadrant angles return exact values, so sin(180) is 0 rather than the
- * radian-conversion residue 1.22e-16.
+ * Reduces an angle in degrees to `[quadrant, d]` with x = 360n + 90q + d, quadrant = q mod 4 and
+ * |d| <= 45, without rounding: `x % 360` is exact on doubles (sign of x), q is the nearest
+ * integer to m / 90, and `m - 90 * q` is exact (d = m when q is 0, Sterbenz's lemma otherwise).
+ * No constant is added before the reduction: adding 360 or 90 to a small angle, or to one
+ * beside a multiple of 90, rounds its low bits away. q is rounded half away from zero, so -x
+ * reduces to -q and -d and the sine stays odd and the cosine even bit for bit. A non-finite x
+ * gives a NaN d.
  */
-function sinDeg(x: number): number {
-  const r = ((x % 360) + 360) % 360;
-  if (r === 0 || r === 180) return 0;
-  if (r === 90) return 1;
-  if (r === 270) return -1;
-  return Math.sin((r * Math.PI) / 180);
+function reduceDegrees(x: number): readonly [quadrant: number, d: number] {
+  const m = x % 360;
+  const q = m < 0 ? -Math.round(-m / 90) : Math.round(m / 90);
+  return [((q % 4) + 4) % 4, m - 90 * q];
 }
 
-/** Cosine of an angle in degrees, exact at the quadrant angles. */
+/**
+ * Sine of an angle in degrees: sin(d) of the leftover angle d of `reduceDegrees`, or ±cos(d),
+ * by quadrant, with one radian conversion of d. A multiple of 90 (d = 0) returns the exact
+ * 0, 1 or -1 (the zero is +0 for either sign of x), so sin(180) is 0 rather than the
+ * radian-conversion residue 1.22e-16. NaN for a non-finite x.
+ */
+function sinDeg(x: number): number {
+  const [quadrant, d] = reduceDegrees(x);
+  if (d === 0) return QUADRANT_SIN[quadrant] ?? Number.NaN;
+  const t = (d * Math.PI) / 180;
+  switch (quadrant) {
+    case 0:
+      return Math.sin(t);
+    case 1:
+      return Math.cos(t);
+    case 2:
+      return -Math.sin(t);
+    default:
+      return -Math.cos(t);
+  }
+}
+
+/**
+ * Cosine of an angle in degrees from the same reduction as `sinDeg` (cos(d), -sin(d), -cos(d)
+ * or sin(d) by quadrant); a multiple of 90 returns the exact 1, 0 or -1 (the zero is +0).
+ * NaN for a non-finite x.
+ */
 function cosDeg(x: number): number {
-  return sinDeg(x + 90);
+  const [quadrant, d] = reduceDegrees(x);
+  if (d === 0) return QUADRANT_COS[quadrant] ?? Number.NaN;
+  const t = (d * Math.PI) / 180;
+  switch (quadrant) {
+    case 0:
+      return Math.cos(t);
+    case 1:
+      return -Math.sin(t);
+    case 2:
+      return -Math.cos(t);
+    default:
+      return Math.sin(t);
+  }
 }
 
 /**
