@@ -1,7 +1,16 @@
 import { render } from '@testing-library/react';
 import { renderToString } from 'katex';
 import { afterEach, describe, expect, it } from 'vitest';
-import { chooseMathOutput, ENCLOSURE_MARKERS, MathTex, warmMathFont } from './math';
+import {
+  chooseMathOutput,
+  detectMathEngine,
+  ENCLOSURE_MARKERS,
+  MATH_PARITY,
+  type MathEngine,
+  MathTex,
+  PARITY_ENCLOSURE_TEX,
+  warmMathFont,
+} from './math';
 
 const FRACTION = String.raw`\frac{1}{2}`;
 const BROKEN = String.raw`\frac{1}{`;
@@ -91,5 +100,106 @@ describe('warmMathFont (spec 5.3)', () => {
     warmMathFont();
     await new Promise((settle) => setTimeout(settle, 0));
     expect(requested).toEqual(["1em 'STIX Two Math', 'STIX Two Math Fallback'"]);
+  });
+});
+
+/** e2e/math-parity.spec.ts PARITY_FAILS on win32 (Task 29 Step 5): true exactly for []. */
+const RECORDED: Readonly<Record<MathEngine, boolean>> = {
+  chromium: false,
+  firefox: false,
+  webkit: false,
+};
+const ALL_PASSED: Readonly<Record<MathEngine, boolean>> = {
+  chromium: true,
+  firefox: true,
+  webkit: true,
+};
+const NONE_PASSED: Readonly<Record<MathEngine, boolean>> = {
+  chromium: false,
+  firefox: false,
+  webkit: false,
+};
+
+describe('per-engine MathML routing (spec 5.3, acceptance 8)', () => {
+  it.each([
+    [
+      'Chrome',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
+      'chromium',
+    ],
+    [
+      'Edge',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0',
+      'chromium',
+    ],
+    [
+      'Firefox',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0',
+      'firefox',
+    ],
+    [
+      'Safari',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15',
+      'webkit',
+    ],
+    [
+      'Chrome on iOS',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0.0.0 Mobile/15E148 Safari/604.1',
+      'webkit',
+    ],
+    [
+      'Firefox on iOS',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/159.0 Mobile/15E148 Safari/605.1.15',
+      'webkit',
+    ],
+    ['curl', 'curl/8.11.0', null],
+  ] as const)('detectMathEngine reads %s', (_name, userAgent, engine) => {
+    expect(detectMathEngine(userAgent)).toBe(engine);
+  });
+
+  it('MATH_PARITY is the parity recorded by e2e/math-parity.spec.ts', () => {
+    expect(MATH_PARITY).toEqual(RECORDED);
+  });
+
+  it('every PARITY_ENCLOSURE_TEX row carries an enclosure marker in its MathML', () => {
+    expect(PARITY_ENCLOSURE_TEX).toHaveLength(4);
+    for (const tex of PARITY_ENCLOSURE_TEX) {
+      const mathml = mathmlOf(tex);
+      expect(ENCLOSURE_MARKERS.some((marker) => mathml.includes(marker))).toBe(true);
+    }
+  });
+
+  it('the server and an unknown engine get htmlAndMathml', () => {
+    expect(chooseMathOutput(FRACTION, mathmlOf(FRACTION), null, ALL_PASSED)).toBe('htmlAndMathml');
+  });
+
+  it('an engine that has not passed gets htmlAndMathml for every expression', () => {
+    for (const engine of ['chromium', 'firefox', 'webkit'] as const) {
+      expect(chooseMathOutput(FRACTION, mathmlOf(FRACTION), engine, NONE_PASSED)).toBe(
+        'htmlAndMathml',
+      );
+    }
+  });
+
+  it('a passed engine gets MathML for TeX without markers', () => {
+    expect(chooseMathOutput(FRACTION, mathmlOf(FRACTION), 'firefox', ALL_PASSED)).toBe('mathml');
+  });
+
+  it('a passed engine keeps marker TeX on htmlAndMathml unless it is a passed corpus row', () => {
+    const cancelY = String.raw`\cancel{y}`;
+    expect(chooseMathOutput(cancelY, mathmlOf(cancelY), 'chromium', ALL_PASSED)).toBe(
+      'htmlAndMathml',
+    );
+    for (const tex of PARITY_ENCLOSURE_TEX) {
+      expect(chooseMathOutput(tex, mathmlOf(tex), 'chromium', ALL_PASSED)).toBe('mathml');
+    }
+  });
+
+  it('MathTex follows the table for the engine of this environment', () => {
+    const engine = detectMathEngine(navigator.userAgent);
+    const { container } = render(<MathTex tex={FRACTION} />);
+    expect(container.querySelector('math')).not.toBeNull();
+    const fallback = engine === null || !MATH_PARITY[engine];
+    expect(container.querySelector('.katex-html') !== null).toBe(fallback);
   });
 });
