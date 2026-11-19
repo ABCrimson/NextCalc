@@ -16989,8 +16989,9 @@ export function readPlotTheme(element: Element, fonts: PlotFonts): PlotThemeSpec
   probe.style.pointerEvents = 'none';
   // Each read changes the probe's colour. Under prefers-reduced-motion globals.css gives every
   // element a 0.01 ms transition-duration and transition-property defaults to `all`, so the change
-  // would start a transition and getComputedStyle would return its start value: the token read
-  // before (every token after the paper would read as paper). The probe never transitions.
+  // would start a transition and getComputedStyle would return its start value, the colour the
+  // probe showed before the change (so every token after the paper would read as paper). The probe
+  // never transitions.
   probe.style.transitionProperty = 'none';
   element.append(probe);
   try {
