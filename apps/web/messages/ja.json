@@ -3572,6 +3572,12 @@
     "meta": {
       "title": "NextCalc Pro - モダン関数電卓",
       "description": "数式処理、2D・3D グラフ、行列、方程式の求解、単位変換、アルゴリズムの可視化を備えた関数電卓。"
+    },
+    "line": {
+      "caption": "数式を入力してください。すべての答えに検査が付きます。"
+    },
+    "keypad": {
+      "summary": "キーパッド"
     }
   },
   "gpuLab": {
@@ -4788,6 +4794,87 @@
       "bound": "{samples}個の標本で、値は[{min}, {max}]の範囲にあり、{claim}ではありません",
       "notFinite": "期待値は有限の数でしたが、{actual}でした",
       "undefinedValue": "未定義"
+    }
+  },
+  "line": {
+    "input": {
+      "label": "数式の入力",
+      "placeholder": "x^3 - 3x^2 + 2x"
+    },
+    "example": "例",
+    "readAs": "解釈",
+    "rewrites": {
+      "glyph": "記号 {from} を {to} として読みました",
+      "function-space": "{from} を関数呼び出し {to} として読みました",
+      "implicit-multiply": "{from} を積 {to} として読みました",
+      "definition": "{from} を定義 {to} として読みました"
+    },
+    "views": {
+      "value": {
+        "title": "値"
+      },
+      "exact": {
+        "title": "厳密な形"
+      },
+      "graph": {
+        "title": "グラフ"
+      },
+      "roots": {
+        "title": "根"
+      },
+      "derivative": {
+        "title": "導関数"
+      },
+      "check": {
+        "title": "検査"
+      }
+    },
+    "withheld": {
+      "summary": "{count, plural, other {#件の結果を保留しました}}",
+      "unverified": "確認できませんでした",
+      "refuted": "検査に不合格でした",
+      "budget": "時間切れ",
+      "error": "計算できませんでした",
+      "report": "報告する"
+    },
+    "errors": {
+      "unexpected-end": "入力が途中で終わっています（位置 {position}）",
+      "unexpected-token": "位置 {position} に予期しない記号があります",
+      "unbalanced-parens": "位置 {position} で括弧の対応が取れていません",
+      "unknown-function": "位置 {position} に未知の関数があります",
+      "decimal-comma": "小数は小数点で書いてください: {hint}",
+      "generic": "{position, select, none {この入力は読み取れません} other {この入力は読み取れません（位置 {position}）}}"
+    },
+    "unsupported": {
+      "multiline": "ラインは一度に1行だけ読み取ります。",
+      "too-long": "この入力はラインには長すぎます。",
+      "units": "単位の変換は<link>単位ページ</link>で行えます。",
+      "matrix": "行列は<link>行列ページ</link>で扱えます。",
+      "complex": "複素数はラインではまだサポートされていません。",
+      "parameters": "変数が2つ以上ある式はラインではまだサポートされていません。"
+    },
+    "tryChips": {
+      "1": {
+        "label": "3次式の根"
+      },
+      "2": {
+        "label": "度数法での正弦"
+      },
+      "3": {
+        "label": "恒等式を確認"
+      }
+    },
+    "status": {
+      "checking": "確認中",
+      "settled": "{count, plural, =0 {結果なし} other {#件の結果: {names}}}"
+    },
+    "angle": {
+      "rad": "ラジアン",
+      "deg": "度"
+    },
+    "graph": {
+      "showValues": "値を表示",
+      "hideValues": "値を非表示"
     }
   }
 }

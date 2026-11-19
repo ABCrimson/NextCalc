@@ -3572,6 +3572,12 @@
     "meta": {
       "title": "NextCalc Pro - Calculadora científica moderna",
       "description": "Calculadora científica con matemática simbólica, gráficas 2D y 3D, matrices, resolución de ecuaciones, conversión de unidades y visualizaciones de algoritmos."
+    },
+    "line": {
+      "caption": "Escribe cualquier expresión. Cada respuesta llega con su comprobación."
+    },
+    "keypad": {
+      "summary": "Teclado"
     }
   },
   "gpuLab": {
@@ -4788,6 +4794,87 @@
       "bound": "En {samples} muestras los valores están en [{min}, {max}], no en {claim}",
       "notFinite": "Se esperaba un número finito, se obtuvo {actual}",
       "undefinedValue": "no definido"
+    }
+  },
+  "line": {
+    "input": {
+      "label": "Entrada matemática",
+      "placeholder": "x^3 - 3x^2 + 2x"
+    },
+    "example": "Ejemplo",
+    "readAs": "Leído como",
+    "rewrites": {
+      "glyph": "El símbolo {from} se lee como {to}",
+      "function-space": "{from} se lee como la llamada a función {to}",
+      "implicit-multiply": "{from} se lee como el producto {to}",
+      "definition": "{from} se lee como la definición {to}"
+    },
+    "views": {
+      "value": {
+        "title": "Valor"
+      },
+      "exact": {
+        "title": "Forma exacta"
+      },
+      "graph": {
+        "title": "Gráfica"
+      },
+      "roots": {
+        "title": "Raíces"
+      },
+      "derivative": {
+        "title": "Derivada"
+      },
+      "check": {
+        "title": "Comprobación"
+      }
+    },
+    "withheld": {
+      "summary": "{count, plural, one {# resultado retenido} other {# resultados retenidos}}",
+      "unverified": "no se pudo comprobar",
+      "refuted": "no superó su comprobación",
+      "budget": "se agotó el tiempo",
+      "error": "no se pudo calcular",
+      "report": "Informar"
+    },
+    "errors": {
+      "unexpected-end": "La entrada termina demasiado pronto (posición {position})",
+      "unexpected-token": "Símbolo inesperado en la posición {position}",
+      "unbalanced-parens": "Paréntesis desequilibrados en la posición {position}",
+      "unknown-function": "Función desconocida en la posición {position}",
+      "decimal-comma": "Escribe los decimales con punto: {hint}",
+      "generic": "{position, select, none {Esta entrada no se puede leer} other {Esta entrada no se puede leer (posición {position})}}"
+    },
+    "unsupported": {
+      "multiline": "La Línea lee una sola línea a la vez.",
+      "too-long": "Esta entrada es demasiado larga para la Línea.",
+      "units": "Las unidades se convierten en la <link>página de unidades</link>.",
+      "matrix": "Las matrices se tratan en la <link>página de matrices</link>.",
+      "complex": "Los números complejos aún no se admiten en la Línea.",
+      "parameters": "Las expresiones con más de una variable aún no se admiten en la Línea."
+    },
+    "tryChips": {
+      "1": {
+        "label": "Raíces de un polinomio cúbico"
+      },
+      "2": {
+        "label": "Un seno en grados"
+      },
+      "3": {
+        "label": "Comprobar una identidad"
+      }
+    },
+    "status": {
+      "checking": "Comprobando",
+      "settled": "{count, plural, =0 {Sin resultados} one {# resultado: {names}} other {# resultados: {names}}}"
+    },
+    "angle": {
+      "rad": "Radianes",
+      "deg": "Grados"
+    },
+    "graph": {
+      "showValues": "Mostrar valores",
+      "hideValues": "Ocultar valores"
     }
   }
 }

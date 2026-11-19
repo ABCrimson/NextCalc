@@ -3572,6 +3572,12 @@
     "meta": {
       "title": "NextCalc Pro - Moderner wissenschaftlicher Taschenrechner",
       "description": "Wissenschaftlicher Taschenrechner mit symbolischer Mathematik, 2D- und 3D-Plots, Matrizen, Gleichungslöser, Einheitenumrechnung und Algorithmus-Visualisierungen."
+    },
+    "line": {
+      "caption": "Geben Sie beliebige Mathematik ein. Jede Antwort kommt mit ihrer Prüfung."
+    },
+    "keypad": {
+      "summary": "Tastenfeld"
     }
   },
   "gpuLab": {
@@ -4788,6 +4794,87 @@
       "bound": "Über {samples} Stichproben liegen die Werte in [{min}, {max}], nicht {claim}",
       "notFinite": "Erwartet wurde eine endliche Zahl, erhalten {actual}",
       "undefinedValue": "nicht definiert"
+    }
+  },
+  "line": {
+    "input": {
+      "label": "Matheeingabe",
+      "placeholder": "x^3 - 3x^2 + 2x"
+    },
+    "example": "Beispiel",
+    "readAs": "Gelesen als",
+    "rewrites": {
+      "glyph": "Das Zeichen {from} wird als {to} gelesen",
+      "function-space": "{from} wird als Funktionsaufruf {to} gelesen",
+      "implicit-multiply": "{from} wird als Produkt {to} gelesen",
+      "definition": "{from} wird als Definition {to} gelesen"
+    },
+    "views": {
+      "value": {
+        "title": "Wert"
+      },
+      "exact": {
+        "title": "Exakte Form"
+      },
+      "graph": {
+        "title": "Graph"
+      },
+      "roots": {
+        "title": "Nullstellen"
+      },
+      "derivative": {
+        "title": "Ableitung"
+      },
+      "check": {
+        "title": "Prüfung"
+      }
+    },
+    "withheld": {
+      "summary": "{count, plural, one {# Ergebnis zurückgehalten} other {# Ergebnisse zurückgehalten}}",
+      "unverified": "konnte nicht geprüft werden",
+      "refuted": "hat seine Prüfung nicht bestanden",
+      "budget": "Zeit abgelaufen",
+      "error": "konnte nicht berechnet werden",
+      "report": "Melden"
+    },
+    "errors": {
+      "unexpected-end": "Die Eingabe endet zu früh (Position {position})",
+      "unexpected-token": "Unerwartetes Zeichen an Position {position}",
+      "unbalanced-parens": "Unausgeglichene Klammern an Position {position}",
+      "unknown-function": "Unbekannte Funktion an Position {position}",
+      "decimal-comma": "Dezimalzahlen mit Punkt schreiben: {hint}",
+      "generic": "{position, select, none {Diese Eingabe kann nicht gelesen werden} other {Diese Eingabe kann nicht gelesen werden (Position {position})}}"
+    },
+    "unsupported": {
+      "multiline": "Die Zeile liest jeweils nur eine Zeile.",
+      "too-long": "Diese Eingabe ist für die Zeile zu lang.",
+      "units": "Einheiten werden auf der <link>Einheiten-Seite</link> umgerechnet.",
+      "matrix": "Matrizen werden auf der <link>Matrix-Seite</link> bearbeitet.",
+      "complex": "Komplexe Zahlen werden in der Zeile noch nicht unterstützt.",
+      "parameters": "Ausdrücke mit mehr als einer Variablen werden in der Zeile noch nicht unterstützt."
+    },
+    "tryChips": {
+      "1": {
+        "label": "Nullstellen eines kubischen Polynoms"
+      },
+      "2": {
+        "label": "Ein Sinus in Grad"
+      },
+      "3": {
+        "label": "Eine Identität prüfen"
+      }
+    },
+    "status": {
+      "checking": "Wird geprüft",
+      "settled": "{count, plural, =0 {Keine Ergebnisse} one {# Ergebnis: {names}} other {# Ergebnisse: {names}}}"
+    },
+    "angle": {
+      "rad": "Bogenmaß",
+      "deg": "Grad"
+    },
+    "graph": {
+      "showValues": "Werte anzeigen",
+      "hideValues": "Werte ausblenden"
     }
   }
 }

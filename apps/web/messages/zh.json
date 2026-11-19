@@ -3572,6 +3572,12 @@
     "meta": {
       "title": "NextCalc Pro - 现代科学计算器",
       "description": "支持符号运算、2D 与 3D 绘图、矩阵、方程求解、单位换算和算法可视化的科学计算器。"
+    },
+    "line": {
+      "caption": "输入任意数学表达式。每个答案都附带核验。"
+    },
+    "keypad": {
+      "summary": "键盘"
     }
   },
   "gpuLab": {
@@ -4788,6 +4794,87 @@
       "bound": "在 {samples} 个样本上，值位于 [{min}, {max}] 内，而不是 {claim}",
       "notFinite": "期望有限数，得到 {actual}",
       "undefinedValue": "未定义"
+    }
+  },
+  "line": {
+    "input": {
+      "label": "数学输入",
+      "placeholder": "x^3 - 3x^2 + 2x"
+    },
+    "example": "示例",
+    "readAs": "解读为",
+    "rewrites": {
+      "glyph": "符号 {from} 被解读为 {to}",
+      "function-space": "{from} 被解读为函数调用 {to}",
+      "implicit-multiply": "{from} 被解读为乘积 {to}",
+      "definition": "{from} 被解读为定义 {to}"
+    },
+    "views": {
+      "value": {
+        "title": "数值"
+      },
+      "exact": {
+        "title": "精确形式"
+      },
+      "graph": {
+        "title": "图像"
+      },
+      "roots": {
+        "title": "根"
+      },
+      "derivative": {
+        "title": "导数"
+      },
+      "check": {
+        "title": "核验"
+      }
+    },
+    "withheld": {
+      "summary": "{count, plural, other {# 个结果未显示}}",
+      "unverified": "无法核验",
+      "refuted": "未通过核验",
+      "budget": "超时",
+      "error": "无法计算",
+      "report": "报告此问题"
+    },
+    "errors": {
+      "unexpected-end": "输入过早结束（位置 {position}）",
+      "unexpected-token": "位置 {position} 处有意外的符号",
+      "unbalanced-parens": "位置 {position} 处括号不匹配",
+      "unknown-function": "位置 {position} 处有未知函数",
+      "decimal-comma": "小数请使用小数点：{hint}",
+      "generic": "{position, select, none {无法读取此输入} other {无法读取此输入（位置 {position}）}}"
+    },
+    "unsupported": {
+      "multiline": "输入行一次只读取一行。",
+      "too-long": "此输入对输入行来说过长。",
+      "units": "单位换算请使用<link>单位页面</link>。",
+      "matrix": "矩阵请使用<link>矩阵页面</link>。",
+      "complex": "输入行暂不支持复数。",
+      "parameters": "输入行暂不支持含多个变量的表达式。"
+    },
+    "tryChips": {
+      "1": {
+        "label": "三次多项式的根"
+      },
+      "2": {
+        "label": "以度为单位的正弦"
+      },
+      "3": {
+        "label": "核验恒等式"
+      }
+    },
+    "status": {
+      "checking": "正在核验",
+      "settled": "{count, plural, =0 {没有结果} other {# 个结果：{names}}}"
+    },
+    "angle": {
+      "rad": "弧度",
+      "deg": "度"
+    },
+    "graph": {
+      "showValues": "显示数值",
+      "hideValues": "隐藏数值"
     }
   }
 }

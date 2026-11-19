@@ -3572,6 +3572,12 @@
     "meta": {
       "title": "NextCalc Pro - Modern Scientific Calculator",
       "description": "Scientific calculator with symbolic math, 2D and 3D plotting, matrices, equation solving, unit conversion and algorithm visualizations."
+    },
+    "line": {
+      "caption": "Type any maths. Every answer comes with its check."
+    },
+    "keypad": {
+      "summary": "Keypad"
     }
   },
   "gpuLab": {
@@ -4788,6 +4794,87 @@
       "bound": "Over {samples} samples the values lie in [{min}, {max}], not {claim}",
       "notFinite": "Expected a finite number, got {actual}",
       "undefinedValue": "undefined"
+    }
+  },
+  "line": {
+    "input": {
+      "label": "Maths input",
+      "placeholder": "x^3 - 3x^2 + 2x"
+    },
+    "example": "Example",
+    "readAs": "Read as",
+    "rewrites": {
+      "glyph": "The symbol {from} is read as {to}",
+      "function-space": "{from} is read as the function call {to}",
+      "implicit-multiply": "{from} is read as the product {to}",
+      "definition": "{from} is read as the definition {to}"
+    },
+    "views": {
+      "value": {
+        "title": "Value"
+      },
+      "exact": {
+        "title": "Exact form"
+      },
+      "graph": {
+        "title": "Graph"
+      },
+      "roots": {
+        "title": "Roots"
+      },
+      "derivative": {
+        "title": "Derivative"
+      },
+      "check": {
+        "title": "Check"
+      }
+    },
+    "withheld": {
+      "summary": "{count, plural, one {# result withheld} other {# results withheld}}",
+      "unverified": "could not be checked",
+      "refuted": "failed its check",
+      "budget": "ran out of time",
+      "error": "could not be computed",
+      "report": "Report this"
+    },
+    "errors": {
+      "unexpected-end": "The input ends too early (position {position})",
+      "unexpected-token": "Unexpected symbol at position {position}",
+      "unbalanced-parens": "Unbalanced parentheses at position {position}",
+      "unknown-function": "Unknown function at position {position}",
+      "decimal-comma": "Write decimals with a point: {hint}",
+      "generic": "{position, select, none {This input cannot be read} other {This input cannot be read (position {position})}}"
+    },
+    "unsupported": {
+      "multiline": "The Line reads one line at a time.",
+      "too-long": "This input is too long for the Line.",
+      "units": "Units are converted on the <link>Units page</link>.",
+      "matrix": "Matrices are handled on the <link>Matrix page</link>.",
+      "complex": "Complex numbers are not supported in the Line yet.",
+      "parameters": "Expressions with more than one variable are not supported in the Line yet."
+    },
+    "tryChips": {
+      "1": {
+        "label": "Roots of a cubic"
+      },
+      "2": {
+        "label": "A sine in degrees"
+      },
+      "3": {
+        "label": "Check an identity"
+      }
+    },
+    "status": {
+      "checking": "Checking",
+      "settled": "{count, plural, =0 {No results} one {# result: {names}} other {# results: {names}}}"
+    },
+    "angle": {
+      "rad": "Radians",
+      "deg": "Degrees"
+    },
+    "graph": {
+      "showValues": "Show values",
+      "hideValues": "Hide values"
     }
   }
 }
