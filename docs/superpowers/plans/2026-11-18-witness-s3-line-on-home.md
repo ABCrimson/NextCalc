@@ -17559,6 +17559,34 @@ describe('Line', () => {
     expect(statusRegion()).toHaveTextContent('1 result: Graph');
   });
 
+  it('announces a second run whose sentence repeats the first (spec 4.5: once per settled run)', () => {
+    vi.useFakeTimers();
+    hook({
+      status: 'settled',
+      runId: 1,
+      classification: FUNCTION_X2,
+      views: [view('graph', 'checked')],
+    });
+    const { rerender } = renderWithIntl(<Line angleUnit="rad" />);
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    const first = statusRegion()?.firstChild;
+    expect(statusRegion()).toHaveTextContent('1 result: Graph');
+    hook({
+      status: 'settled',
+      runId: 2,
+      classification: FUNCTION_X2,
+      views: [view('graph', 'checked')],
+    });
+    rerender(<Line angleUnit="rad" />);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(statusRegion()).toHaveTextContent('1 result: Graph');
+    expect(statusRegion()?.firstChild).not.toBe(first);
+  });
+
   it('announces a function-space rewrite with the settled run (acceptance 6, web half)', () => {
     vi.useFakeTimers();
     hook({
@@ -18586,7 +18614,11 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
   }
 
   // Once per run, at most once per LINE_ANNOUNCE_MIN_INTERVAL_MS; a newer run replaces a pending one.
-  const [announcement, setAnnouncement] = useState('');
+  // Keyed by run, so a settled run whose sentence repeats the previous one still mounts a new node and is heard.
+  const [announcement, setAnnouncement] = useState<{
+    readonly runId: number;
+    readonly text: string;
+  } | null>(null);
   const lastAnnounced = useRef<{ runId: number | null; at: number }>({
     runId: null,
     at: Number.NEGATIVE_INFINITY,
@@ -18597,7 +18629,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
     const wait = Math.max(0, lastAnnounced.current.at + LINE_ANNOUNCE_MIN_INTERVAL_MS - Date.now());
     const timer = setTimeout(() => {
       lastAnnounced.current = { runId, at: Date.now() };
-      setAnnouncement(desired);
+      setAnnouncement({ runId, text: desired });
     }, wait);
     return () => clearTimeout(timer);
   }, [desired, state.runId]);
@@ -18667,7 +18699,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
         {statusText}
       </p>
       <div id="line-status" role="status" aria-live="polite" className="sr-only">
-        {announcement}
+        {announcement !== null && <span key={announcement.runId}>{announcement.text}</span>}
       </div>
       {state.example && shownViews.length > 0 && (
         <p
@@ -18713,7 +18745,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
 - [ ] **Step 6: Verify and commit.**
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web components/line test/design`
-Expected: PASS (exit 0): `line.test.tsx` 16 and `line-parts.test.tsx` 15 pass; the design suite
+Expected: PASS (exit 0): `line.test.tsx` 17 and `line-parts.test.tsx` 15 pass; the design suite
 (`raw-colour-ratchet`, `colour-evidence`, `control-boundary`, `motion`, `no-gradients`, `font-families`,
 `claims-and-dead-files`, `series-tokens`) passes with the six new source files.
 
@@ -18730,10 +18762,10 @@ Expected (ruling 119: each count is the previous task's reported count + N; "pre
 that landed before this one in the run's order):
 - Lint: `Checked <previous + 8> files in …. No fixes applied.`, exit 0 (N = 8: six sources and two test files).
 - Types, tests, build: `Tasks:    21 successful, 21 total` (unchanged); web `Test Files  <previous + 2> passed
-  (<previous + 2>)`, `Tests  <previous + 31> passed (<previous + 31>)` (N = 2 files, 31 tests: 16 + 15);
+  (<previous + 2>)`, `Tests  <previous + 32> passed (<previous + 32>)` (N = 2 files, 32 tests: 17 + 15) (17 and +32 since the fix of review finding R18-1, commit 59b7f40.);
   math-engine + 0 and plot-engine + 0 (this task adds no test there).
-- Coverage: `Test Files  <previous + 2> passed (<previous + 2>)`, `Tests  <previous + 31> passed | 2 expected fail
-  (<previous + 31 + 2>)`, web thresholds 71/66/61/69 met.
+- Coverage: `Test Files  <previous + 2> passed (<previous + 2>)`, `Tests  <previous + 32> passed | 2 expected fail
+  (<previous + 32 + 2>)`, web thresholds 71/66/61/69 met.
 - Boundaries: `Checked <previous + 8> files in 11 packages, no issues found` (N = 8: `turbo boundaries` counts
   every tracked script file (`.ts`, `.tsx`, `.js`, `.mjs`, ...) under `apps/` and `packages/`, tests included:
   1188 at de8101e).
@@ -19375,7 +19407,7 @@ function ViewBody({ view }: { readonly view: ViewResult }): ReactElement | null 
 - [ ] **Step 4: Verify and commit.**
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web components/line test/design`
-Expected: PASS (exit 0): `views.test.tsx` `Tests  10 passed (10)`; `line.test.tsx` 16 and `line-parts.test.tsx` 15
+Expected: PASS (exit 0): `views.test.tsx` `Tests  10 passed (10)`; `line.test.tsx` 17 and `line-parts.test.tsx` 15
 still pass;
 the design suite passes with the two new files (`raw-colour-ratchet` 0 for each).
 
