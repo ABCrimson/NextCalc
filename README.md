@@ -25,7 +25,7 @@
 
 | Category | Improvements |
 |:---------|:-------------|
-| **Dependencies** | Next.js 16.5 canary, React 19.3 canary, TypeScript 7.1-dev native (all 10 code packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11 canary, Vitest 5.1, Wrangler 4.x, pnpm 12 |
+| **Dependencies** | Next.js 16.5 canary, React 19.3 canary, TypeScript 7.1-dev native (all 10 code packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11, Vitest 5.1, Wrangler 4.x, pnpm 12 |
 | **Newest idioms** | TSL-compute Lorenz particles, GTAO SSAO, next-intl `useFormatter`, serwist 10, tagged-PDF export (modern-pdf-lib), modern-cmdk command palette |
 | **Lint sweep** | Biome 2.x — 2,222 warnings + 221 infos → 0 warnings (real fixes; only documented, principled overrides) |
 | **CI/CD** | Node 26.13.1, TypeScript 7 native typecheck gates all 10 code packages (single job, no advisory track), gate green |
@@ -155,7 +155,7 @@ graph TB
 | GraphQL spec | graphql | 17 |
 | Cache | Upstash Redis | 1.41 |
 | Workers | Hono on Cloudflare | 5.0 rc |
-| Build | Turborepo | 2.11 canary |
+| Build | Turborepo | 2.11 |
 | Linting | Biome | 2.6 |
 | Testing | Vitest + Playwright | 5.1 / 1.66 alpha |
 
