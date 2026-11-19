@@ -13,6 +13,7 @@ import {
 import { astToString } from '../symbolic/print';
 import { classifyInput } from './classify';
 import { normalizeLineInput } from './normalize';
+import { DERIVATIVE_VIEW } from './views';
 
 /** Fixed fast-check seed (the repository's property-test convention), so every run draws the same cases. */
 const SEED = 20261116;
@@ -125,4 +126,24 @@ describe('classify properties (6.3)', () => {
       { seed: SEED, numRuns: 2000 },
     );
   }, 60_000);
+});
+
+describe('Pd: the derivative view of a random integer polynomial is proved (spec 6.2)', () => {
+  const CTX = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 } as const;
+
+  it('200 polynomials with integer coefficients in [-9, 9], read through classifyInput', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: -9, max: 9 }), { minLength: 2, maxLength: 6 }),
+        (cs) => {
+          const text = cs.map((c, i) => (i === 0 ? `(${c})` : `(${c})*x^${i}`)).join(' + ');
+          const { intent } = classifyInput(text);
+          return (
+            intent.kind === 'function' && DERIVATIVE_VIEW.run(intent, CTX)?.verdict === 'proved'
+          );
+        },
+      ),
+      { seed: 20261118, numRuns: 200 },
+    );
+  });
 });

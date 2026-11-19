@@ -18,6 +18,7 @@ export type {
   ViewSpec,
 } from './views';
 export {
+  DERIVATIVE_VIEW,
   GRAPH_VIEW,
   LINE_WINDOW,
   ROOTS_VIEW,

@@ -1,13 +1,15 @@
 /**
  * The Line's views (spec 3.9.3): each ViewSpec is a thin adapter that calls a producer and then its verifier.
- * The registry holds the value (Task 14), graph (Task 16) and roots (Task 21) views; the derivative
- * (Task 23) view is appended to VIEW_SPECS in rank order. The worker, not `run`, decides to withhold a view.
+ * VIEW_SPECS holds the value (Task 14), graph (Task 16), roots (Task 21) and derivative (Task 23) views in
+ * rank order. The worker, not `run`, decides to withhold a view.
  */
 import { evaluate } from '../parser/evaluator';
-import { parseRelationSystem } from '../parser/parser';
+import { parse, parseRelationSystem } from '../parser/parser';
 import { compileRelationField } from '../parser/relation';
 import { type SolveResult, solve } from '../solver/solve';
-import { astToLatex } from '../symbolic/print';
+import { differentiate } from '../symbolic/differentiate';
+import { astToLatex, astToString } from '../symbolic/print';
+import { simplify } from '../symbolic/simplify';
 import {
   curateTrace,
   TraceCollector,
@@ -17,6 +19,7 @@ import {
 import type { AngleUnit, Receipt, Verdict, Witness } from '../verify';
 import {
   rootsClaimFromSolveResult,
+  verifyDerivative,
   verifyGraphSamples,
   verifyRelationSamples,
   verifyRoots,
@@ -422,8 +425,49 @@ export const ROOTS_VIEW: ViewSpec = {
   },
 };
 
+/**
+ * The derivative view (spec 3.9.3 derivative row): the engine's d/dx, simplified, checked by verifyDerivative.
+ * It displays exactly the string it verified (spec:1162): `plain` is the claim, `latex` is printed from it.
+ * differentiate throws on %, floor, ceil, round and factorial, and simplify throws past 100 passes; a throw
+ * means the producer has nothing to say, so the view is absent (spec:1145).
+ */
+export const DERIVATIVE_VIEW: ViewSpec = {
+  id: 'derivative',
+  rank: VIEW_RANKS.derivative,
+  applies: (intent) => intent.kind === 'function',
+  run(intent, ctx) {
+    if (intent.kind !== 'function') return null;
+    const start = ctx.now();
+    let claim: string;
+    let latex: string;
+    try {
+      claim = astToString(simplify(differentiate(parse(intent.text), intent.variable)));
+      latex = astToLatex(parse(claim));
+    } catch {
+      return null;
+    }
+    const receipt = verifyDerivative(intent.text, claim, intent.variable, {
+      angleUnit: 'rad',
+      now: ctx.now,
+      budgetMs: Math.max(0, ctx.softDeadlineAt - ctx.now()),
+    });
+    return {
+      id: 'derivative',
+      verdict: receipt.verdict,
+      receipt,
+      display: { id: 'derivative', variable: intent.variable, plain: claim, latex },
+      elapsedMs: ctx.now() - start,
+    };
+  },
+};
+
 /** The registered views in rank order (spec 3.9.3); each S3 view task adds its constant. */
-export const VIEW_SPECS: readonly ViewSpec[] = [VALUE_VIEW, GRAPH_VIEW, ROOTS_VIEW];
+export const VIEW_SPECS: readonly ViewSpec[] = [
+  VALUE_VIEW,
+  GRAPH_VIEW,
+  ROOTS_VIEW,
+  DERIVATIVE_VIEW,
+];
 
 /**
  * The specs that apply to `intent`, in rank order, ties broken by VIEW_IDS order. `specs` defaults to

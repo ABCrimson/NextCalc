@@ -1,6 +1,16 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import {
+  createConstantNode,
+  createFunctionNode,
+  createOperatorNode,
+  createSymbolNode,
+  createUnaryOperatorNode,
+  type ExpressionNode,
+} from '../parser/ast';
 import { parse } from '../parser/parser';
-import { verifyGraphSamples } from '../verify';
+import { astToLatex, astToString } from '../symbolic/print';
+import { formatAst, verifyDerivative, verifyGraphSamples } from '../verify';
 import { verifyEvaluation } from '../verify/evaluation';
 import { MUST_REFUTE } from '../verify/fixtures/audit-2026-11-16';
 import { evalInterval } from '../verify/interp';
@@ -9,6 +19,7 @@ import { classifyInput, type Intent } from './classify';
 import { compileFunction1D } from './compile';
 import * as barrel from './index';
 import {
+  DERIVATIVE_VIEW,
   GRAPH_VIEW,
   LINE_WINDOW,
   ROOTS_VIEW,
@@ -654,6 +665,328 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
     expect(view?.receipt.checks.length).toBeGreaterThan(0);
     for (const check of view?.receipt.checks ?? []) {
       expect(check).toMatchObject({ status: 'skipped', reason: 'budget' });
+    }
+  });
+});
+
+describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1162 display rule)', () => {
+  const CTX: ViewContext = {
+    angleUnit: 'rad',
+    softDeadlineAt: Number.POSITIVE_INFINITY,
+    now: () => 0,
+  };
+  const fn = (text: string, variable = 'x', params: readonly string[] = []): Intent => ({
+    kind: 'function',
+    text,
+    variable,
+    params,
+  });
+  const derivativeOf = (view: ViewResult | null) => {
+    if (view === null || view.display.id !== 'derivative')
+      throw new Error('expected a derivative view');
+    return view.display;
+  };
+
+  it('applies to every function intent, params allowed, and to nothing else', () => {
+    expect(DERIVATIVE_VIEW.applies(fn('x^2'))).toBe(true);
+    expect(DERIVATIVE_VIEW.applies(fn('a e^(-b t) cos(w t)', 't', ['a', 'b', 'w']))).toBe(true);
+    expect(
+      DERIVATIVE_VIEW.applies({
+        kind: 'equation',
+        text: '2x+3=7',
+        lhs: '2x+3',
+        rhs: '7',
+        variable: 'x',
+        params: [],
+      }),
+    ).toBe(false);
+    expect(DERIVATIVE_VIEW.applies({ kind: 'number', text: '2+3*4' })).toBe(false);
+    expect(
+      DERIVATIVE_VIEW.applies({ kind: 'relation', text: 'y < 2x + 1', variables: ['x', 'y'] }),
+    ).toBe(false);
+  });
+
+  it('is the last entry of VIEW_SPECS, at rank 40', () => {
+    expect(DERIVATIVE_VIEW.id).toBe('derivative');
+    expect(DERIVATIVE_VIEW.rank).toBe(40);
+    expect(VIEW_SPECS.at(-1)).toBe(DERIVATIVE_VIEW);
+    expect(viewsFor(fn('x^2')).map((spec) => spec.id)).toEqual(['graph', 'roots', 'derivative']);
+  });
+
+  it('displays exactly the claim string it verified (spec:1162)', () => {
+    for (const text of ['x^3 - 3x^2 + 2x', 'x*(x-1)(x-2)', 'sin(x)/x', 'e^x']) {
+      const view = DERIVATIVE_VIEW.run(fn(text), CTX);
+      const display = derivativeOf(view);
+      expect(view?.verdict).toBe(view?.receipt.verdict);
+      expect(view?.receipt.operation).toBe('differentiate');
+      expect(view?.receipt.input).toEqual({ f: text, variable: 'x' });
+      // The receipt's claim is formatAst of the very string displayed; the LaTeX is printed from that string.
+      expect(view?.receipt.claim).toBe(formatAst(parse(display.plain)));
+      expect(display.latex).toBe(astToLatex(parse(display.plain)));
+      expect(display.variable).toBe('x');
+    }
+    expect(derivativeOf(DERIVATIVE_VIEW.run(fn('x^3 - 3x^2 + 2x'), CTX))).toEqual({
+      id: 'derivative',
+      variable: 'x',
+      plain: '(((3 * (x)^(2)) - (6 * x)) + 2)',
+      latex: '3x^{2} - 6x + 2',
+    });
+  });
+
+  it('proves the example and checks d/dx sin(x)^2 = 2*sin(x)*cos(x) (U14, fixture row 18)', () => {
+    expect(DERIVATIVE_VIEW.run(fn('x^3 - 3x^2 + 2x'), CTX)?.verdict).toBe('proved');
+    const view = DERIVATIVE_VIEW.run(fn('sin(x)^2'), CTX);
+    expect(view?.verdict).toBe('checked');
+    expect(view?.receipt.claim).toBe('2*sin(x)*cos(x)');
+  });
+
+  it('checks d/dx 0.1*x^3 + 0.2*x^3 through differentiate then simplify (U17, fixture row 16)', () => {
+    const view = DERIVATIVE_VIEW.run(fn('0.1*x^3 + 0.2*x^3'), CTX);
+    // The claim is 0.9000000000000001*x^2: 16 significant digits that are its float's shortest decimal, so
+    // the literal is exact (ruling 112), the float-literal rule makes the exact route inconclusive and the
+    // dual check passes.
+    expect(derivativeOf(view).plain).toBe('(0.9000000000000001 * (x)^(2))');
+    expect(view?.verdict).toBe('checked');
+    const exact = view?.receipt.checks.find((c) => c.checkId === 'derivative.polynomialIdentity');
+    expect(exact).toMatchObject({ status: 'skipped', reason: 'inconclusive' });
+    const dual = view?.receipt.checks.find((c) => c.checkId === 'derivative.dualNumber');
+    expect(dual).toMatchObject({ status: 'pass' });
+  });
+
+  it('refutes d/dx 10^-10*x^2 claimed 0 exactly (U18, fixture row 17)', () => {
+    const receipt = verifyDerivative('10^-10*x^2', '0', 'x', { now: () => 0 });
+    expect(receipt.verdict).toBe('refuted');
+    expect(receipt.checks.find((c) => c.status === 'fail')).toMatchObject({
+      checkId: 'derivative.polynomialIdentity',
+      witness: { kind: 'point', at: { x: 5001 } },
+    });
+  });
+
+  it('checks d/dx ln(x) = 1/x (U19)', () => {
+    const view = DERIVATIVE_VIEW.run(fn('ln(x)'), CTX);
+    expect(derivativeOf(view).plain).toBe('(1 / x)');
+    expect(view?.verdict).toBe('checked');
+  });
+
+  it('leaves d/dx sin(x) claimed -cos(x) unverified, never refuted (U20, 3.7)', () => {
+    const receipt = verifyDerivative('sin(x)', '-cos(x)', 'x', { now: () => 0 });
+    expect(receipt.verdict).toBe('unverified');
+    expect(receipt.checks.some((c) => c.status === 'fail')).toBe(false);
+  });
+
+  it('never refutes the derivative of a random polynomial with coefficients k/10 (U16)', () => {
+    const coefficient = fc.integer({ min: -20, max: 20 }).map((k) => k / 10);
+    fc.assert(
+      fc.property(fc.array(coefficient, { minLength: 1, maxLength: 6 }), (cs) => {
+        const text = cs.map((c, i) => (i === 0 ? `(${c})` : `(${c})*x^${i}`)).join(' + ');
+        const view = DERIVATIVE_VIEW.run(fn(text), CTX);
+        return view !== null && view.verdict !== 'refuted';
+      }),
+      { seed: 20261118, numRuns: 200 },
+    );
+  });
+
+  it('returns null when the producer throws (floor, %, factorial: engine-api hazards)', () => {
+    for (const text of ['floor(x)', 'x % 2', 'factorial(x)']) {
+      expect(DERIVATIVE_VIEW.run(fn(text), CTX)).toBeNull();
+    }
+    expect(DERIVATIVE_VIEW.run({ kind: 'number', text: '2' }, CTX)).toBeNull();
+  });
+
+  it('runs in radians whatever ctx.angleUnit, and skips every check past the soft deadline', () => {
+    const deg = DERIVATIVE_VIEW.run(fn('sin(x)'), { ...CTX, angleUnit: 'deg' });
+    expect(deg?.verdict).toBe('checked');
+    expect(deg?.receipt.assumptions.map((a) => a.id)).toContain('angle.radians');
+    const late = DERIVATIVE_VIEW.run(fn('x^2'), {
+      angleUnit: 'rad',
+      softDeadlineAt: 0,
+      now: () => 1,
+    });
+    expect(late?.verdict).toBe('unverified');
+    for (const check of late?.receipt.checks ?? []) {
+      expect(check).toMatchObject({ status: 'skipped', reason: 'budget' });
+    }
+  });
+});
+
+describe('fixture rows 11-19 of spec 2.1 (U15, C4; rows 11-15 also pinned by Task 14 as U6-U10)', () => {
+  const at = (angleUnit: 'rad' | 'deg'): ViewContext => ({
+    angleUnit,
+    softDeadlineAt: Number.POSITIVE_INFINITY,
+    now: () => 0,
+  });
+  const NEVER_CHECKED = ['unverified', 'refuted'];
+  const value = (text: string, angleUnit: 'rad' | 'deg') =>
+    VALUE_VIEW.run({ kind: 'number', text }, at(angleUnit));
+
+  it('row 11: sqrt(10^16+1) - 10^8 claimed the engine value 0 is never checked', () => {
+    expect(NEVER_CHECKED).toContain(value('sqrt(10^16+1) - 10^8', 'rad')?.verdict ?? 'unverified');
+  });
+
+  it('row 12: sin(10^-10) claimed 0 is refuted by value.dualEvaluation (interval)', () => {
+    const receipt = verifyEvaluation('sin(10^-10)', 0, { now: () => 0 });
+    expect(receipt.verdict).toBe('refuted');
+    expect(receipt.checks.find((c) => c.status === 'fail')?.checkId).toBe('value.dualEvaluation');
+  });
+
+  it('row 13: tan(90) in DEG claimed 16331239353195370 and Infinity is refuted by value.specialAngle', () => {
+    for (const claimed of [16331239353195370, Number.POSITIVE_INFINITY]) {
+      const receipt = verifyEvaluation('tan(90)', claimed, { angleUnit: 'deg', now: () => 0 });
+      expect(receipt.verdict).toBe('refuted');
+      expect(receipt.checks.find((c) => c.status === 'fail')?.checkId).toBe('value.specialAngle');
+    }
+  });
+
+  it('row 14: csc(pi), cot(pi), 1/sin(pi) in RAD claimed the engine value are never checked', () => {
+    for (const text of ['csc(pi)', 'cot(pi)', '1/sin(pi)']) {
+      expect(NEVER_CHECKED).toContain(value(text, 'rad')?.verdict ?? 'unverified');
+    }
+  });
+
+  it('row 15: sin(180) and cos(90) in DEG and sin(pi) in RAD are proved and display 0', () => {
+    for (const [text, unit] of [
+      ['sin(180)', 'deg'],
+      ['cos(90)', 'deg'],
+      ['sin(pi)', 'rad'],
+    ] as const) {
+      const view = value(text, unit);
+      expect(view?.verdict).toBe('proved');
+      expect(view?.display).toMatchObject({ id: 'value', plain: '0' });
+    }
+  });
+
+  it('row 16: d/dx 0.1*x^3 + 0.2*x^3 through differentiate then simplify is checked', () => {
+    expect(
+      DERIVATIVE_VIEW.run(
+        { kind: 'function', text: '0.1*x^3 + 0.2*x^3', variable: 'x', params: [] },
+        at('rad'),
+      )?.verdict,
+    ).toBe('checked');
+  });
+
+  it('row 17: d/dx 10^-10*x^2 claimed 0 is refuted by derivative.polynomialIdentity at x = 5001', () => {
+    const receipt = verifyDerivative('10^-10*x^2', '0', 'x', { now: () => 0 });
+    expect(receipt.checks.find((c) => c.status === 'fail')).toMatchObject({
+      checkId: 'derivative.polynomialIdentity',
+      witness: { at: { x: 5001 } },
+    });
+  });
+
+  it('row 18: d/dx sin(x)^2 claimed 2*sin(x)*cos(x) is checked', () => {
+    expect(verifyDerivative('sin(x)^2', '2*sin(x)*cos(x)', 'x', { now: () => 0 }).verdict).toBe(
+      'checked',
+    );
+  });
+
+  describe('row 19: printer precedence (U11)', () => {
+    const FUNCTIONS = ['sin', 'cos', 'tan', 'exp', 'sqrt', 'abs', 'log', 'atan'] as const;
+    const OPS = ['+', '-', '*', '/', '^'] as const;
+    const randomAst = fc.letrec<{ node: ExpressionNode }>((tie) => ({
+      node: fc.oneof(
+        { depthSize: 'small', maxDepth: 4 },
+        fc.oneof(
+          fc.constant(createSymbolNode('x')),
+          fc.integer({ min: 1, max: 5 }).map((n) => createConstantNode(n)),
+          fc.integer({ min: 1, max: 49 }).map((n) => createConstantNode(n / 10)),
+        ),
+        fc
+          .tuple(fc.constantFrom(...OPS), tie('node'), tie('node'), fc.integer({ min: 1, max: 3 }))
+          .map(([op, l, r, e]) =>
+            createOperatorNode(op, op, [l, op === '^' ? createConstantNode(e) : r]),
+          ),
+        tie('node').map((a) => createUnaryOperatorNode('-', 'unaryMinus', [a])),
+        fc
+          .tuple(fc.constantFrom(...FUNCTIONS), tie('node'))
+          .map(([name, a]) => createFunctionNode(name, [a])),
+      ),
+    })).node;
+
+    // Judgment call I1 (ruling 107): S3 has no verifyIdentity, so the two printers are compared through the
+    // graph check, which can refute only by a disjoint evalInterval enclosure; S4 adds the literal
+    // verifyIdentity(formatAst(a), astToString(a), { equal: true }) form of spec:1162.
+    it('200 random ASTs: formatAst against the engine reading of astToString is never refuted', () => {
+      fc.assert(
+        fc.property(randomAst, (a) => {
+          const claimed = compileFunction1D(astToString(a), 'x', { angleMode: 'rad' });
+          const receipt = verifyGraphSamples(formatAst(a), 'x', LINE_WINDOW, claimed, {
+            now: () => 0,
+          });
+          return receipt.verdict !== 'refuted';
+        }),
+        { seed: 20261118, numRuns: 200 },
+      );
+    });
+
+    it.each([
+      ['-x^2', '-x^{2}'],
+      ['(-x)^2', '\\left(-x\\right)^{2}'],
+      ['a/(b*c)', '\\frac{a}{b \\cdot c}'],
+      ['2^(3^x)', '2^{3^{x}}'],
+      ['sin(x)^2', '\\sin\\left(x\\right)^{2}'],
+    ])('astToLatex(parse(%s)) is %s', (input, latex) => {
+      expect(astToLatex(parse(input))).toBe(latex);
+    });
+  });
+});
+
+describe('U12: the Views column of spec 3.9.2, S3 views only (acceptance 5)', () => {
+  // Rows 11, 23 and 24 drop their S4 views (exact, check); rows 1, 16, 17 and 25-29 render none.
+  const ROWS: ReadonlyArray<readonly [number, string, 'rad' | 'deg', readonly string[]]> = [
+    [1, '', 'rad', []],
+    [2, '2+3*4', 'rad', ['value']],
+    [3, '1/3 + 1/6', 'rad', ['value']],
+    [4, 'sin(30)', 'deg', ['value']],
+    [5, 'sin 30', 'rad', ['value']],
+    [6, 'log(100)', 'rad', ['value']],
+    [7, '0.1 + 0.2', 'rad', ['value']],
+    [8, '5!', 'rad', ['value']],
+    [9, '2x+3=7', 'rad', ['graph', 'roots']],
+    [10, 'x^3 - 3x^2 + 2x', 'rad', ['graph', 'roots', 'derivative']],
+    [11, 'x(x-1)(x-2)', 'rad', ['graph', 'roots', 'derivative']],
+    [12, 'y = x^2', 'rad', ['graph', 'roots', 'derivative']],
+    [13, 'f(x) = x^2 - 4', 'rad', ['graph', 'roots', 'derivative']],
+    [14, 'x^2 + y^2 = 25', 'rad', ['graph']],
+    [15, 'y < 2x + 1', 'rad', ['graph']],
+    [16, '2+', 'rad', []],
+    [17, '1,5', 'rad', []],
+    [18, 'sin(x)/x', 'rad', ['graph', 'roots', 'derivative']],
+    [19, 'e^x', 'rad', ['graph', 'derivative']],
+    [20, 'x²−1', 'rad', ['graph', 'roots', 'derivative']],
+    [21, '2π r', 'rad', ['graph', 'roots', 'derivative']],
+    [22, 'a e^(-b t) cos(w t)', 'rad', ['derivative']],
+    [23, 'x(x-1) ?= x^2 - x', 'rad', []],
+    [24, 'x(x-1) ?= x^2 + x', 'rad', []],
+    [25, '3 km to m', 'rad', []],
+    [26, '[[1,2],[3,4]]', 'rad', []],
+    [27, 'i^2', 'rad', []],
+    [28, 'x + 1\ny + 2', 'rad', []],
+    [29, 'x + y + z = 1', 'rad', []],
+    [30, 'sin(x) = 1/2', 'deg', ['graph', 'roots']],
+  ];
+
+  it.each(ROWS)('row %i (%j, %s) renders %j', (_row, raw, angleUnit, expected) => {
+    const ctx: ViewContext = { angleUnit, softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 };
+    const { intent } = classifyInput(raw);
+    const rendered = viewsFor(intent)
+      .map((spec) => spec.run(intent, ctx))
+      .filter((view) => view !== null && (view.verdict === 'proved' || view.verdict === 'checked'))
+      .map((view) => view?.id);
+    expect(rendered).toEqual(expected);
+  });
+
+  it('labels the claims the column names: row 18 and row 30 are `some`, row 10 complete', () => {
+    const ctx: ViewContext = {
+      angleUnit: 'rad',
+      softDeadlineAt: Number.POSITIVE_INFINITY,
+      now: () => 0,
+    };
+    for (const [raw, complete] of [
+      ['sin(x)/x', false],
+      ['sin(x) = 1/2', false],
+      ['x^3 - 3x^2 + 2x', true],
+    ] as const) {
+      const view = ROOTS_VIEW.run(classifyInput(raw).intent, ctx);
+      expect(view?.display).toMatchObject({ id: 'roots', complete });
     }
   });
 });
