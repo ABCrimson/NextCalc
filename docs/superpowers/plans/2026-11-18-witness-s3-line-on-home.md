@@ -20185,8 +20185,9 @@ Create `apps/web/components/line/views/roots-view.tsx`:
 
 /**
  * The Roots view (spec 4.2, 3.9.3): the roots the verifier checked, each as the receipt's certified decimal
- * with its multiplicity only when certified and above 1 (3.6.1), under the claim's P15 words, beside the seal
- * and the receipt. Only proved and checked views reach it (ViewList, P7).
+ * when it has one (a proved receipt; else the claimed value as the engine formats it), with its multiplicity
+ * only when certified and above 1 (3.6.1), under the claim's P15 words, beside the seal and the receipt.
+ * Only proved and checked views reach it (ViewList, P7).
  */
 import type { ViewDisplay } from '@nextcalc/math-engine/intent';
 import { ReceiptView } from '@/components/witness/receipt';
