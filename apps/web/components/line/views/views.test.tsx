@@ -351,6 +351,20 @@ describe('RootsView and the graph markers (spec 4.2, 1252, acceptance 7)', () =>
     ).toEqual([]);
   });
 
+  it('draws no markers from a withheld roots view', async () => {
+    const input = 'x^3 - 3x^2 + 2x';
+    const { container } = renderWithIntl(
+      <ViewList
+        views={[viewOf(GRAPH_VIEW, input), viewOf(ROOTS_VIEW, input)]}
+        withheld={[{ id: 'roots', reason: 'refuted', receipt: null }]}
+      />,
+    );
+    const layer = () => container.querySelector('[data-testid="graph-markers"]');
+    await waitFor(() => expect(layer()).not.toBeNull());
+    expect(layer()?.getAttribute('data-markers')).toBe('');
+    expect(container.querySelector('[data-view-id="roots"]')).toBeNull();
+  });
+
   it('graphMarkers keeps real roots inside LINE_WINDOW only, ascending', () => {
     const some = viewOf(ROOTS_VIEW, 'sin(x)/x');
     const markers = graphMarkers([some]);

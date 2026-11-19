@@ -20155,6 +20155,20 @@ describe('RootsView and the graph markers (spec 4.2, 1252, acceptance 7)', () =>
     expect(graphMarkers([{ ...roots, receipt: { ...roots.receipt, verdict: 'unverified' } }])).toEqual([]);
   });
 
+  it('draws no markers from a withheld roots view', async () => {
+    const input = 'x^3 - 3x^2 + 2x';
+    const { container } = renderWithIntl(
+      <ViewList
+        views={[viewOf(GRAPH_VIEW, input), viewOf(ROOTS_VIEW, input)]}
+        withheld={[{ id: 'roots', reason: 'refuted', receipt: null }]}
+      />,
+    );
+    const layer = () => container.querySelector('[data-testid="graph-markers"]');
+    await waitFor(() => expect(layer()).not.toBeNull());
+    expect(layer()?.getAttribute('data-markers')).toBe('');
+    expect(container.querySelector('[data-view-id="roots"]')).toBeNull();
+  });
+
   it('graphMarkers keeps real roots inside LINE_WINDOW only, ascending', () => {
     const some = viewOf(ROOTS_VIEW, 'sin(x)/x');
     const markers = graphMarkers([some]);
@@ -20389,7 +20403,8 @@ the logs beside `summary.txt`):
 - `turbo.log`: `Tasks:    21 successful, 21 total`; `@nextcalc/math-engine:test:  Test Files  <previous + 0>
   passed`, `Tests  <previous + 8> passed | 1 expected fail` (the eight new cases of `views.test.ts`);
   `@nextcalc/web:test:  Test Files  <previous + 0> passed`, `Tests  <previous + 6> passed` (the six new cases of
-  `views.test.tsx`); plot-engine `+ 0`;
+  `views.test.tsx`; one more web case, +1 web and +1 coverage, since review finding R21-M2, lane C-minors.);
+  plot-engine `+ 0`;
 - `coverage.log`: `Test Files  <previous + 0> passed`, `Tests  <previous + 14> passed | 2 expected fail`; the glob
   thresholds (`vitest.config.ts:231-255`) hold: `coverage exit 0`, no `ERROR: Coverage` line in the log;
 - `boundaries.log`: `Checked <previous + 1> files in 11 packages, no issues found`.
