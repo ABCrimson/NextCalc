@@ -4069,7 +4069,7 @@ the sampling case; `is translated, not copied` in the seven non-English locales.
           "title": "Дуальные числа",
           "summary": "Сравнено с производными через дуальные числа в {samples, plural, one {# точке} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}]",
           "line": "Производная совпадает в {samples, plural, one {# точке} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}]",
-          "fail": "Производная расходится при {variable} = {x}"
+          "fail": "Производная не совпадает при {variable} = {x}"
         }
       }
     }
@@ -4126,7 +4126,7 @@ the sampling case; `is translated, not copied` in the seven non-English locales.
           "title": "Дуальні числа",
           "summary": "Порівняно з похідними через дуальні числа у {samples, plural, one {# точці} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}]",
           "line": "Похідна збігається у {samples, plural, one {# точці} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}]",
-          "fail": "Похідна розходиться за {variable} = {x}"
+          "fail": "Похідна не збігається за {variable} = {x}"
         }
       }
     }
