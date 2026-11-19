@@ -26956,3 +26956,39 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
   this line. Owner: the bump lane after the plan commit (rulings 114, 126).
 - A6, the solved-state row in `accessibility.spec.ts`: not needed, S2's `axe /solver solved` cases cover it.
   Owner: none (recorded only).
+- Ruling 143 c (Task 29, finding R29-M1), the stop-and-report outcome of Task 29: all 30 rows of
+  `e2e/math-parity.spec.ts` fail in chromium, firefox and webkit on win32, so `MATH_PARITY` is false for every
+  engine, every engine shows KaTeX HTML with the MathML layer kept for assistive technology, and `katex.min.css`
+  stays; the ink measure of spec 5.3 (b) (per-pixel difference over the union, limit 0.35) reads 0.69 to 0.99 even
+  for rows that look alike, so no engine can pass it. Owner: the owner and the next plan (padded frames on both
+  sides, a tolerant ink mask, a threshold fixed from the recorded measures).
+- Ruling 143 d: `--font-math` (`styles/tokens.css`) lists no CJK face, so the ja and zh parity rows fall back in
+  every engine; chromium and webkit flag U+043D in three ru and uk rows where firefox does not. Owner: with the
+  parity follow-up above.
+- Ruling 143 e: the linux baselines of `math-parity.spec.ts` are CI-deferred (ruling 99); the nightly run of that
+  spec fails until a runner's baselines are committed. Owner: the owner (first CI run).
+- Ruling 108 o, R10 (Task 28): ruled as no stop. R10 was observed in chromium with a WebGPU adapter and the canvas
+  census above 0.005 (lane D2-pre's shared `e2e/canvas-ink.ts`, ruling 140 b); `graph-view.tsx` was not changed.
+  No follow-up.
+- Ruling 140 a, history: between Task 25 (12d9f00) and lane D1-blank (81b2d9e) the /plot canvas and legend
+  swatches were blank under `prefers-reduced-motion: reduce`; the token probe of `lib/plot/plot-theme.ts` now
+  never transitions. No follow-up; the two browser cases `/plot <scheme> under reduced motion` hold it.
+- Ruling 143 b: register row 17's first half is closed by lane D2-halo (tick labels and axis names carry a paper
+  halo, no box). Its second half stays: plot.md H12, double tick labelling under Canvas2D. Owner: the next plot
+  plan.
+- Ruling 138: the other wall-clock assertions (`verify/interp.test.ts` twice, `verify/poly.test.ts`,
+  `prime-checker.test.tsx`) are not yet work counts like the ruling 40 case (de9450c). Owner: the final review's
+  fix wave.
+- Ruling 142 c: the `alpha` tag of `@graphql-tools/schema` carries one snapshot per upstream pull request; the pin
+  moved on 2026-11-19 to a build byte-identical to 11.0.9. Owner: the owner (hold on the stable line, or keep
+  following the tag).
+- Ruling 143 g: Task 28's report lists what no printed browser case settles (the Line runs in the worker and not
+  the fallback; theme toggle without reload; Plex Mono ticks after a cold load; stale-view dimming; the Show
+  values and Keypad focus rings; a Checked derivative's count and its receipt closing; no pan or zoom on the home
+  graph). Owner: lane D2-settle (a browser probe before the final review), then the final review's fix wave for
+  any gap it proves.
+- Ruling 150: the key and route counts that `README.md:91` and `docs/ROADMAP.md:157` still state (1,609 keys, 49
+  page routes) are stale; measured on 2026-11-19, each of the eight locales holds 3,706 leaf keys and `en.json`
+  has 50 namespaces and the app 48 `page.tsx` files under `apps/web/app/[locale]`. Task 32 trued
+  `docs/reference/i18n.md`, `CONTRIBUTING.md` and `docs/ARCHITECTURE.md` and left these two files, which its
+  brief did not assign for that line. Owner: the final review's fix wave.

@@ -223,7 +223,7 @@ Create **separate** OAuth apps for production:
 
 ### GitHub Actions CI Pipeline
 
-The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the tasks the change touches (`futureFlags.affectedUsingTaskInputs` matches the changed files against each task's `inputs`, and `typecheck`, `test` and `build` exclude `**/*.md`, so a Markdown-only change selects none of them; math-engine's `test` override keeps every Markdown file of that package as an input, examples and `src/wasm/README.md` included, because its docs test reads `README.md` and `docs/reference/math-engine.md`); a change to a `globalDependencies` file (`.nvmrc`, `turbo.json`, the lockfile) selects every package.
+The CI pipeline (`.github/workflows/ci.yml`) runs 6 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the tasks the change touches (`futureFlags.affectedUsingTaskInputs` matches the changed files against each task's `inputs`, and `typecheck`, `test` and `build` exclude `**/*.md`, so a Markdown-only change selects none of them; math-engine's `test` override keeps every Markdown file of that package as an input, examples and `src/wasm/README.md` included, because its docs test reads `README.md` and `docs/reference/math-engine.md`); a change to a `globalDependencies` file (`.nvmrc`, `turbo.json`, the lockfile) selects every package.
 
 | Job | What It Does | Timeout |
 |-----|-------------|---------|
@@ -232,6 +232,7 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main`
 | **Build** | `pnpm turbo run build` (requires `AUTH_SECRET` env var) | 20 min |
 | **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run //#coverage`, which runs every Vitest project from the root and enforces the per-package coverage thresholds in the root `vitest.config.ts` | 15 min |
 | **Browser smoke** | Builds the web app and runs `e2e/smoke.spec.ts` in Chromium against it, with dummy service variables (nothing reaches a real service) | 30 min |
+| **Line e2e and axe** | Builds the web app and runs `e2e/line.spec.ts`, the `axe` cases of `e2e/visual/foundation.spec.ts` on `/` and `/solver` in both schemes, and the Line performance gate `e2e/line-performance.spec.ts` (p75 keystroke to first view at most 150 ms) in Chromium, with dummy service variables | 30 min |
 
 **Key details:**
 - Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`

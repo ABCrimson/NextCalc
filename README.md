@@ -253,7 +253,8 @@ app/[locale]/
 | `algorithms/` | Sorting, searching, shortest paths (Dijkstra, A*), PageRank, crypto, ML |
 | `equivalence/` | CAS answer-equivalence grading (`checkEquivalence`) |
 | `trace/` | StepTrace — structured step-by-step solution steps |
-| `verify/` | Witness: independent checks of engine results, with receipts (`verifyRoots`) |
+| `verify/` | Witness: independent checks of engine results, with receipts (`verifyRoots`, `verifyEvaluation`, `verifyGraphSamples`, `verifyRelationSamples`, `verifyDerivative`) |
+| `intent/` | The Line's intent module: normalize, classify and compile one input, and its four views (spec 3.9) |
 
 </details>
 

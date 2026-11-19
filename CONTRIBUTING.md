@@ -63,7 +63,7 @@ Example: `feat: add polar plot analysis section`
 
 2. Place tests by the rule in [DEVELOPMENT.md](DEVELOPMENT.md#where-tests-live): unit tests beside their source as `name.test.ts(x)`, cross-cutting suites in the workspace's `test/` folder, helpers in `test/{mocks,stubs}/`.
 
-3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, run as described in [DEVELOPMENT.md](DEVELOPMENT.md))
+3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, run as described in [DEVELOPMENT.md](DEVELOPMENT.md)), and the `line-e2e` job's specs (`apps/web/e2e/line.spec.ts`, the foundation axe cases, `apps/web/e2e/line-performance.spec.ts`)
 
 4. Push your branch and open a PR against `main`
 
@@ -85,7 +85,7 @@ When modifying user-facing text, update all 8 locale files in `apps/web/messages
 
 - `en.json`, `ru.json`, `es.json`, `uk.json`, `de.json`, `fr.json`, `ja.json`, `zh.json`
 
-Each file contains 1,500+ translation keys (1,609 in `en`; not all locales are at full parity). The app uses next-intl path-prefix routing (configured in `apps/web/i18n/routing.ts`), so to verify your changes render correctly across locales, run the app locally and visit the locale-prefixed path (e.g., `http://localhost:3005/es` for Spanish, `http://localhost:3005/ja` for Japanese). Check that text fits within UI containers -- some languages expand significantly (German, Russian) while others may be more compact (Chinese, Japanese).
+Each file contains 3,700+ translation keys (3,706 in `en`, and in every other locale). The app uses next-intl path-prefix routing (configured in `apps/web/i18n/routing.ts`), so to verify your changes render correctly across locales, run the app locally and visit the locale-prefixed path (e.g., `http://localhost:3005/es` for Spanish, `http://localhost:3005/ja` for Japanese). Check that text fits within UI containers -- some languages expand significantly (German, Russian) while others may be more compact (Chinese, Japanese).
 
 If you add new keys, add them to **all 8 files**. Missing keys will fall back to the English string, which may break the UI for non-English users.
 

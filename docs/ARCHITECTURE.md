@@ -99,7 +99,8 @@ Core mathematical computation library with subpath exports.
 | `content/` | Educational content | lessons, explanations |
 | `equivalence/` | CAS answer-equivalence grading | `checkEquivalence()`, `checkGradedAnswer()` |
 | `trace/` | StepTrace step-by-step emitter | `DISPLAY_RULES`, `limitWithSteps()` |
-| `verify/` | Independent checks of engine results, with receipts (Witness) | `verifyRoots()`, `combineVerdict()` |
+| `verify/` | Independent checks of engine results, with receipts (Witness) | `verifyRoots()`, `verifyEvaluation()`, `verifyGraphSamples()`, `verifyRelationSamples()`, `verifyDerivative()`, `combineVerdict()` |
+| `intent/` | The Line's intent module (spec 3.9) | `normalizeLineInput()`, `classifyInput()`, `compileFunction1D()`, `viewsFor()` |
 | `wasm/` | WASM arbitrary precision (scaffolded) | `getWASMManager()`, `getHighPrecision()` (throws in production if unbuilt; mock is tests/dev only) |
 
 **Tech:** Math.js 15.2, TypeScript 7 native, Vitest 5
@@ -372,7 +373,7 @@ When a list of forum posts resolves, instead of one `SELECT * FROM users WHERE i
 
 - **Library:** `next-intl` with App Router integration
 - **Locales:** en, ru, es, uk, de, fr, ja, zh (8 languages)
-- **Translation files:** `apps/web/messages/{locale}.json` (1,500+ keys per locale, 1,609 in `en`; not all locales at full parity)
+- **Translation files:** `apps/web/messages/{locale}.json` (3,700+ keys per locale, 3,706 in `en`, and in every other locale)
 - **Routing:** `[locale]` dynamic segment (e.g., `/en/plot`, `/ru/matrix`)
 - **Proxy:** Locale detection + redirect in `apps/web/proxy.ts` (Next.js 16 renamed `middleware.ts` → `proxy.ts`)
 

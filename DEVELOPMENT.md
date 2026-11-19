@@ -320,7 +320,7 @@ test('no a11y violations', async () => {
 
 1. Create branch: `git checkout -b feature/name`
 2. Implement with tests
-3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, see above)
+3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, see above), and the `line-e2e` job's specs (`apps/web/e2e/line.spec.ts`, the foundation axe cases, `apps/web/e2e/line-performance.spec.ts`)
 4. Commit and push
 
 ### Adding a shadcn/ui Component

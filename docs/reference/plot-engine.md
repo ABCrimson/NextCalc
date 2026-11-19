@@ -19,6 +19,10 @@ const renderer = await createBest2DRenderer(canvas);
 // Automatically picks best available backend
 ```
 
+## Theme and line style
+
+The renderers read their colours from the `theme` option (`PlotTheme`: `'dark'`, `'light'` or a `PlotThemeSpec` object, resolved by `resolveTheme` in `scene/theme.ts`), which the web app fills from its CSS tokens, and the engine never reads page style itself. `LineStyle.dash` sets a series' dash pattern in CSS pixels (`seriesDash` gives the pattern of a series index): Canvas2D dashes with `setLineDash`, while the WebGL2 and WebGPU series paths walk the pattern by arc length on the CPU (`dashPattern` in `utils/dash.ts`) only inside the frame widened by two cap radii, so the work is bounded by the segments plus the dashes that meet the frame for any finite coordinates and every emitted point lies in the frame, a contract the property test in `dash.test.ts` pins; inside the frame the walk never emits a vertex of the input, both ends of every piece come from the clamped span. `LINE_WIDTHS` (`scene/theme.ts`) are backing-store pixels, not CSS pixels.
+
 ## Features
 
 - **WebGPU 2D Renderer** -- Priority backend; WGSL shaders for cartesian/polar/parametric/implicit/vector-field plots
