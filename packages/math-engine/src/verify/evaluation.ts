@@ -481,7 +481,7 @@ export function verifyEvaluation(
  * `verify/rational.ts:89`), and an irrational table value its float.
  * null when that check does not apply to `expression`, and when a literal of it is not exact
  * (`literalsAreExact`, rulings 110 a, 111 to 113 and 115). Not exported from the verify barrel:
- * only intent/views.ts reads it, after the receipt shows the check passed.
+ * only the value view of the intent layer reads it, after the receipt shows the check passed.
  */
 export function certifiedValue(
   expression: string,
