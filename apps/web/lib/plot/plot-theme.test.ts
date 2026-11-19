@@ -7,6 +7,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DARK_QUERY } from '@/lib/theme-constants';
 import { plexMono, plexSans } from '@/styles/fonts';
 import { FORCED_COLORS_QUERY, PLOT_TOKENS, readPlotTheme, usePlotTheme } from './plot-theme';
 
@@ -296,5 +297,36 @@ describe('usePlotTheme', () => {
     await waitFor(() => expect(result.current?.paper).toBe('rgb(250, 250, 248)'));
     unmount();
     expect(media.listening()).toBe(0);
+  });
+
+  it('releases the scheme listener, the forced-colours listener and the data-theme observer on unmount', async () => {
+    const changes = new Map<string, Set<unknown>>();
+    const registered = (query: string) => changes.get(query)?.size;
+    vi.mocked(window.matchMedia).mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: (_type: string, listener: unknown) => {
+        changes.set(query, (changes.get(query) ?? new Set()).add(listener));
+      },
+      removeEventListener: (_type: string, listener: unknown) => {
+        changes.get(query)?.delete(listener);
+      },
+      dispatchEvent: vi.fn(() => true),
+    }));
+    stubComputed(() => 'rgb(1, 2, 3)');
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    const { result, unmount } = renderHook(() => usePlotTheme());
+    await waitFor(() => expect(result.current).not.toBeNull());
+    expect(registered(DARK_QUERY)).toBe(1);
+    expect(registered(FORCED_COLORS_QUERY)).toBe(1);
+    // waitFor's own observer also disconnects, so count the delta across the unmount.
+    const before = disconnect.mock.calls.length;
+    unmount();
+    expect(registered(DARK_QUERY)).toBe(0);
+    expect(registered(FORCED_COLORS_QUERY)).toBe(0);
+    expect(disconnect.mock.calls.length - before).toBe(1);
   });
 });
