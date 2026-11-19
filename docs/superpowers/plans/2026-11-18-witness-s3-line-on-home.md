@@ -335,8 +335,8 @@ the home ones), and each task's report names every screenshot case it left out t
   `LineState` member; Task 18 dims on that test (E12).
   (i) `value.specialAngle`'s table compare is skipped `too-large` when |θ| > 1e6 rad; spec:644 trued at wrap-up
   (Tasks 13, 32).
-  (j) degree-mode sine for tiny angles is S4's engine defect (with register items 3 and 27); Task 13 pins one case
-  that the value is not confirmed, so the Value view withholds it.
+  (j) degree-mode sine for tiny angles was an engine defect, fixed in commit 35c337c (ruling 132 c); Task 13 pins one
+  case that the wrong number is refuted and the engine's value is checked.
   (k) `data-markers` is the marker numbers joined by commas (E18); `ViewProps` exported from `value-view.tsx`
   (Task 19) for Tasks 21 and 23; `seriesDash` exported from `@nextcalc/plot-engine` (Task 4, D);
   `PlotLegend` rendered by Task 25 in `PlotContainer`, no Plot2D `legend` prop (109 a); no "if Task N did not
@@ -13125,10 +13125,13 @@ describe('verifyEvaluation: value.dualEvaluation (spec:645)', () => {
     expectReproducingFail('sin(10^-10)', 0, OPTS, 'value.dualEvaluation');
   });
 
-  it('ruling 108 j: the engine value of sin(10^-10) in DEG is not confirmed (an S4 defect)', () => {
-    // evaluate('sin(10^-10)', { angleMode: 'deg' }) is 1.7451123734747543e-12 on 2026-11-18; the
-    // value is 1.7453292519943296e-12 (the engine's degree sine is wrong in the fourth digit).
+  it('ruling 108 j: a degree-mode sine of a tiny angle that is wrong in the fourth digit is refuted', () => {
+    // 1.7451123734747543e-12 is wrong in the fourth digit: the value is 1.7453292519943296e-12, which the engine's
+    // degree sine returns. The interval check refutes the wrong number and reads the engine's as checked.
     expectReproducingFail('sin(10^-10)', 1.7451123734747543e-12, DEG, 'value.dualEvaluation');
+    const right = verifyEvaluation('sin(10^-10)', 1.7453292519943296e-12, DEG);
+    expect(status(right, 'value.dualEvaluation')).toBe('pass');
+    expect(right.verdict).toBe('checked');
   });
 
   it('skips erf as unsupported while the engine erf is the 1.5e-7 approximation', () => {
@@ -13645,9 +13648,10 @@ Eight values these tests pin, each measured on 2026-11-18 against the tree with 
 passed): `parse` stores `10000000000000001` as the float 10^16, so without ruling 111's rule
 `10000000000000001 - 10000000000000000` claimed 0 reads Proved with exact `0` (the value is 1), and
 `9007199254740993 - 9007199254740992` claimed its true value 1 reads Refuted (`value.dualEvaluation`: `interp.ts:936`
-takes the stored 2^53 as an exact point, so the enclosure is [-5e-324, 5e-324]); the engine's
-`evaluate('sin(10^-10)', { angleMode: 'deg' })` is `1.7451123734747543e-12`, while the value is
-`1.7453292519943296e-12` (ruling 108 j: the interval check refutes it, so the Value view withholds it); the float sum
+takes the stored 2^53 as an exact point, so the enclosure is [-5e-324, 5e-324]); the number
+`1.7451123734747543e-12` (the engine's answer for `evaluate('sin(10^-10)', { angleMode: 'deg' })` until commit 35c337c)
+is wrong in the fourth digit and the interval check refutes it (ruling 108 j); since 35c337c the engine returns the true
+value, `1.7453292519943296e-12`, and the Value view shows it; the float sum
 of one hundred `0.1` terms is `9.99999999999998`; `3*10^20` degrees is 120° modulo 360, so its
 table entry is √3/2 while its tolerance would be 4.7e3 (hence `too-large`); `Math.tan(-8025*(Math.PI/180))` lands in
 the inconclusive band and the interval check passes it (checked); `csc(pi)`, `cot(pi)`, `1/sin(pi)` enclose to the
@@ -25744,7 +25748,7 @@ grep -c -e 'never widens a pass' "$S"
   - CI-deferred (ruling 99): the linux baselines of `e2e/math-parity.spec.ts` (Task 29) and the first CI run of the performance gate (Task 30); owner the controller's first CI run.
   - Ruling 104 (b), the Motion-prop sweep predicate: owner the page sweep.
   - Ruling 105 (c) T2-r1, T5-2 and T6-2, and 105 (d) the keyboard entrance stagger: owner the page sweep.
-  - Ruling 108 (j), degree-mode sine for tiny angles (`parser/evaluator.ts`; the Value view withholds such a value in S3, Task 13's case): owner S4, with register items 3 and 27.
+  - Ruling 108 (j), degree-mode sine for tiny angles: fixed between Waves A and B (commit 35c337c, ruling 132 c), a closed line with no owner.
   - Ruling 108 (l), the tooltip half of S2 acceptance item 7: pending the owner's test-database decision (ruling 18).
   - Rulings 110 (a), 111 to 113 and 115, an input with a numeric literal the float cannot hold (its decimal is not the shortest round-trip decimal of its float, or it is a radix literal) reads Unverified, whole, in all five verifiers, where an exact reading of its text could prove it; so does an exact input the rule calls inexact (a constant pasted with more digits than its float prints, a 17-digit print, `1.0x5`, any radix literal or quoted text; ruling 115 P5): reading literals from the text, owner S4 (register). These costs are accepted by ruling 115 (P5) and are out of scope for any later finding.
   - Rulings 120 to 122, the accepted costs of the sampled checks' contracts (spec 2.1, Step 3 item 22), out of scope for any later finding: an expression whose float evaluation absorbs or cancels a term reads Unverified in `graph.samples`, `graph.relationSigns` and `derivative.dualNumber` even when the plot or the derivative is right (`10^12 + sin(x)`, `x*10^20 - x*10^20 + sin(x)`); a discrepancy below a check's band reads Checked (`graph.samples`: a counted plotted value lies within W = 10^3·tol·max(1, abs(lo), abs(hi)) of the enclosure [lo, hi], so within 2W of the truth, and `10^-7*sin(x + 10^20 - 10^20)` drawn as 0 reads Checked; ruling 122); `derivative.dualNumber` holds the dual derivative and the claim's value within the same band of a secant-slope enclosure (rulings 121 and 122), and the secant slope differs from f'(x) by a term in h^2 the check does not bound; the term scale never widens a pass (ruling 124): owner S4 (an exact or certified derivative route).
@@ -25926,7 +25930,7 @@ EOF
 | 105 | (a) 26; (b) 32; (c) T3-3 -> 3, T8-1 -> 28 (install prompt: overlay elevation and a 1 px rule), 31 (the /plot Presets-dropdown half closed "none in the tree"; ruling 108 n), T8-3 -> 31 (/plot PresetChip case), T9-2 -> 31, T2-r1/T5-2/T6-2 -> the sweep; (d) stagger -> the sweep, shortcut tip -> 27 |
 | 106 | 27 (`keypad-scope.ts`, the scope read in `keyboard.tsx` and `shortcuts-modal.tsx`, their unit cases, the provider in `keypad-disclosure.tsx`, E19); 18 (the Line's key rule, E19); 106a: 27 (`keyboard.tsx` ratchet entry stays 13) |
 | 107 | the plan's process (B Process: the left-out screenshot cases named in each report; B rulings list); 23 (two commits); 32 and D (plan file `docs/superpowers/plans/2026-11-18-witness-s3-line-on-home.md`); section I (each call accepted, I7 replaced by 106) |
-| 108 | (a) 32; (b) 3 (guard scan), B Layers, E14; (c) 4; (d) 7, 11; (e) 9, 13, 22; (f) 7, 11, 18; (g) 12, 18; (h) 18 (the dimming test; no `LineState` member, 12); (i) 13, 32; (j) 13 (one case; the engine fix is S4's with register items 3 and 27); (k) 4 (`seriesDash` export), 17 (`PlotLegend`; prop dropped by 109 a), 19 (`ViewProps`), 21 (`data-markers`, `ViewProps` import), 23 (`ViewProps` import), 25 (legend entries); (l) 24; (m) 26; (n) 28 (install prompt), 31 (`PresetChip`, dropdown half closed); (o) 28 (R10), 29 (`katex.min.css`): stop-and-report; (p) 5, 29 (as amended by 109 d); (q) 30, 31, 32 as written |
+| 108 | (a) 32; (b) 3 (guard scan), B Layers, E14; (c) 4; (d) 7, 11; (e) 9, 13, 22; (f) 7, 11, 18; (g) 12, 18; (h) 18 (the dimming test; no `LineState` member, 12); (i) 13, 32; (j) 13 (one case; the engine fix is commit 35c337c, ruling 132 c); (k) 4 (`seriesDash` export), 17 (`PlotLegend`; prop dropped by 109 a), 19 (`ViewProps`), 21 (`data-markers`, `ViewProps` import), 23 (`ViewProps` import), 25 (legend entries); (l) 24; (m) 26; (n) 28 (install prompt), 31 (`PresetChip`, dropdown half closed); (o) 28 (R10), 29 (`katex.min.css`): stop-and-report; (p) 5, 29 (as amended by 109 d); (q) 30, 31, 32 as written |
 | 109 | (a) 17, 25 (E15: `PlotLegend` rendered in `PlotContainer` by 25; no Plot2D `legend` prop); (b) 7, 11, 18 (E16); (c) 18 (E13 `LineInputProps.compositionProps`); (d) 5, 29 (E13); (e) 19, 21 (`ViewBody`'s `markers` prop; D `view-list.tsx` row); (f) all task files and the assembled plan (B Process) |
 | 110 | (a) 13 (`literalsAreExact` in `entry.ts`, `verifyEvaluation`, `certifiedValue`, the `verifyRoots` probe, which reproduced, and its guard), 22 (`verifyDerivative`), 32 (spec:643-644 trued), E2, E3; amended by 111 and 112, completed by 113; (b) 18 (both growth branches), 28 (R13 proves it, edits nothing); (c) the scan's process (no task); (d) 20; (e) 19 (the graph's `ReceiptView`), 21 (markers from a shown roots view only; `enableInteractions={false}`), E13; (f) 12 (E12) |
 | 111 | 13 (`inexactLiteralsReceipt` in `entry.ts`; the guard in `verifyEvaluation` and `verifyRoots`, the probe's P2a and P3a pinned in `roots.test.ts`), 14 (the Value view withholds such input, P7; one pinned view case), 15 (the guard in `verifyGraphSamples` and `verifyRelationSamples`, one pinned input each), 22 (the guard in `verifyDerivative`, one pinned input), 32 (spec 2.1 "Accepted limitations" and 3.6.2 trued); B Soundness contract, D, E2, E3; the rule inside `literalsAreExact` amended by 112 and completed by 113 |
@@ -26050,7 +26054,7 @@ Not in this plan by design:
   implicit-curve verification beyond the 64-point sign check and graph windows other than [-10, 10] (no slice
   named). The S1 register rows frame H5 gives to S4 (d-truth 3, 4, 27 and 38, the full `roots.ts` split, the
   ruling 40 class), the literal `verifyIdentity` form of fixture row 19 and U11 (I1), and the S4 register lines
-  of rulings 108 j, 111, 115, 119, 120 to 122 and 127: each is a line of `## Follow-ups` below.
+  of rulings 108 j, 111, 115, 119, 120 to 122 and 127: each is a line of `## Follow-ups` below (108 j as closed).
 - The page sweep (ruling 89: everything outside home and /plot, proposed as slice S7): `MathRenderer`'s migration
   to `MathTex` (math-rendering DELTA 9), the home tabs-to-Export/Share gap (ruling 102), the Motion-prop predicate
   (104 b), T2-r1, T5-2, T6-2 and the keypad entrance stagger (105 c, d), `DataRegressionTab.tsx` and
@@ -26326,8 +26330,8 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - A8, the ruling 40 class (all-reals checks). Owner: S4.
 - I1, the literal `verifyIdentity` form of fixture row 19 and U11 (Task 23 runs the "never refuted" stand-in).
   Owner: S4.
-- Ruling 108 j, degree-mode sine for tiny angles (`parser/evaluator.ts`; the Value view withholds such a value,
-  Task 13's case). Owner: S4, with register items 3 and 27.
+- Ruling 108 j, degree-mode sine for tiny angles: fixed between Waves A and B (commit 35c337c, ruling 132 c:
+  `parser/evaluator.ts` reduces by quadrant without adding a constant first; `evaluator-degrees.test.ts`). No follow-up.
 - Rulings 110 a, 111 to 113 and 115, accepted cost (115 P5, out of scope for any later finding): an exact input
   the rule calls inexact reads Unverified, whole, in all five verifiers. Owner: S4 (register), reading literals
   from the text.

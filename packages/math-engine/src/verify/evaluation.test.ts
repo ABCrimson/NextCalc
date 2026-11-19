@@ -298,10 +298,13 @@ describe('verifyEvaluation: value.dualEvaluation (spec:645)', () => {
     expectReproducingFail('sin(10^-10)', 0, OPTS, 'value.dualEvaluation');
   });
 
-  it('ruling 108 j: the engine value of sin(10^-10) in DEG is not confirmed (an S4 defect)', () => {
-    // evaluate('sin(10^-10)', { angleMode: 'deg' }) is 1.7451123734747543e-12 on 2026-11-18; the
-    // value is 1.7453292519943296e-12 (the engine's degree sine is wrong in the fourth digit).
+  it('ruling 108 j: a degree-mode sine of a tiny angle that is wrong in the fourth digit is refuted', () => {
+    // 1.7451123734747543e-12 is wrong in the fourth digit: the value is 1.7453292519943296e-12, which the engine's
+    // degree sine returns. The interval check refutes the wrong number and reads the engine's as checked.
     expectReproducingFail('sin(10^-10)', 1.7451123734747543e-12, DEG, 'value.dualEvaluation');
+    const right = verifyEvaluation('sin(10^-10)', 1.7453292519943296e-12, DEG);
+    expect(status(right, 'value.dualEvaluation')).toBe('pass');
+    expect(right.verdict).toBe('checked');
   });
 
   it('skips erf as unsupported while the engine erf is the 1.5e-7 approximation', () => {
