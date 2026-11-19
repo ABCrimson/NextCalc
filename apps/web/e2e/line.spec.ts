@@ -275,11 +275,11 @@ test.describe('the Line on home (spec 6.3)', () => {
         return gpu !== undefined && (await gpu.requestAdapter()) !== null;
       });
       test.skip(!hasAdapter, 'this chromium exposes no WebGPU adapter, so R10 cannot be observed');
-      // The renderer draws into the last canvas (a spent one keeps its place before it, Plot2D.tsx:199-205).
+      // The renderer draws into the last canvas (a spent one keeps its place before it, Plot2D.tsx:248-254).
       const canvas = view(page, 'graph').locator('canvas').last();
       await expect(canvas).toBeVisible(RUN_TIMEOUT);
       // Visible on the mount frame; the renderer initializes asynchronously before its first draw
-      // (Plot2D.tsx:233-237), so the screenshot is polled until it holds ink or the timeout ends.
+      // (Plot2D.tsx:282-286), so the screenshot is polled until it holds ink or the timeout ends.
       // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank canvas.
       await expect
         .poll(
