@@ -172,7 +172,11 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
   }
 
   // Once per run, at most once per LINE_ANNOUNCE_MIN_INTERVAL_MS; a newer run replaces a pending one.
-  const [announcement, setAnnouncement] = useState('');
+  // Keyed by run, so a settled run whose sentence repeats the previous one still mounts a new node and is heard.
+  const [announcement, setAnnouncement] = useState<{
+    readonly runId: number;
+    readonly text: string;
+  } | null>(null);
   const lastAnnounced = useRef<{ runId: number | null; at: number }>({
     runId: null,
     at: Number.NEGATIVE_INFINITY,
@@ -183,7 +187,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
     const wait = Math.max(0, lastAnnounced.current.at + LINE_ANNOUNCE_MIN_INTERVAL_MS - Date.now());
     const timer = setTimeout(() => {
       lastAnnounced.current = { runId, at: Date.now() };
-      setAnnouncement(desired);
+      setAnnouncement({ runId, text: desired });
     }, wait);
     return () => clearTimeout(timer);
   }, [desired, state.runId]);
@@ -253,7 +257,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
         {statusText}
       </p>
       <div id="line-status" role="status" aria-live="polite" className="sr-only">
-        {announcement}
+        {announcement !== null && <span key={announcement.runId}>{announcement.text}</span>}
       </div>
       {state.example && shownViews.length > 0 && (
         <p

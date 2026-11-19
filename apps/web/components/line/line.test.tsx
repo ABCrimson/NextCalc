@@ -177,6 +177,34 @@ describe('Line', () => {
     expect(statusRegion()).toHaveTextContent('1 result: Graph');
   });
 
+  it('announces a second run whose sentence repeats the first (spec 4.5: once per settled run)', () => {
+    vi.useFakeTimers();
+    hook({
+      status: 'settled',
+      runId: 1,
+      classification: FUNCTION_X2,
+      views: [view('graph', 'checked')],
+    });
+    const { rerender } = renderWithIntl(<Line angleUnit="rad" />);
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    const first = statusRegion()?.firstChild;
+    expect(statusRegion()).toHaveTextContent('1 result: Graph');
+    hook({
+      status: 'settled',
+      runId: 2,
+      classification: FUNCTION_X2,
+      views: [view('graph', 'checked')],
+    });
+    rerender(<Line angleUnit="rad" />);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(statusRegion()).toHaveTextContent('1 result: Graph');
+    expect(statusRegion()?.firstChild).not.toBe(first);
+  });
+
   it('announces a function-space rewrite with the settled run (acceptance 6, web half)', () => {
     vi.useFakeTimers();
     hook({
