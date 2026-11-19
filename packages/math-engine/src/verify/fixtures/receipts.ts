@@ -1,9 +1,13 @@
 /**
- * The S1 fixture calls (a chosen subset: the S1 rows of the 3.6.1 expected-results table and of the 2.1 table) and the
- * route-by-route witness re-evaluation of C2. Shared by the cross-cutting tests.
+ * The S1 fixture calls (a chosen subset: the S1 rows of the 3.6.1 expected-results table and of the 2.1 table), the
+ * S3 fixture calls (one or more receipts of each S3 verifier, final review G-4) and the route-by-route witness
+ * re-evaluation of C2. Shared by the cross-cutting tests.
  */
 import type { ExpressionNode } from '../../parser/ast';
 import { isFunctionNode, isOperatorNode } from '../../parser/ast';
+import { verifyDerivative } from '../calculus';
+import { verifyEvaluation } from '../evaluation';
+import { verifyGraphSamples, verifyRelationSamples } from '../graph';
 import {
   evalInterval,
   evalIntervalNodes,
@@ -271,6 +275,38 @@ export function s1FixtureReceipts(): ReadonlyArray<{
     receipt: verifyRoots(call.equation, call.variable, call.claim, { now: () => 0 }),
   }));
 }
+
+const W = [-10, 10] as const;
+const O = { now: () => 0 };
+const DEG = { now: () => 0, angleUnit: 'deg' } as const;
+
+/**
+ * The S3 fixture calls, each a name and a call of an S3 verifier (final review G-4): P6 runs each twice, P9 scans
+ * each receipt. Two rows make the seed matter: the `ln(x)` derivative row (its derivative.dualNumber sample count
+ * was 12, 16 and 14 under the default seed, 'other' and 'third' on 2026-11-19) and the flipped relation field (its
+ * witness point moves with the seed).
+ */
+export const S3_FIXTURE_CALLS: ReadonlyArray<readonly [string, () => Receipt]> = [
+  ['evaluation sin(1) + 1/3', () => verifyEvaluation('sin(1) + 1/3', Math.sin(1) + 1 / 3, O)],
+  ['evaluation 7/2 claimed 3.6', () => verifyEvaluation('7/2', 3.6, O)],
+  ['evaluation 1/3', () => verifyEvaluation('1/3', 0.3333333333333333, O)],
+  ['evaluation sin(60) deg claimed 0.7', () => verifyEvaluation('sin(60)', 0.7, DEG)],
+  ['evaluation tan(90) deg claimed Infinity', () => verifyEvaluation('tan(90)', Infinity, DEG)],
+  ['graph sin(x)*x', () => verifyGraphSamples('sin(x)*x', 'x', W, (x) => Math.sin(x) * x, O)],
+  ['graph x^2 claimed x^2 + 1', () => verifyGraphSamples('x^2', 'x', W, (x) => x ** 2 + 1, O)],
+  [
+    'relation y > sin(x)',
+    () => verifyRelationSamples('y > sin(x)', W, W, (x, y) => y - Math.sin(x), O),
+  ],
+  [
+    'relation y > sin(x), flipped field',
+    () => verifyRelationSamples('y > sin(x)', W, W, (x, y) => Math.sin(x) - y, O),
+  ],
+  ['derivative x^3 - 3*x^2', () => verifyDerivative('x^3 - 3*x^2', '3*x^2 - 6*x', 'x', O)],
+  ['derivative sin(x)^2', () => verifyDerivative('sin(x)^2', '2*sin(x)*cos(x)', 'x', O)],
+  ['derivative ln(x)', () => verifyDerivative('ln(x)', '1/x', 'x', O)],
+  ['derivative sin(x) claimed -cos(x)', () => verifyDerivative('sin(x)', '-cos(x)', 'x', O)],
+];
 
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === 'object' && v !== null;

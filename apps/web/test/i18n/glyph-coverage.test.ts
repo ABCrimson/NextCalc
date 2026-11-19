@@ -1,11 +1,17 @@
 /**
  * The 4.5 code point rule: every witness.* and line.* message in the 8 locales, and every param and
- * witness string of the S1 receipts, uses only code points the requested Plex subsets (5.3) or the
+ * witness string of the S1 and S3 receipts, uses only code points the requested Plex subsets (5.3) or the
  * STIX list cover; CJK blocks only in ja and zh. The ranges are the unicode-range lines the Google
  * Fonts CSS2 API returned for IBM Plex Sans on 2026-11-16; S2 owns the font files, and a subset
  * change there must change these ranges in the same PR.
  */
-import { type Receipt, verifyRoots } from '@nextcalc/math-engine/verify';
+import {
+  type Receipt,
+  verifyDerivative,
+  verifyEvaluation,
+  verifyRelationSamples,
+  verifyRoots,
+} from '@nextcalc/math-engine/verify';
 import { describe, expect, it } from 'vitest';
 import de from '@/messages/de.json';
 import en from '@/messages/en.json';
@@ -155,6 +161,12 @@ const RECEIPTS: readonly Receipt[] = [
     },
     OPTS,
   ),
+  // The S3 receipts (final review G-4): they carry U+2248 (1/3 and sin(60)), U+221A (sin(60)) and U+00D7 (the
+  // flipped relation field); the ln(x) derivative is a sampled receipt.
+  verifyEvaluation('1/3', 0.3333333333333333, OPTS),
+  verifyEvaluation('sin(60)', 0.7, { ...OPTS, angleUnit: 'deg' }),
+  verifyRelationSamples('y > sin(x)', [-10, 10], [-10, 10], (x, y) => Math.sin(x) - y, OPTS),
+  verifyDerivative('ln(x)', '1/x', 'x', OPTS),
 ];
 
 describe.each(Object.entries(LOCALES))('glyph coverage: %s', (locale, messages) => {
@@ -170,7 +182,7 @@ describe.each(Object.entries(LOCALES))('glyph coverage: %s', (locale, messages) 
 });
 
 describe('glyph coverage: receipt strings', () => {
-  it('every param, witness, claim and decimal string of the S1 receipts stays inside the base subsets', () => {
+  it('every param, witness, claim and decimal string of the S1 and S3 receipts stays inside the base subsets', () => {
     const texts: string[] = [];
     for (const receipt of RECEIPTS) {
       texts.push(receipt.claim, receipt.readAs);

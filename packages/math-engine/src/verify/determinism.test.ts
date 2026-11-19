@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { S1_FIXTURE_CALLS } from './fixtures/receipts';
+import { S1_FIXTURE_CALLS, S3_FIXTURE_CALLS } from './fixtures/receipts';
 import { verifyRoots } from './roots';
 import type { Receipt } from './types';
 
@@ -22,5 +22,11 @@ describe('P6: two calls with the same arguments give the same receipt', () => {
     expect(a.verdict).toBe(plain.verdict);
     const idsAndStatuses = (r: Receipt) => r.checks.map((c) => [c.checkId, c.status]);
     expect(idsAndStatuses(a)).toEqual(idsAndStatuses(plain));
+  });
+});
+
+describe('P6: each S3 verifier gives the same receipt twice', () => {
+  it.each(S3_FIXTURE_CALLS)('%s', (_name, run) => {
+    expect(stable(run())).toBe(stable(run()));
   });
 });

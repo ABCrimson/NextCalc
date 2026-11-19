@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { s1FixtureReceipts } from './fixtures/receipts';
+import { S3_FIXTURE_CALLS, s1FixtureReceipts } from './fixtures/receipts';
 import { verifyRoots } from './roots';
+import type { Receipt } from './types';
 
 const BACKSLASH = '\\';
 const FORBIDDEN = [BACKSLASH, '{', '}'];
 
-function strings(receipt: ReturnType<typeof s1FixtureReceipts>[number]['receipt']): string[] {
+/** The S1 fixture receipts and the S3 ones (final review G-4), each with its name. */
+const RECEIPTS: ReadonlyArray<{ readonly name: string; readonly receipt: Receipt }> = [
+  ...s1FixtureReceipts().map(({ call, receipt }) => ({ name: call.name, receipt })),
+  ...S3_FIXTURE_CALLS.map(([name, run]) => ({ name, receipt: run() })),
+];
+
+function strings(receipt: Receipt): string[] {
   const out: string[] = [receipt.claim, receipt.readAs];
   for (const check of receipt.checks) {
     for (const value of Object.values(check.params)) out.push(String(value));
@@ -26,10 +33,10 @@ function strings(receipt: ReturnType<typeof s1FixtureReceipts>[number]['receipt'
 
 describe('P9: params and witness fields are plain values', () => {
   it('no param, witness, claim or decimal string holds a backslash or a brace', () => {
-    for (const { call, receipt } of s1FixtureReceipts()) {
+    for (const { name, receipt } of RECEIPTS) {
       for (const s of strings(receipt)) {
-        expect({ name: call.name, s, bad: FORBIDDEN.some((c) => s.includes(c)) }).toEqual({
-          name: call.name,
+        expect({ name, s, bad: FORBIDDEN.some((c) => s.includes(c)) }).toEqual({
+          name,
           s,
           bad: false,
         });
@@ -38,7 +45,7 @@ describe('P9: params and witness fields are plain values', () => {
   });
 
   it('every param value is a string or a finite number', () => {
-    for (const { receipt } of s1FixtureReceipts()) {
+    for (const { receipt } of RECEIPTS) {
       for (const check of receipt.checks) {
         for (const value of Object.values(check.params)) {
           expect(
