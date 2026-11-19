@@ -550,10 +550,11 @@ describe('verifyRoots: rulings 34 to 36', () => {
 
   it('certifies continuity in one pass per cell: 40 claims on a 1003-node F read at most 1,800,000 node operand lists (ruling 40)', () => {
     // A work count, not a clock: the parsed relation is replaced by a copy whose every operand list
-    // (`args`) is a counting getter, so each visit of an inner node by any walk of the call counts
-    // once. 334 sin(x) terms give F 1003 nodes; each claim k*pi passes by rule (iii), which
-    // certifies the cell. One pass per cell reads 449,001 lists; the bound is 4 times that, rounded
-    // up. A walk that re-evaluates every node's subtree per cell (O(n^2)) reads 7,189,001.
+    // (`args`) is a counting getter, so every read of an operand list below F's root by any walk of
+    // the call counts once (a walk reads a node's list one to three times per visit). 334 sin(x)
+    // terms give F 1003 nodes; each claim k*pi passes by rule (iii), which certifies the cell. One
+    // pass per cell reads 449,001 lists; the bound is 4 times that, rounded up. A walk that
+    // re-evaluates every node's subtree per cell (O(n^2)) reads 7,189,001.
     let reads = 0;
     const counted = <T extends ExpressionNode>(node: T): T => {
       const copy = { ...node };
