@@ -3,7 +3,7 @@ import type { Classification, ViewId, ViewResult } from '@nextcalc/math-engine/i
 import type { Receipt, Verdict } from '@nextcalc/math-engine/verify';
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TRY_CHIP_INPUTS } from '@/lib/line/messages';
+import { TRY_CHIP_INPUTS, TRY_CHIPS_SHOWN } from '@/lib/line/messages';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { LineInput } from './line-input';
@@ -17,6 +17,9 @@ vi.mock('@/components/math/math', () => ({
   MathTex: ({ tex }: { tex: string }) => <span data-testid="tex">{tex}</span>,
   warmMathFont: vi.fn(),
 }));
+// No theme, so no plot: jsdom resolves no token colour (the plot engine's "Unrecognised colour" warning);
+// the views' plotting is views.test.tsx's.
+vi.mock('@/lib/plot/plot-theme', () => ({ usePlotTheme: () => null }));
 
 function receipt(verdict: Verdict): Receipt {
   return {
@@ -275,13 +278,15 @@ describe('WithheldNote (spec 4.3 Withheld)', () => {
 });
 
 describe('TryChips (spec 4.3 Empty)', () => {
-  it('offers the three inputs under their localized labels', () => {
+  it('offers the first two inputs under their localized labels; the third waits for the check view (S4)', () => {
     const onPick = vi.fn();
     renderWithIntl(<TryChips onPick={onPick} />);
     const chips = screen.getByTestId('line-try-chips').querySelectorAll('button[data-try-chip]');
-    expect([...chips].map((chip) => chip.getAttribute('data-try-chip'))).toEqual(['1', '2', '3']);
+    expect([...chips].map((chip) => chip.getAttribute('data-try-chip'))).toEqual(['1', '2']);
+    expect(TRY_CHIPS_SHOWN).toBe(2);
     expect(chips[0]).toHaveTextContent(en.line.tryChips['1'].label);
-    expect(chips[2]).toHaveTextContent(en.line.tryChips['3'].label);
+    expect(chips[1]).toHaveTextContent(en.line.tryChips['2'].label);
+    expect(screen.queryByText(en.line.tryChips['3'].label)).toBeNull();
     for (const [i, chip] of [...chips].entries()) {
       expect(chip).toHaveAttribute('type', 'button');
       fireEvent.click(chip);

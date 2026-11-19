@@ -40,7 +40,9 @@ export function useLineTranslator(): LineTranslator {
 }
 
 /** The try-chips of spec 4.3, the same in every locale; chip n is labelled by line.tryChips.<n>.label. */
-export const TRY_CHIP_INPUTS = ['x^3 - 3x^2 + 2x', 'sin(30)', 'x(x-1) ?= x^2 - x'] as const; // tryChips.1..3 (spec:1301)
+export const TRY_CHIP_INPUTS = ['x^3 - 3x^2 + 2x', 'sin(30)', 'x(x-1) ?= x^2 - x'] as const; // tryChips.1..3 (spec 4.3 Empty)
+/** How many try-chips the Line shows: the third needs the check view, which is S4's (spec 3.9.2 row 23). */
+export const TRY_CHIPS_SHOWN = 2;
 
 /** Every line key that no runtime list produces, relative to the namespace. */
 export const LINE_EXTRA_KEYS: readonly string[] = [
