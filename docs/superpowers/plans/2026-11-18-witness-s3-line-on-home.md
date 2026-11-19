@@ -23837,6 +23837,11 @@ export function KeypadDisclosure({ summary, children }: KeypadDisclosureProps): 
     setOpen(next);
   };
 
+  // overflow-x-clip: below about 400 px the calculator's two quick-action links (calculator.tsx,
+  // not edited here, ruling 92) are wider than the column; the home wrapper's overflow-hidden used
+  // to clip them, and it is gone (ruling 91), so a wrapper around the keypad alone clips them on the
+  // x axis, never the summary, whose focus ring is never clipped (spec 4.5). `clip` makes no scroll
+  // container, so the y axis and the keypad's portalled overlays are untouched.
   return (
     <details
       ref={detailsRef}
@@ -23846,8 +23851,12 @@ export function KeypadDisclosure({ summary, children }: KeypadDisclosureProps): 
       onToggle={onToggle}
       className="border-t border-border pt-4 mb-12"
     >
-      <summary className="cursor-pointer font-semibold text-foreground">{summary}</summary>
-      <KeypadScopeContext value={detailsRef}>{open ? children : null}</KeypadScopeContext>
+      <summary className="cursor-pointer rounded-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        {summary}
+      </summary>
+      <KeypadScopeContext value={detailsRef}>
+        {open ? <div className="overflow-x-clip">{children}</div> : null}
+      </KeypadScopeContext>
     </details>
   );
 }
