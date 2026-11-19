@@ -287,8 +287,29 @@ test.describe('S2 foundation (spec 6.2)', () => {
           await page.goto(route);
           await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
           await expect(page.locator('#main-content')).toBeVisible();
+          if (route === '/') {
+            // The example run (spec 4.3 Empty) settles only after hydration: wait for its graph
+            // and seal before the settle window, so the baseline never catches a half-drawn Line.
+            await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled', {
+              timeout: 20_000,
+            });
+          }
           await settleForAxe(page);
           await shot(page, `${slug(route)}-${scheme}-${viewport.name}.png`);
+          if (route === '/') {
+            const fullPage = test
+              .info()
+              .outputPath(`${slug(route)}-${scheme}-${viewport.name}-full-page.png`);
+            await page.screenshot({
+              path: fullPage,
+              fullPage: true,
+              animations: 'disabled',
+              caret: 'hide',
+            });
+            await test
+              .info()
+              .attach('full page, review only', { path: fullPage, contentType: 'image/png' });
+          }
         });
       }
 
@@ -459,6 +480,59 @@ test.describe('S2 foundation (spec 6.2)', () => {
       await expect(markdown).toHaveCSS('border-top-color', ring);
       await expect(markdown).toHaveCSS('background-color', paper);
       expect(field).not.toBe(ring);
+    });
+  }
+
+  for (const scheme of SCHEMES) {
+    for (const viewport of VIEWPORTS) {
+      test(`screenshot / typed 2x+3=7 ${scheme} ${viewport.name} (spec 6.3)`, async ({
+        context,
+        page,
+        baseURL,
+      }) => {
+        await useScheme(context, page, baseURL, scheme);
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        const line = page.getByTestId('line');
+        await expect(line).toHaveAttribute('data-line-status', 'settled', { timeout: 20_000 });
+        await page.locator('#line-input').fill('2x+3=7');
+        await expect(line).toHaveAttribute('data-example', 'false');
+        await expect(line).toHaveAttribute('data-line-status', 'settled', { timeout: 20_000 });
+        await settleForAxe(page);
+        await shot(page, `home-typed-${scheme}-${viewport.name}.png`);
+      });
+    }
+  }
+
+  for (const scheme of SCHEMES) {
+    test(`/plot preset chips are ruled, not elevated, ${scheme} (register T8-3, ruling 105 c)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/plot');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      const chips = page.locator('#main-content button[aria-label^="Load "][aria-pressed]');
+      const idle = chips.and(page.locator('[aria-pressed="false"]'));
+      await expect(idle.first()).toBeVisible();
+      await settleForAxe(page);
+      const rule = await tokenColour(page, 'var(--color-rule)');
+      const chip = idle.first();
+      await expect(chip).toHaveCSS('border-top-width', '1px');
+      await expect(chip).toHaveCSS('border-top-style', 'solid');
+      await expect(chip).toHaveCSS('box-shadow', 'none');
+      expect(await computed(chip, 'borderTopColor')).toBe(rule);
+      // The pressed chip draws its edge in ink (PresetChip's active state).
+      const label = await chip.getAttribute('aria-label');
+      await chip.click();
+      const pressed = page.locator(`#main-content button[aria-label="${label}"]`);
+      await expect(pressed).toHaveAttribute('aria-pressed', 'true');
+      const ink = await tokenColour(page, 'var(--color-foreground)');
+      // The chip transitions its colours (transition-all duration-200): poll, do not read once.
+      await expect.poll(() => computed(pressed, 'borderTopColor')).toBe(ink);
     });
   }
 
@@ -1125,6 +1199,9 @@ test.describe('S2 foundation (spec 6.2)', () => {
       expect(report.family).not.toBe('');
       expect(report.loadedFaces).toBeGreaterThan(0);
       expect(report.check).toBe(true);
+      await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled', {
+        timeout: 20_000,
+      });
       await settleForAxe(page);
       await shot(page, `${locale}-home-light-desktop.png`);
     });
