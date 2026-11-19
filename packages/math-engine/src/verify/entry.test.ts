@@ -128,6 +128,11 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
       ['(10^16 + 1) - 10^16', true],
       ['log10(100) + 0.000', true],
       ['sin(x)', true],
+      // Ruling 131: the 100-digit literal the WL-4 web case used to solve (stored as 1.2345678901234567e99).
+      [
+        'x - 1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890 = 0',
+        false,
+      ],
       // Ruling 113: a radix literal is never exact, in each form the parser reads; 0x20000000000001 is
       // stored as 2^53. A name or a product that only contains the prefix letters stays exact.
       ['0x20000000000001 - 0x20000000000000', false],

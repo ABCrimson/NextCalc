@@ -13366,6 +13366,11 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
       ['(10^16 + 1) - 10^16', true],
       ['log10(100) + 0.000', true],
       ['sin(x)', true],
+      // Ruling 131: the 100-digit literal the WL-4 web case used to solve (stored as 1.2345678901234567e99).
+      [
+        'x - 1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890 = 0',
+        false,
+      ],
       // Ruling 113: a radix literal is never exact, in each form the parser reads; 0x20000000000001 is
       // stored as 2^53. A name or a product that only contains the prefix letters stays exact.
       ['0x20000000000001 - 0x20000000000000', false],
@@ -14462,7 +14467,7 @@ literal, so its input changes and its expectation does not: replace
 (the claim `roots: [{ value: 1.2345678901234567e99 }]`, `complete: true`, the Proved wait and the three typesetting
 assertions stay). A literal with more digits than its float holds stays pinned Unverified in the engine by the
 roots case above (`x = 10000000000000001` and its siblings, 17 digits) and by the `literalsAreExact` table and
-properties of `entry.test.ts` (decimals of up to 40 digits, 20 before and 20 after the point, and of up to 25 digits); no engine case feeds a 100-digit literal.
+properties of `entry.test.ts` (decimals of up to 40 digits, 20 before and 20 after the point, and of up to 25 digits); the table case of `literalsAreExact` pins the 100-digit WL-4 equation itself (ruling 132).
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web components/calculator/solver-panel.test.tsx`
 Expected: PASS, the case reads Proved; no count moves (no case is added).
