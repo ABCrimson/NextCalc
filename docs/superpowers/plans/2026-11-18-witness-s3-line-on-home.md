@@ -20382,7 +20382,7 @@ Then, in `GraphView` (Task 19):
 The markers are ink, not a verdict colour (H7), and `graph-view.tsx` keeps raw-colour zero.
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/line apps/web/test/design`
-Expected: PASS: `views.test.tsx` `Tests  16 passed (16)` (Task 19's 10 and the six new cases), Task 18's
+Expected: PASS: `views.test.tsx` `Tests  16 passed (16)` (Task 19's 10 and the six new cases; the printed block holds a seventh since review finding R21-M2, lane C-minors, so a replay prints `Tests  17 passed (17)`), Task 18's
 `line.test.tsx` and `line-parts.test.tsx` unchanged and green; `raw-colour-ratchet`, `colour-evidence`,
 `series-tokens` and the other design tests stay green (no new key in `raw-colour-ratchet.json`, none removed).
 
@@ -21997,7 +21997,7 @@ describe('DerivativeView (spec 3.9.3 derivative row, 1162, acceptance 5)', () =>
 Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/line/views/views.test.tsx`
 Expected: FAIL: Vite reports `Failed to resolve import "./derivative-view" from
 "components/line/views/views.test.tsx"`; the file does not load, so Vitest prints `Test Files  1 failed (1)` and runs
-none of its cases (exit 1). Before this step the file holds 16 cases (Task 19's 10 and Task 21's 6).
+none of its cases (exit 1). Before this step the file holds 16 cases (Task 19's 10 and Task 21's 6; 17 on a replay of the printed blocks, with R21-M2's case).
 
 - [ ] **Step 7: Implement the component.** Create `apps/web/components/line/views/derivative-view.tsx`:
 
