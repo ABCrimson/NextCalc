@@ -15,6 +15,7 @@ import {
   type Receipt,
   type RootsClaim,
   type VerifyOptions,
+  verifyDerivative,
   verifyEvaluation,
   verifyRoots,
 } from '@nextcalc/math-engine/verify';
@@ -145,7 +146,16 @@ export function handleVerifyRequest(request: VerifyRequestMessage): LineEvent {
         const receipt = verifyEvaluation(stringArg(args, 'expression'), claimed, options);
         return { type: 'verify.result', id, receipt };
       }
-      // Task 22 adds 'differentiate'. 'graph' never gets a row: its claim is a closure.
+      case 'differentiate': {
+        const receipt = verifyDerivative(
+          stringArg(args, 'f'),
+          stringArg(args, 'claimed'),
+          stringArg(args, 'variable'),
+          options,
+        );
+        return { type: 'verify.result', id, receipt };
+      }
+      // 'graph' never gets a row: its claim is a closure.
       default:
         return { type: 'verify.error', id, error: `unsupported operation: ${operation}` };
     }

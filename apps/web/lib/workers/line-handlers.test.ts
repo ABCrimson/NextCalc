@@ -303,3 +303,38 @@ describe('handleVerifyRequest: the evaluate row (Task 13, E10)', () => {
     });
   });
 });
+
+describe("handleVerifyRequest: the 'differentiate' row (E10, Task 22)", () => {
+  it('answers verify.result with the verifyDerivative receipt', () => {
+    const event = handleVerifyRequest({
+      type: 'verify',
+      id: 'd1',
+      operation: 'differentiate',
+      args: { f: 'x^3 - 3x^2 + 2x', claimed: '3*x^2 - 6*x + 2', variable: 'x' },
+      options: { budgetMs: 10_000 },
+    });
+    expect(event.type).toBe('verify.result');
+    if (event.type !== 'verify.result') return;
+    expect(event.id).toBe('d1');
+    expect(event.receipt).toMatchObject({
+      operation: 'differentiate',
+      verdict: 'proved',
+      input: { f: 'x^3 - 3x^2 + 2x', variable: 'x' },
+    });
+  });
+
+  it('refutes a wrong polynomial derivative on the worker path too', () => {
+    const event = handleVerifyRequest({
+      type: 'verify',
+      id: 'd2',
+      operation: 'differentiate',
+      args: { f: 'x^2', claimed: '2*x + 1', variable: 'x' },
+      options: { budgetMs: 10_000 },
+    });
+    expect(event).toMatchObject({
+      type: 'verify.result',
+      id: 'd2',
+      receipt: { verdict: 'refuted' },
+    });
+  });
+});
