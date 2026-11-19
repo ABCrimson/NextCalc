@@ -16579,6 +16579,30 @@ describe('readPlotTheme', () => {
     vi.unstubAllGlobals();
   });
 
+  it('reads each token, not the one before it, when every element transitions colour (reduced motion)', () => {
+    // globals.css under prefers-reduced-motion gives every element `transition-duration: 0.01ms`, and
+    // `transition-property` defaults to `all`: a colour change then starts a transition, and
+    // getComputedStyle returns its start value (the colour computed before the change) until it ends.
+    // The stub models that for a probe whose inline transition-property is not `none`.
+    const started = new WeakMap<Element, string>();
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      if (!(element instanceof HTMLElement)) throw new Error('readPlotTheme probes an HTMLElement');
+      const style = element.style;
+      const token = /var\((--[a-z0-9-]+)\)/.exec(style.color)?.[1] ?? '';
+      const own = token === PLOT_TOKENS.paper ? 'rgb(250, 250, 247)' : 'rgb(1, 2, 3)';
+      const previous = started.get(element);
+      const colour = previous !== undefined && style.transitionProperty !== 'none' ? previous : own;
+      started.set(element, colour);
+      // The stub hands back only the one property readPlotTheme reads.
+      return { color: colour } as CSSStyleDeclaration;
+    });
+    const theme = readPlotTheme(document.body, FONTS);
+    expect(theme.paper).toBe('rgb(250, 250, 247)');
+    expect(theme.grid).toBe('rgb(1, 2, 3)');
+    expect(theme.axisInk).toBe('rgb(1, 2, 3)');
+    expect(theme.series[0]).toBe('rgb(1, 2, 3)');
+  });
+
   it('reads the dark scheme from the <html> attribute lib/theme.ts paints', () => {
     stubComputed(() => 'rgb(0, 0, 0)');
     document.documentElement.setAttribute('data-theme', 'dark');
@@ -16596,7 +16620,11 @@ describe('usePlotTheme', () => {
 
   it('re-resolves when the scheme attribute flips, without a reload (acceptance 9)', async () => {
     stubComputed((token, scheme) =>
-      token === PLOT_TOKENS.paper ? (scheme === 'dark' ? 'rgb(20, 22, 30)' : 'rgb(250, 250, 248)') : 'rgb(0, 0, 0)',
+      token === PLOT_TOKENS.paper
+        ? scheme === 'dark'
+          ? 'rgb(20, 22, 30)'
+          : 'rgb(250, 250, 248)'
+        : 'rgb(0, 0, 0)',
     );
     const { result, unmount } = renderHook(() => usePlotTheme());
     await waitFor(() => expect(result.current?.paper).toBe('rgb(250, 250, 248)'));
@@ -17282,7 +17310,7 @@ that landed before this one in the run's order, Task 16 in the frame's order):
 - Lint: `Checked <previous + 6> files in …. No fixes applied.`, exit 0 (N = 6: the six created files; the
   ratchet JSON and `Plot2D.tsx` are edits).
 - Types, tests, build: `Tasks:    21 successful, 21 total` (unchanged); web `Test Files  <previous + 4> passed
-  (<previous + 4>)`, `Tests  <previous + 15> passed (<previous + 15>)` (N = 4 files, 15 tests: 7 + 2 + 4 + 2);
+  (<previous + 4>)`, `Tests  <previous + 15> passed (<previous + 15>)` (N = 4 files, 15 tests: 7 + 2 + 4 + 2; one more case since lane D1-blank, commit 81b2d9e: +1 web and +1 coverage);
   math-engine + 0 and plot-engine + 0 (this task adds no test there).
 - Coverage: `Test Files  <previous + 4> passed (<previous + 4>)`, `Tests  <previous + 15> passed | 2 expected fail
   (<previous + 15 + 2>)`; the glob thresholds (`vitest.config.ts:231-239`, web 71/66/61/69) are enforced by the
