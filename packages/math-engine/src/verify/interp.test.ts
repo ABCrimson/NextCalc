@@ -43,6 +43,35 @@ const at = (s: string, x?: number, ctx: (v: InterpContext['vars']) => InterpCont
 const relClose = (a: number, b: number, tol: number) =>
   Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
 
+/**
+ * A work count, not a clock (the ruling 40 case of roots.test.ts, commits de9450c and f7788dd): a copy
+ * of `ast` whose every operand list (`args`) is a counting getter, so `reads()` counts each read of an
+ * operand list by any walk of the copy. A read past `limit` throws, so a walk that re-evaluates
+ * subtrees exponentially fails at once instead of running for minutes.
+ */
+function countedCopy(
+  ast: ExpressionNode,
+  limit: number,
+): { readonly ast: ExpressionNode; readonly reads: () => number } {
+  let reads = 0;
+  const counted = <T extends ExpressionNode>(node: T): T => {
+    const copy = { ...node };
+    const args = node.args?.map(counted);
+    if (args !== undefined) {
+      Object.defineProperty(copy, 'args', {
+        enumerable: true,
+        get: () => {
+          reads += 1;
+          if (reads > limit) throw new Error(`more than ${limit} operand-list reads`);
+          return args;
+        },
+      });
+    }
+    return copy;
+  };
+  return { ast: counted(ast), reads: () => reads };
+}
+
 /** True when some proper subtree of `ast` is non-finite at `x` in both evalReal and mathjs. */
 function sharedNonFiniteProperSubtree(ast: ExpressionNode, x: number): boolean {
   return (ast.args ?? []).some((child) => {
@@ -586,19 +615,19 @@ describe('nonFiniteCause (3.8)', () => {
   });
 
   it('tests a long sum of underflowed terms for underflow in polynomial time (ruling 16)', () => {
-    // Revision ruling 8 forbids real-clock tests that hang on a time budget; this one times only our
-    // own call, with a generous bound: an underflow test that recurses twice per operand takes
-    // minutes on this 30-term chain (2.5 to 4 s already at 22 terms), the fixed one milliseconds.
+    // Revision ruling 8 forbids real-clock tests that hang on a time budget; this one counts the
+    // operand lists our own call reads: an underflow test that recurses twice per operand reads
+    // exponentially many on this 30-term chain; the memoised one reads 304, and the bound is 4 times
+    // that, rounded up.
     const n = 30;
     const terms = [
       ...Array.from({ length: n / 2 }, () => '+ exp(-745)'),
       ...Array.from({ length: n / 2 }, () => '- exp(-745)'),
     ];
-    const ast = parse(`ln(0 ${terms.join(' ')})`);
-    const start = performance.now();
-    const c = nonFiniteCause(ast, rad({ x: 0 }));
-    const elapsed = performance.now() - start;
-    expect(elapsed).toBeLessThan(1000);
+    const counted = countedCopy(parse(`ln(0 ${terms.join(' ')})`), 1_300);
+    const c = nonFiniteCause(counted.ast, rad({ x: 0 }));
+    expect(counted.reads()).toBeGreaterThan(0); // the counted copy is the AST the call walks
+    expect(counted.reads()).toBeLessThanOrEqual(1_300);
     expect(c).not.toBe('pole');
     expect(c).not.toBe('domain');
   });
@@ -892,18 +921,18 @@ describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 an
     expect(under('sin(x)', 0)).toBe(false);
     // Math.SQRT2 is the float 1.4142135623730951: x^2 - 2 is 4.4e-16 there, far above 2^-1022.
     expect(under('x^2 - 2', Math.SQRT2)).toBe(false);
-    // Bounded (ruling 16's pattern, timing only our own call): one evaluation per node, so the
-    // 30-term chain of underflowed terms finishes in milliseconds.
+    // Bounded (ruling 16's pattern, counting the operand lists our own call reads): one evaluation
+    // per node, so the 30-term chain of underflowed terms reads 182 lists; the bound is 4 times that,
+    // rounded up.
     const n = 30;
     const terms = [
       ...Array.from({ length: n / 2 }, () => '+ exp(-745)'),
       ...Array.from({ length: n / 2 }, () => '- exp(-745)'),
     ];
-    const ast = parse(`ln(0 ${terms.join(' ')})`);
-    const start = performance.now();
-    const flagged = underflowsAnywhere(ast, rad({ x: 0 }));
-    const elapsed = performance.now() - start;
-    expect(elapsed).toBeLessThan(1000);
+    const counted = countedCopy(parse(`ln(0 ${terms.join(' ')})`), 730);
+    const flagged = underflowsAnywhere(counted.ast, rad({ x: 0 }));
+    expect(counted.reads()).toBeGreaterThan(0); // the counted copy is the AST the call walks
+    expect(counted.reads()).toBeLessThanOrEqual(730);
     expect(flagged).toBe(true);
   });
 
