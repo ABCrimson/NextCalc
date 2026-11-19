@@ -3,9 +3,10 @@
 /**
  * The one place a plot reads CSS colour tokens (ruling 98, spec 5.6). The plot engine takes the
  * result as a PlotThemeSpec and never reads the DOM. A custom property computes to its unresolved
- * light-dark text (spec:1578), so each token is set as the `color` of a hidden probe and read back
- * through getComputedStyle, then normalised to the rgb/rgba form by the engine's own parseColor and
- * rgbaToString; a colour parseColor cannot read is painted on a 1x1 canvas and read back.
+ * light-dark text (spec:1578), so each token is set as the `color` of a hidden probe that never
+ * transitions and read back through getComputedStyle, then normalised to the rgb/rgba form by the
+ * engine's own parseColor and rgbaToString; a colour parseColor cannot read is painted on a 1x1
+ * canvas and read back.
  * `usePlotTheme` re-resolves when lib/theme.ts paints a new scheme, when the OS scheme changes and
  * once the web fonts have loaded, so a canvas follows the toggle without a reload (acceptance 9).
  * @module lib/plot/plot-theme
@@ -76,6 +77,11 @@ export function readPlotTheme(element: Element, fonts: PlotFonts): PlotThemeSpec
   probe.style.position = 'absolute';
   probe.style.visibility = 'hidden';
   probe.style.pointerEvents = 'none';
+  // Each read changes the probe's colour. Under prefers-reduced-motion globals.css gives every
+  // element a 0.01 ms transition-duration and transition-property defaults to `all`, so the change
+  // would start a transition and getComputedStyle would return its start value: the token read
+  // before (every token after the paper would read as paper). The probe never transitions.
+  probe.style.transitionProperty = 'none';
   element.append(probe);
   try {
     const read = (token: string): string => resolveToken(probe, token);

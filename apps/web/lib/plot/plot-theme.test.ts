@@ -68,6 +68,29 @@ describe('readPlotTheme', () => {
     vi.unstubAllGlobals();
   });
 
+  it('reads each token, not the one before it, when every element transitions colour (reduced motion)', () => {
+    // globals.css under prefers-reduced-motion gives every element `transition-duration: 0.01ms`, and
+    // `transition-property` defaults to `all`: a colour change then starts a transition, and
+    // getComputedStyle returns its start value (the colour computed before the change) until it ends.
+    // The stub models that for a probe whose inline transition-property is not `none`.
+    const started = new WeakMap<Element, string>();
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const style = (element as HTMLElement).style;
+      const token = /var\((--[a-z0-9-]+)\)/.exec(style.color)?.[1] ?? '';
+      const own = token === PLOT_TOKENS.paper ? 'rgb(250, 250, 247)' : 'rgb(1, 2, 3)';
+      const previous = started.get(element);
+      const colour = previous !== undefined && style.transitionProperty !== 'none' ? previous : own;
+      started.set(element, colour);
+      // The stub hands back only the one property readPlotTheme reads.
+      return { color: colour } as CSSStyleDeclaration;
+    });
+    const theme = readPlotTheme(document.body, FONTS);
+    expect(theme.paper).toBe('rgb(250, 250, 247)');
+    expect(theme.grid).toBe('rgb(1, 2, 3)');
+    expect(theme.axisInk).toBe('rgb(1, 2, 3)');
+    expect(theme.series[0]).toBe('rgb(1, 2, 3)');
+  });
+
   it('reads the dark scheme from the <html> attribute lib/theme.ts paints', () => {
     stubComputed(() => 'rgb(0, 0, 0)');
     document.documentElement.setAttribute('data-theme', 'dark');

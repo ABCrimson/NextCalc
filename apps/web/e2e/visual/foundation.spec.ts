@@ -225,6 +225,39 @@ async function computed(locator: Locator, property: 'borderTopColor' | 'backgrou
   return locator.evaluate((el, key) => getComputedStyle(el)[key], property);
 }
 
+/**
+ * Only the canvas pixels are painted while a census screenshot is taken: the tick labels, axis
+ * names and toolbar are DOM laid over the canvas box, and the canvas's own border is drawn by CSS;
+ * either would count as ink on a blank canvas.
+ */
+const CANVAS_ONLY =
+  '* { visibility: hidden !important; } canvas { visibility: visible !important; border-color: transparent !important; }';
+
+/** The share of a screenshot's pixels that differ from its first pixel by more than 24 in a channel. */
+async function inkedFraction(page: Page, png: Buffer): Promise<number> {
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('no 2d canvas');
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const [r0 = 0, g0 = 0, b0 = 0] = data;
+    let inked = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const differs =
+        Math.abs((data[i] ?? 0) - r0) > 24 ||
+        Math.abs((data[i + 1] ?? 0) - g0) > 24 ||
+        Math.abs((data[i + 2] ?? 0) - b0) > 24;
+      if (differs) inked += 1;
+    }
+    return inked / (data.length / 4);
+  }, png.toString('base64'));
+}
+
 test.describe('S2 foundation (spec 6.2)', () => {
   test.skip(
     ({ browserName, isMobile }) => browserName !== 'chromium' || isMobile,
@@ -280,6 +313,32 @@ test.describe('S2 foundation (spec 6.2)', () => {
       await page.locator('details:has(li[data-check]) > summary').click();
       await settleForAxe(page);
       expect(await severeViolations(page)).toEqual([]);
+    });
+
+    test(`/plot ${scheme} under reduced motion: the canvas holds ink and the two swatches differ`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      // Reduced motion from the first paint: globals.css then gives every element a 0.01 ms
+      // transition, which the plot token probe (lib/plot/plot-theme.ts) must not read through.
+      await useScheme(context, page, baseURL, scheme);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/plot');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      // A swatch input exists once the token theme has resolved (FunctionInput functionSwatchHex).
+      const swatches = page.locator('#main-content input[type="color"]');
+      await expect(swatches).toHaveCount(2);
+      // Series 1 and 2 have different tokens; read through a transition both are the paper colour.
+      const values = await swatches.evaluateAll((els) =>
+        els.map((el) => (el instanceof HTMLInputElement ? el.value : '')),
+      );
+      expect(new Set(values).size).toBe(2);
+      // The renderer draws into the last canvas of the plot (a spent one keeps its place before it).
+      const canvas = page.locator('#main-content canvas').last();
+      await expect
+        .poll(async () => inkedFraction(page, await canvas.screenshot({ style: CANVAS_ONLY })))
+        .toBeGreaterThan(0.005);
     });
 
     test(`/solver hairlines are the rule token and the card dot ink-muted, ${scheme} (Task 2 review)`, async ({
