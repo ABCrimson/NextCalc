@@ -1,14 +1,14 @@
 /** Plot2D draws from the token theme, re-renders on a scheme flip, dashes each series. */
 import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
 import { seriesDash } from '@nextcalc/plot-engine';
-import type { IRenderer } from '@nextcalc/plot-engine/types';
 import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
+import type { IRenderer, PlotConfig } from '@nextcalc/plot-engine/types';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLOT_TOKENS } from '@/lib/plot/plot-theme';
 import { Plot2D } from './Plot2D';
 
-const renderMock = vi.fn();
+const renderMock = vi.fn<(config: PlotConfig) => void>();
 
 function fakeRenderer(canvas: HTMLCanvasElement): IRenderer {
   return {
@@ -64,7 +64,12 @@ function config(over: Partial<Plot2DCartesianConfig> = {}): Plot2DCartesianConfi
   };
 }
 
-const lastConfig = () => renderMock.mock.calls.at(-1)?.[0] as Plot2DCartesianConfig;
+/** The config of the latest render call; throws (so a waitFor retries) until a Cartesian one exists. */
+function lastConfig(): Plot2DCartesianConfig {
+  const cfg = renderMock.mock.calls.at(-1)?.[0];
+  if (cfg?.type !== '2d-cartesian') throw new Error('no 2d-cartesian render yet');
+  return cfg;
+}
 
 beforeEach(() => {
   renderMock.mockClear();
