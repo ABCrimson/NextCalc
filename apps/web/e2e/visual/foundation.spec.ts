@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { settleForAxe } from '../a11y-settle';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from '../auth-state';
+import { CANVAS_ONLY, inkedFraction } from '../canvas-ink';
 import { DB_TAG } from '../database';
 import { localeMessage, message, messagePattern } from '../messages';
 import { en } from '../nav-locators';
@@ -223,39 +224,6 @@ function intersects(a: Box, b: Box): boolean {
 
 async function computed(locator: Locator, property: 'borderTopColor' | 'backgroundColor') {
   return locator.evaluate((el, key) => getComputedStyle(el)[key], property);
-}
-
-/**
- * Only the canvas pixels are painted while a census screenshot is taken: the tick labels, axis
- * names and toolbar are DOM laid over the canvas box, and the canvas's own border is drawn by CSS;
- * either would count as ink on a blank canvas.
- */
-const CANVAS_ONLY =
-  '* { visibility: hidden !important; } canvas { visibility: visible !important; border-color: transparent !important; }';
-
-/** The share of a screenshot's pixels that differ from its first pixel by more than 24 in a channel. */
-async function inkedFraction(page: Page, png: Buffer): Promise<number> {
-  return page.evaluate(async (base64) => {
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('no 2d canvas');
-    context.drawImage(bitmap, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const [r0 = 0, g0 = 0, b0 = 0] = data;
-    let inked = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const differs =
-        Math.abs((data[i] ?? 0) - r0) > 24 ||
-        Math.abs((data[i + 1] ?? 0) - g0) > 24 ||
-        Math.abs((data[i + 2] ?? 0) - b0) > 24;
-      if (differs) inked += 1;
-    }
-    return inked / (data.length / 4);
-  }, png.toString('base64'));
 }
 
 test.describe('S2 foundation (spec 6.2)', () => {

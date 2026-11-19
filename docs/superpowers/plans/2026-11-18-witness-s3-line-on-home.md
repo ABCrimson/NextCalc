@@ -660,6 +660,7 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/e2e/share.spec.ts | Change | the share case opens the Keypad disclosure and focuses a keypad key before typing (E19); runs only in `chromium-auth` with a test database (`playwright.config.ts:38-42`) | 27 |
 | W/e2e/line.spec.ts | Add | the 6.3 E2E rows, acceptance 1, 2, 6, 7, 12, the status-region row, R10 (WebGPU Graph view not blank) and R13 (the Line grows) cases | 28 |
 | W/e2e/messages.ts | Change | `lineText` helper reading `line.*` from `messages/en.json` | 28 |
+| W/e2e/canvas-ink.ts | Add | `CANVAS_ONLY` and `inkedFraction`, the canvas ink census moved out of `visual/foundation.spec.ts` (lane D2-pre, ruling 140); `line.spec.ts`'s R10 case imports it and defines no census of its own (28) | lane D2-pre, 28 |
 | .github/workflows/ci.yml | Change | `line-e2e` job: chromium `line.spec.ts` plus the axe cases (28); performance spec (30) | 28, 30 |
 | W/e2e/math-parity.spec.ts | Add | spec 5.3 parity corpus per engine, the missing-glyph sentinel (R14) | 29 |
 | W/e2e/math-parity.spec.ts-snapshots/*-{chromium,firefox,webkit}-win32.png (the engines that ran locally) | Add | one parity baseline per corpus expression per engine (spec 5.3 parity (a), ruling 99; Playwright's default snapshot path, no `snapshotPathTemplate` in `playwright.config.ts`) | 29 |
@@ -2534,7 +2535,8 @@ report.
   `W/components/line/views/graph-view.tsx` is not edited: a blank R10 canvas is a stop-and-report outcome (ruling
   108 o).
 - **Tier:** integration. **Depends on:** 27.
-- **Interfaces:** Consumes E18, E16. Produces the CI job (T30 extends it).
+- **Interfaces:** Consumes E18, E16, and `CANVAS_ONLY`, `inkedFraction` from `W/e2e/canvas-ink.ts` (lane D2-pre,
+  ruling 140; R10's canvas ink census). Produces the CI job (T30 extends it).
 - **Tests this task owns:** E1-E7 verbatim from spec:1750 (the E2E row; Y1 and Y2 are the A11y row, spec:1749) (chromium and firefox locally: `e2e-run.sh t28
   e2e/line.spec.ts --project=firefox`; webkit if `pnpm.exe exec playwright install webkit` succeeds, else CI only,
   ruling 99); R10 (a chromium case with WebGPU enabled asserts the example Graph view canvas is not blank; if it is,
@@ -24260,12 +24262,13 @@ E18, E19." -m "<the executing model's Co-Authored-By trailer>"
 **Files:**
 - Create: `apps/web/e2e/line.spec.ts`
 - Modify: `apps/web/e2e/messages.ts` (one export, `lineText`), `.github/workflows/ci.yml` (a `line-e2e` job after `smoke`)
-- Not modified: `apps/web/components/line/views/graph-view.tsx` (a blank R10 canvas is a stop-and-report outcome, ruling 108 o; Step 6)
+- Not modified: `apps/web/components/line/views/graph-view.tsx` (a blank R10 canvas is a stop-and-report outcome, ruling 108 o; Step 6); `apps/web/e2e/canvas-ink.ts` (lane D2-pre, ruling 140: R10 imports its `CANVAS_ONLY` and `inkedFraction`, the census `visual/foundation.spec.ts` uses, and defines none of its own)
 
 **Tier:** integration
 
 **Interfaces:**
 - Consumes: the E18 hooks of Tasks 18, 19, 21 and 27 (`data-testid="line"` with `data-line-status` and `data-example`; `#line-input`; `#line-status`; `line-example`; `line-read-as` with `data-rewrite-reason`; `line-error` with `data-error-code`; `line-assumptions` with `data-assumption`; `line-views` items `li[data-view-id][data-verdict]`; `[data-view-id="graph"] canvas`; `graph-markers` with `data-markers`; `[data-view-id="roots"] [data-root]`; `line-withheld` items `data-withheld-view`/`data-withheld-reason`); the E16 English texts through `messages/en.json`; the home of Task 27 (the example run settles only after hydration).
+- Consumes: `CANVAS_ONLY`, `inkedFraction` (lane D2-pre, `e2e/canvas-ink.ts`).
 - Produces (used by Task 30, which adds a step to it): the `line-e2e` job of `.github/workflows/ci.yml`; `lineText(key, values?)` in `apps/web/e2e/messages.ts`:
 
 ```ts
@@ -24276,7 +24279,7 @@ export function lineText(key: string, values?: Readonly<Record<string, string | 
 Rows this task owns (frame section F, row ids of H2): E1-E7, Y1 (re-run of the existing axe cases), Y2, the browser halves of acceptance 1, 2, 6, 7, 11 and 12, R10, R13, and the home half of register item T8-1 (the install prompt). Not here: the /plot halves of T8-1 and T8-3 (Task 31); the solved-state axe row (carry A6: it already exists at `foundation.spec.ts:242`, no new row).
 
 - [ ] **Step 1: Read first (spec 0.3), then install webkit.**
-  Re-read, from disk, before writing anything: `apps/web/playwright.config.ts` (projects :63-97: `chromium`, `firefox`, `webkit` take every spec but `mobile.spec`; `retries: 2`, `workers: 2` only under `CI`, :50-51; no `snapshotPathTemplate`); `apps/web/e2e/messages.ts` (69 lines; `message`, `messagePattern`, `localeMessage`; plain `{name}` substitution, no ICU plural); `apps/web/e2e/visual/foundation.spec.ts:204-259` (the describe-level chromium skip that this spec must NOT copy, the `axe <route> <scheme>` cases :228-240 and `axe /solver solved` :242-259); `.github/workflows/ci.yml:126-193` (the `smoke` job, whose setup steps and action pins the new job copies byte for byte); `.claude/run/2026-11-16/bin/e2e-run.sh` (it always passes `--project=chromium`, then your arguments; extra projects come from `--project=firefox` / `--project=webkit`; its summary line is printed under the name `chromium` even when the JSON holds several projects); the Task 18, 19, 21, 23 and 27 components as landed (`components/line/*.tsx`, `components/line/views/*.tsx`, `app/[locale]/page.tsx`, `_components/home-line.tsx`): confirm every E18 hook this spec reads exists with the attribute values of frame E18 and stop and report a missing one (never add a hook from this task); `components/install-pwa.tsx:86-107` (the `beforeinstallprompt` listener: `preventDefault`, then `setShowInstall(!wasDismissedRecently())`) and `:154-173` (the `<aside aria-labelledby="install-pwa-title">` whose first child `div` carries `border` and `shadow-overlay`); `lib/graphql/client.ts:103-114` (the GraphQL endpoint is the same-origin `/api/graphql`, so "an API route or the GraphQL endpoint" is every path under `/api/`).
+  Re-read, from disk, before writing anything: `apps/web/playwright.config.ts` (projects :63-97: `chromium`, `firefox`, `webkit` take every spec but `mobile.spec`; `retries: 2`, `workers: 2` only under `CI`, :50-51; no `snapshotPathTemplate`); `apps/web/e2e/messages.ts` (69 lines; `message`, `messagePattern`, `localeMessage`; plain `{name}` substitution, no ICU plural); `apps/web/e2e/canvas-ink.ts` (lane D2-pre: `CANVAS_ONLY` and `inkedFraction`, the canvas ink census R10 imports); `apps/web/e2e/visual/foundation.spec.ts:204-259` (the describe-level chromium skip that this spec must NOT copy, the `axe <route> <scheme>` cases :228-240 and `axe /solver solved` :242-259); `.github/workflows/ci.yml:126-193` (the `smoke` job, whose setup steps and action pins the new job copies byte for byte); `.claude/run/2026-11-16/bin/e2e-run.sh` (it always passes `--project=chromium`, then your arguments; extra projects come from `--project=firefox` / `--project=webkit`; its summary line is printed under the name `chromium` even when the JSON holds several projects); the Task 18, 19, 21, 23 and 27 components as landed (`components/line/*.tsx`, `components/line/views/*.tsx`, `app/[locale]/page.tsx`, `_components/home-line.tsx`): confirm every E18 hook this spec reads exists with the attribute values of frame E18 and stop and report a missing one (never add a hook from this task); `components/install-pwa.tsx:86-107` (the `beforeinstallprompt` listener: `preventDefault`, then `setShowInstall(!wasDismissedRecently())`) and `:154-173` (the `<aside aria-labelledby="install-pwa-title">` whose first child `div` carries `border` and `shadow-overlay`); `lib/graphql/client.ts:103-114` (the GraphQL endpoint is the same-origin `/api/graphql`, so "an API route or the GraphQL endpoint" is every path under `/api/`).
   Spec lines the cases transcribe: spec:1750 (E2E row), :1749 (A11y row), acceptance 1, 2, 6, 7, 11, 12 (spec:1756-1767), R10 (spec:2194), R13 (spec:2197), 4.3 Keyboard and Status line, 4.5 Live regions.
   Then install the webkit build the installed Playwright wants (ruling 99; judgment call I10 approved it; webkit-2395 is missing on this host, tests-e2e-ci map section 2):
 
@@ -24291,6 +24294,7 @@ pnpm.exe --filter @nextcalc/web exec playwright install webkit
 
 ```ts
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { CANVAS_ONLY, inkedFraction } from './canvas-ink';
 import { lineText, message, messagePattern } from './messages';
 
 /**
@@ -24339,34 +24343,6 @@ async function expectOnlyShownVerdicts(page: Page): Promise<void> {
     .locator('li[data-view-id]')
     .evaluateAll((items) => items.map((item) => item.getAttribute('data-verdict')));
   for (const verdict of verdicts) expect(SHOWN_VERDICTS).toContain(verdict);
-}
-
-/**
- * Fraction of a PNG's pixels that differ from its top-left pixel by more than 24 in a channel.
- * The PNG is decoded through a Blob and createImageBitmap, which no img-src policy governs.
- */
-async function inkedFraction(page: Page, png: Buffer): Promise<number> {
-  return page.evaluate(async (base64) => {
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('no 2d canvas');
-    context.drawImage(bitmap, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const [r0 = 0, g0 = 0, b0 = 0] = data;
-    let inked = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const differs =
-        Math.abs((data[i] ?? 0) - r0) > 24 ||
-        Math.abs((data[i + 1] ?? 0) - g0) > 24 ||
-        Math.abs((data[i + 2] ?? 0) - b0) > 24;
-      if (differs) inked += 1;
-    }
-    return inked / (data.length / 4);
-  }, png.toString('base64'));
 }
 
 test.describe('the Line on home (spec 6.3)', () => {
@@ -24587,8 +24563,12 @@ test.describe('the Line on home (spec 6.3)', () => {
       await expect(canvas).toBeVisible(RUN_TIMEOUT);
       // Visible on the mount frame; the renderer initializes asynchronously before its first draw
       // (Plot2D.tsx:233-237), so the screenshot is polled until it holds ink or the timeout ends.
+      // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank canvas.
       await expect
-        .poll(async () => inkedFraction(page, await canvas.screenshot()), RUN_TIMEOUT)
+        .poll(
+          async () => inkedFraction(page, await canvas.screenshot({ style: CANVAS_ONLY })),
+          RUN_TIMEOUT,
+        )
         .toBeGreaterThan(0.005);
     } finally {
       await browser.close();
@@ -24612,6 +24592,8 @@ test.describe('the Line on home (spec 6.3)', () => {
   });
 });
 ```
+
+  R10 reads the canvas through `CANVAS_ONLY` (lane D2-pre, ruling 140) because a bare `canvas.screenshot()` cannot see a blank canvas: on home at 1280x800, a Graph view canvas left blank (every token read as the paper, lane D1-blank's mechanism) measured 0.0170 bare, above the 0.005 threshold, against 0.0344 drawn, while with `CANVAS_ONLY` blank measured 0.0000 and drawn 0.0184, which clears 0.005 by 3.7x, so the threshold stays.
 
   Ruling 108 n: the install prompt is an overlay and keeps `shadow-overlay` (`components/install-pwa.tsx:173` `border ... shadow-overlay`; `styles/tokens.css:87` `--shadow-overlay`; spec:1440 "elevation: overlays only", spec:1697 "overlays (popovers, tooltips), which get `shadow-overlay`"), so the T8-1 case asserts the overlay elevation (a computed `box-shadow` that is not `none`) and the 1 px border, never `box-shadow: none`; `install-pwa.tsx` is not edited.
 
