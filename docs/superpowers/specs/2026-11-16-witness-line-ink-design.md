@@ -51,7 +51,7 @@ The rulings of the S1 final whole-branch review and of its fresh-eyes re-review 
 
 ### 0.4 External APIs this spec relies on (graded)
 
-Grade **A** means verified in the installed package at the file named (2026-11-16; the `next` rows and the Playwright row re-read at the pins shown on 2026-11-18). Grade **V** means verify at implementation; do not ship on this spec's word.
+Grade **A** means verified in the installed package at the file named (2026-11-16; the `next` rows re-read at the pins shown on 2026-11-18, the Playwright row on 2026-11-19). Grade **V** means verify at implementation; do not ship on this spec's word.
 
 | API | Installed version | Grade | Where, or what to check |
 |---|---|---|---|
