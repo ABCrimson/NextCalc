@@ -10214,6 +10214,24 @@ describe('ComputeManager: the Line protocol (spec 4.1, ruling 97)', () => {
     expectTypeOf<Options>().not.toHaveProperty('now');
     expectTypeOf<Options>().toHaveProperty('budgetMs');
   });
+
+  it('a run whose worker crashes resolves timeout at once, and its successor is not recycled', async () => {
+    using manager = new ComputeManager();
+    lastWorker().emit({ type: 'ready' });
+    const handle = manager.runLine('2+3', { angleUnit: 'rad' }, () => {});
+    let outcome: unknown;
+    void handle.done.then((value) => {
+      outcome = value;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    lastWorker().fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome).toBe('timeout');
+    await vi.advanceTimersByTimeAsync(100);
+    lastWorker().emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(FakeWorker.instances).toHaveLength(2);
+  });
 });
 ```
 
@@ -10223,7 +10241,7 @@ describe('ComputeManager: the Line protocol (spec 4.1, ruling 97)', () => {
   the fake worker answers with `verify.error`; no evaluate verifier is called.
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/lib/workers/compute-manager.test.ts`
-Expected: FAIL (exit 1): `Tests  11 failed | 8 passed (19)`. The eleven behavioural cases fail with
+Expected: FAIL (exit 1): `Tests  12 failed | 8 passed (20)`. The twelve behavioural cases fail with
 `TypeError: manager.runLine is not a function` or `TypeError: manager.verify is not a function`; the seven
 existing cases pass, and so does the type case at runtime (`expectTypeOf` is a no-op when the test runs; its red
 is `tsc`: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web` reports `Property 'verify' does not exist on
@@ -10624,7 +10642,7 @@ export class ComputeManager {
 - [ ] **Step 4: Verify and commit.**
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/lib/workers/compute-manager.test.ts apps/web/lib/workers/line-handlers.test.ts apps/web/lib/workers/compute.worker.test.ts apps/web/lib/stores/calculator-store.test.ts`
-Expected: PASS (exit 0): `Test Files  4 passed (4)`; `compute-manager.test.ts` 19 cases (7 kept + 12 new), the
+Expected: PASS (exit 0): `Test Files  4 passed (4)`; `compute-manager.test.ts` 20 cases (7 kept + 13 new), the
 Task 9 files unchanged, `calculator-store.test.ts` unchanged (its `{ evaluate }` mock still satisfies the store).
 
 Run: `pnpm.exe exec biome check --write apps/web/lib/workers/compute-manager.ts apps/web/lib/workers/compute-manager.test.ts`, then the same paths with `pnpm.exe exec biome check --error-on-warnings`
@@ -10639,9 +10657,9 @@ beside `summary.txt`):
 - `summary.txt`: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
 - `biome.log`: `Checked <previous + 0> files in …. No fixes applied.` (no new file);
 - `turbo.log`: `Tasks:    21 successful, 21 total`; `@nextcalc/web:test:  Test Files  <previous + 0> passed`,
-  `Tests  <previous + 12> passed` (the 12 new cases of `compute-manager.test.ts`); math-engine and plot-engine
+  `Tests  <previous + 13> passed` (the 13 new cases of `compute-manager.test.ts`); math-engine and plot-engine
   `+ 0`;
-- `coverage.log`: `Test Files  <previous + 0> passed`, `Tests  <previous + 12> passed | 2 expected fail`;
+- `coverage.log`: `Test Files  <previous + 0> passed`, `Tests  <previous + 13> passed | 2 expected fail`;
 - `boundaries.log`: `Checked <previous + 0> files in 11 packages, no issues found`.
 The report states each count before and after; a delta that does not match is a stop-and-report.
 No existing assertion changes: the seven existing cases of `compute-manager.test.ts` are kept as they are; the

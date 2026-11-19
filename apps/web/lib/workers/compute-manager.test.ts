@@ -422,4 +422,22 @@ describe('ComputeManager: the Line protocol (spec 4.1, ruling 97)', () => {
     expectTypeOf<Options>().not.toHaveProperty('now');
     expectTypeOf<Options>().toHaveProperty('budgetMs');
   });
+
+  it('a run whose worker crashes resolves timeout at once, and its successor is not recycled', async () => {
+    using manager = new ComputeManager();
+    lastWorker().emit({ type: 'ready' });
+    const handle = manager.runLine('2+3', { angleUnit: 'rad' }, () => {});
+    let outcome: unknown;
+    void handle.done.then((value) => {
+      outcome = value;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    lastWorker().fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome).toBe('timeout');
+    await vi.advanceTimersByTimeAsync(100);
+    lastWorker().emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(FakeWorker.instances).toHaveLength(2);
+  });
 });
