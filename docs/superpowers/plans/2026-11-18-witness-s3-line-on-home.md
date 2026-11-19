@@ -21986,8 +21986,7 @@ none of its cases (exit 1). Before this step the file holds 16 cases (Task 19's 
  */
 import { MathTex } from '@/components/math/math';
 import { ReceiptView } from '@/components/witness/receipt';
-import { VerdictSeal } from '@/components/witness/verdict-seal';
-import type { ViewProps } from './value-view';
+import { type ViewProps, ViewSeal } from './value-view';
 
 export function DerivativeView({ view }: ViewProps) {
   if (view.display.id !== 'derivative') return null;
@@ -21998,9 +21997,9 @@ export function DerivativeView({ view }: ViewProps) {
         <span data-derivative="" data-plain={plain}>
           <MathTex tex={latex} />
         </span>
-        <VerdictSeal verdict={view.receipt.verdict} />
+        <ViewSeal receipt={view.receipt} />
       </div>
-      <ReceiptView receipt={view.receipt} />
+      <ReceiptView key={view.receipt.seed} receipt={view.receipt} />
     </div>
   );
 }

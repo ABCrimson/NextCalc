@@ -395,4 +395,11 @@ describe('DerivativeView (spec 3.9.3 derivative row, 1162, acceptance 5)', () =>
     expect(ids).toEqual(['graph', 'roots', 'derivative']);
     expect(container.querySelector('[data-view-id="derivative"] [data-derivative]')).not.toBeNull();
   });
+
+  it('pairs a Checked derivative seal with its sample count (P5, P12)', () => {
+    const view = run(DERIVATIVE_VIEW, 'sin(x)^2');
+    expect(view.verdict).toBe('checked');
+    const { container } = renderWithIntl(<DerivativeView view={view} />);
+    expect(container.textContent).toMatch(/· \d+ points/);
+  });
 });
