@@ -9,6 +9,8 @@
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
  * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
  * the widest y tick.
+ * A label has no background box: the curve and the grid run whole behind it, and each glyph carries a
+ * paper-coloured halo (see `HALO_CLASS`) that keeps it legible where a line crosses it.
  * @module components/plots/AxisLabels
  */
 
@@ -129,9 +131,17 @@ function formatTick(value: number, step: number): string {
   return String(Object.is(n, -0) ? 0 : n);
 }
 
+/**
+ * A label has no box over the canvas, so a curve or a grid line stays whole behind it. Each glyph
+ * carries a paper-coloured halo instead: a 3 px glyph stroke painted under the fill (`paint-order`),
+ * so the fill covers the stroke's inner half, the ink is not thinned and 1.5 px of paper shows around it.
+ * Both properties inherit, so the label's span takes them from its box.
+ */
+const HALO_CLASS = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--color-background)]';
+
 const TICK_CLASS = `
   absolute text-xs font-mono text-foreground
-  px-1 py-0.5 bg-background
+  px-1 py-0.5 ${HALO_CLASS}
 `;
 
 /** A tick's width is its text (font-mono, text-xs: 12 px at 0.6 em a character) plus px-1 on both sides. */
@@ -139,7 +149,7 @@ const TICK_CHAR_PX = 7.2;
 const TICK_PAD_PX = 8;
 
 const AXIS_NAME_CLASS = `
-  absolute text-sm font-semibold px-2 py-1 bg-background text-foreground
+  absolute text-sm font-semibold px-2 py-1 text-foreground ${HALO_CLASS}
 `;
 
 /**

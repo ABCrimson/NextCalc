@@ -32,6 +32,33 @@ describe('AxisLabels', () => {
     }
   });
 
+  // Ruling 143: a label has no paper box over the canvas (it cut the curve and the grid behind a tick);
+  // each glyph carries a paper-coloured halo instead: a stroke painted under the fill.
+  it('gives every tick and axis name a paper halo and no background box', () => {
+    const { container } = render(
+      <AxisLabels
+        viewport={{ xMin: -5, xMax: 5, yMin: -5, yMax: 5 }}
+        width={400}
+        height={340}
+        xAxisConfig={{ label: 'x' }}
+        yAxisConfig={{ label: 'y' }}
+      />,
+    );
+    const ticks = Array.from(container.querySelectorAll('[data-tick-axis]'));
+    const names = Array.from(container.querySelectorAll('span.tracking-wide')).map(
+      (span) => span.parentElement,
+    );
+    expect(ticks.length).toBeGreaterThan(2);
+    expect(names).toHaveLength(2);
+    for (const box of [...ticks, ...names]) {
+      expect(box).not.toBeNull();
+      const classes = (box?.className ?? '').split(/\s+/);
+      expect(classes.filter((c) => c.startsWith('bg-') && c !== 'bg-transparent')).toEqual([]);
+      expect(classes).toContain('[paint-order:stroke_fill]');
+      expect(classes).toContain('[-webkit-text-stroke:3px_var(--color-background)]');
+    }
+  });
+
   it('renders distinct y tick labels on a zoomed viewport', () => {
     const { container } = render(
       <AxisLabels

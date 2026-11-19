@@ -23083,6 +23083,38 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
   });
 ```
 
+     Ruling 143 (lane D2-halo) adds one case, placed before `renders distinct y tick labels on a zoomed viewport`
+     inside `describe('AxisLabels', ...)`: no tick and no axis name has a `bg-` class, and each carries the halo:
+
+```tsx
+  // Ruling 143: a label has no paper box over the canvas (it cut the curve and the grid behind a tick);
+  // each glyph carries a paper-coloured halo instead: a stroke painted under the fill.
+  it('gives every tick and axis name a paper halo and no background box', () => {
+    const { container } = render(
+      <AxisLabels
+        viewport={{ xMin: -5, xMax: 5, yMin: -5, yMax: 5 }}
+        width={400}
+        height={340}
+        xAxisConfig={{ label: 'x' }}
+        yAxisConfig={{ label: 'y' }}
+      />,
+    );
+    const ticks = Array.from(container.querySelectorAll('[data-tick-axis]'));
+    const names = Array.from(container.querySelectorAll('span.tracking-wide')).map(
+      (span) => span.parentElement,
+    );
+    expect(ticks.length).toBeGreaterThan(2);
+    expect(names).toHaveLength(2);
+    for (const box of [...ticks, ...names]) {
+      expect(box).not.toBeNull();
+      const classes = (box?.className ?? '').split(/\s+/);
+      expect(classes.filter((c) => c.startsWith('bg-') && c !== 'bg-transparent')).toEqual([]);
+      expect(classes).toContain('[paint-order:stroke_fill]');
+      expect(classes).toContain('[-webkit-text-stroke:3px_var(--color-background)]');
+    }
+  });
+```
+
   3. `apps/web/components/plots/PlotContainer.test.tsx`: add a second describe after the existing one:
 
 ```tsx
@@ -23253,9 +23285,17 @@ function edgeShift(position: number, size: number): '0' | '-50%' | '-100%' {
      narrows to `px-1` (no chip edge to clear); it becomes
 
 ```ts
+/**
+ * A label has no box over the canvas, so a curve or a grid line stays whole behind it. Each glyph
+ * carries a paper-coloured halo instead: a 3 px glyph stroke painted under the fill (`paint-order`),
+ * so the fill covers the stroke's inner half, the ink is not thinned and 1.5 px of paper shows around it.
+ * Both properties inherit, so the label's span takes them from its box.
+ */
+const HALO_CLASS = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--color-background)]';
+
 const TICK_CLASS = `
   absolute text-xs font-mono text-foreground
-  px-1 py-0.5 bg-background
+  px-1 py-0.5 ${HALO_CLASS}
 `;
 ```
 
@@ -23265,11 +23305,13 @@ const TICK_CLASS = `
 
 ```ts
 const AXIS_NAME_CLASS = `
-  absolute text-sm font-semibold px-2 py-1 bg-background text-foreground
+  absolute text-sm font-semibold px-2 py-1 text-foreground ${HALO_CLASS}
 `;
 ```
 
-     (labels are ink on the paper behind them, the plot surface anatomy of spec 5.6: no chips, no hue). The existing
+     (labels are ink with no box: the paper and the graph paper continue into the canvas, the plot surface anatomy of
+     spec 5.6, and each glyph carries the paper halo `HALO_CLASS` instead of a `bg-background` box that cut the curve
+     and the grid behind a tick; ruling 143, lane D2-halo: no chips, no hue, no box). The existing
      "writes every tick label in ink" case keeps passing (the span keeps `font-medium text-foreground`).
   4. Review finding R26-1 (lane D1-minors): the axis names never share a tick row or column. Add to the module doc
      comment, after the sentence ending "visible x and y ranges.":
@@ -23278,6 +23320,8 @@ const AXIS_NAME_CLASS = `
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
  * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
  * the widest y tick.
+ * A label has no background box: the curve and the grid run whole behind it, and each glyph carries a
+ * paper-coloured halo (see `HALO_CLASS`) that keeps it legible where a line crosses it.
 ```
 
      Above `AXIS_NAME_CLASS` add
@@ -23470,7 +23514,7 @@ const TICK_PAD_PX = 8;
   - summary: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
   - biome: `Checked <Task 25's count + 0> files in …. No fixes applied.`;
   - turbo: `Tasks:    21 successful, 21 total`; web `Test Files` + 0 and `Tests` - 5 (all passed): plus AxisLabels
-    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
+    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage; 1 more web case since ruling 143, lane D2-halo: +1 web and +1 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
     `page-contrast.test.ts` (:86 lists `[locale]/plot/page.tsx` in `FIXED_FILES`; :119-125 and :136 make one
     `it.each` case per distinct `text-<hue>-N dark:text-<hue>-M[/A]` pair) generates for the page's 9 pairs, all
     removed by Step 6.2, 6.4 and 6.5: cyan 700/400, green 800/100, teal 800/100, blue 800/300, blue 800/200/80,
