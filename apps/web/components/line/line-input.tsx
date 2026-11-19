@@ -31,7 +31,7 @@ export interface LineInputProps {
 export const LINE_INPUT_ID = 'line-input';
 
 /** True where the engine sizes a textarea to its content (`field-sizing: content`, spec 4.3). */
-export function supportsFieldSizing(): boolean {
+function supportsFieldSizing(): boolean {
   return CSS.supports('field-sizing', 'content');
 }
 

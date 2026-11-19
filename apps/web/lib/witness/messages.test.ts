@@ -1,4 +1,4 @@
-import { type Receipt, verifyRoots } from '@nextcalc/math-engine/verify';
+import { type Receipt, verifyEvaluation, verifyRoots } from '@nextcalc/math-engine/verify';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
@@ -382,6 +382,21 @@ describe('infinite values (WI-8)', () => {
       expect(witnessMessage(failing.witness, tRu)).toMatch(/[∞]/);
       expect(witnessMessage(failing.witness, tRu)).not.toContain('Infinity');
       expect(verdictLabel(r, tRu).summary).not.toContain('Infinity');
+    }
+  });
+
+  it('writes an infinite claimed param as its symbol (spec 4.4, G-5)', () => {
+    for (const [claimed, symbol] of [
+      [Number.POSITIVE_INFINITY, '∞'],
+      [Number.NEGATIVE_INFINITY, '−∞'],
+    ] as const) {
+      const receipt = verifyEvaluation('tan(90)', claimed, { angleUnit: 'deg', ...OPTS });
+      const failing = receipt.checks.find((c) => c.checkId === 'value.specialAngle');
+      if (failing === undefined || failing.status !== 'fail') throw new Error('expected a failure');
+      expect(failing.params['claimed']).toBe(String(claimed));
+      const { text } = receiptLineMessage(failing, tEn);
+      expect(text).toContain(symbol);
+      expect(text).not.toContain('Infinity');
     }
   });
 });

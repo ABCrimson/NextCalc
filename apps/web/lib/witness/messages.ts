@@ -63,8 +63,8 @@ function actualText(actual: string, t: WitnessTranslator): string {
 }
 
 /**
- * A fail line's params with `actual` localized (Ruling 90) and an infinite `value` or `actual` written
- * as its symbol (WI-8); every other param is passed as it is.
+ * A fail line's params with `actual` localized (Ruling 90) and an infinite `value`, `actual` or `claimed`
+ * written as its symbol (WI-8, spec 4.4); every other param is passed as it is.
  */
 function failParams(
   params: Readonly<Record<string, string | number>>,
@@ -72,10 +72,12 @@ function failParams(
 ): Readonly<Record<string, string | number>> {
   const actual = params['actual'];
   const value = params['value'];
+  const claimed = params['claimed'];
   return {
     ...params,
     ...(typeof actual === 'string' ? { actual: actualText(actual, t) } : {}),
     ...(typeof value === 'string' ? { value: INFINITY_SYMBOLS[value] ?? value } : {}),
+    ...(typeof claimed === 'string' ? { claimed: INFINITY_SYMBOLS[claimed] ?? claimed } : {}),
   };
 }
 
