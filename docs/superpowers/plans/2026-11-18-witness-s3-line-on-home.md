@@ -22133,13 +22133,21 @@ the tooltip half of S2 acceptance item 7 stays pending on the owner's test-datab
   transforms instant, not absent: the surface still appears and still leaves) and ruling 104 (a) (closes S2 6.2 item
   7). The `screenshot /plot …` cases are four stale baselines (I4): this task never updates a snapshot.
 
-  "Leaves with no transition" is asserted as: the open surface's entry `transition-duration` is 0 ms
-  (`popTransitionMs`), its exit animation reads `--dur-pop`, which computes to `0ms` on the surface, and it is gone
+  "Leaves with no transition" is asserted as: the open surface's entry `transition-duration` is at most 0.01 ms
+  (`popTransitionMs`; the global reduced-motion rule of `globals.css` runs every transition in 0.01 ms, ruling 139), its exit animation reads `--dur-pop`, which computes to `0ms` on the surface, and it is gone
   after Escape. A computed `--dur-pop` is the duration the closing `pop-out` animation is declared with; under reduced motion the
   global rule runs it in 0.01 ms, so the exit is instant without racing a timeout against Radix Presence.
 
 - [ ] **Step 2: Write the cases.** In `apps/web/e2e/visual/foundation.spec.ts` add `import { DB_TAG } from
-  '../database';` to the imports, add this private helper after `popTransitionMs`:
+  '../database';` to the imports, add this constant after `AXE_TAGS` (the reduced-motion rule runs every entry
+  transition once in 0.01 ms, so the entry assertions read at most `INSTANT_MS`, not 0; ruling 139):
+
+```ts
+/** Reduced motion runs every transition once in 0.01 ms, so it lands on its end state (globals.css, the reduced-motion rule). */
+const INSTANT_MS = 0.01;
+```
+
+  and add this private helper after `popTransitionMs`:
 
 ```ts
 /**
@@ -22185,7 +22193,7 @@ and these three cases inside `test.describe('S2 foundation (spec 6.2)', …)`, a
     await page.locator('#ode-method').click();
     const listbox = page.getByRole('listbox');
     await expect(listbox).toBeVisible();
-    expect(await popTransitionMs(listbox)).toBe(0);
+    expect(await popTransitionMs(listbox)).toBeLessThanOrEqual(INSTANT_MS);
     expect(await popExitMs(listbox)).toBe(0);
     await page.keyboard.press('Escape');
     await expect(listbox).toHaveCount(0);
@@ -22198,7 +22206,7 @@ and these three cases inside `test.describe('S2 foundation (spec 6.2)', …)`, a
     await display.getByRole('button', { name: message('calc.exportLabel') }).click();
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
-    expect(await popTransitionMs(menu)).toBe(0);
+    expect(await popTransitionMs(menu)).toBeLessThanOrEqual(INSTANT_MS);
     expect(await popExitMs(menu)).toBe(0);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
@@ -22222,7 +22230,7 @@ and these three cases inside `test.describe('S2 foundation (spec 6.2)', …)`, a
     await expect(tip).toBeVisible();
     await expect(tip).toHaveText(message('forum.signInToUpvote'));
     // role="tooltip" sits on the `pop` content itself (radix tooltip with no aria-label: upvote-button.tsx).
-    expect(await popTransitionMs(tip)).toBe(0);
+    expect(await popTransitionMs(tip)).toBeLessThanOrEqual(INSTANT_MS);
     expect(await popExitMs(tip)).toBe(0);
     await page.keyboard.press('Escape');
     await expect(tip).toHaveCount(0);
@@ -22262,7 +22270,7 @@ counts are in the logs beside `summary.txt`):
 - `summary.txt`: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
 - `biome.log`: `Checked <previous + 0> files in …. No fixes applied.` (one edited file, no new one);
 - `turbo.log`: `Tasks:    21 successful, 21 total`; math-engine, web and plot-engine `Test Files` and `Tests`
-  + 0 each (an e2e file is not in a Vitest project; `typecheck:root` covers `e2e/`);
+  + 0 each (an e2e file is not in a Vitest project; `@nextcalc/web` `typecheck` covers `e2e/`: apps/web/tsconfig.json includes **/*.ts);
 - `coverage.log`: `Test Files  <previous + 0> passed`, `Tests  <previous + 0> passed | 2 expected fail`;
 - `boundaries.log`: `Checked <previous + 0> files in 11 packages, no issues found`.
 The report states each count before and after; a delta that does not match is a stop-and-report.
@@ -22275,7 +22283,7 @@ test(web): cover ToggleGroup in forced colours and overlays under reduced motion
 On /fourier the pressed ToggleGroup item keeps a Highlight border apart from
 the Canvas border of the others in forced colours (carry A5, ruling 89).
 Under reduced motion the select, the export menu and the upvote tooltip
-still appear and leave, with a 0 ms entry transition and a 0 ms exit
+still appear and leave, with an entry transition of at most 0.01 ms (the global reduced-motion rule) and a 0 ms --dur-pop exit
 animation (ruling 104 a). The tooltip case needs a seeded forum post and
 carries DB_TAG, so S2 6.2 item 7's tooltip half stays pending on the test
 database (ruling 108 l).
