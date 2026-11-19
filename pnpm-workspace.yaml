@@ -102,7 +102,7 @@ minimumReleaseAgeExclude:
   - graphql-sse@2.6.4
   - graphql-subscriptions@3.1.0
   - vite@8.4.0-beta.1
-  - lucide-react@1.75.0
+  - lucide-react@1.76.0
   - scheduler@0.28.0-canary-6ff25743-20261117
   - "@turbo/darwin-64@2.11.13"
   - "@turbo/darwin-arm64@2.11.13"
