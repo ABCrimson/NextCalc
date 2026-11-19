@@ -1,6 +1,6 @@
 # Math Engine
 
-`@nextcalc/math-engine` is the core mathematical computation library with 24 subpath export modules.
+`@nextcalc/math-engine` is the core mathematical computation library with 25 subpath export modules.
 
 ## Modules
 

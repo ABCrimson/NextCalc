@@ -649,8 +649,8 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/app/[locale]/plot/presets.test.ts | Add, Change | no hex literal in presets, every preset has `series` (25); kept true to the page's presets (26, ruling 108 m) | 25, 26 |
 | W/components/plots/PlotContainer.tsx | Change | ruled section, no gradient tint, no `overflow-hidden` clipping ticks, raw colour 0 | 26 |
 | W/components/plots/PlotContainer.test.tsx | Change | as above | 26 |
-| W/components/plots/AxisLabels.tsx | Change | edge ticks unclipped; raw colour 0 | 26, lanes D1-minors and D2-pre |
-| W/components/plots/AxisLabels.test.tsx | Change | edge-tick case | 26, lane D1-minors |
+| W/components/plots/AxisLabels.tsx | Change | edge ticks unclipped; raw colour 0 (26, D1-minors, D2-pre); a paper halo under tick labels and axis names, no box (lane D2-halo, d996130, 32896b0; ruling 144); the plot labels the origin once, keyed on where the two zero labels sit (lane D2-origin, 8bdbc73, c63ecd2; lane D2-origin-2, 33e0f0a; rulings 144 b, 145) | 26, lanes D1-minors, D2-pre, D2-halo, D2-origin and D2-origin-2 |
+| W/components/plots/AxisLabels.test.tsx | Change | edge-tick case (26, D1-minors); the halo, forced-colours stroke and origin-label cases (lanes D2-halo, D2-origin, D2-origin-2) | 26, lanes D1-minors, D2-halo, D2-origin and D2-origin-2 |
 | W/app/[locale]/page.tsx | Change | ruling 91 layout, Line section, Keypad disclosure | 27 |
 | W/app/[locale]/page.test.tsx | Change | link list and structure assertions (ruling 91) | 27 |
 | W/app/[locale]/_components/home-line.tsx | Add | client island: `Line` with the store's angle unit (ruling 103) | 27 |
@@ -674,10 +674,13 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/e2e/math-parity.spec.ts-snapshots/*-{chromium,firefox,webkit}-win32.png (the engines that ran locally) | Add | one parity baseline per corpus expression per engine (spec 5.3 parity (a), ruling 99; Playwright's default snapshot path, no `snapshotPathTemplate` in `playwright.config.ts`) | 29 |
 | W/e2e/fixtures/line-inputs.json | Add | the 20 performance inputs | 30 |
 | W/e2e/line-performance.spec.ts | Add | p75 gate and the three benchmarks | 30 |
-| W/e2e/visual/foundation.spec.ts-snapshots/home-{light,dark}-{desktop,mobile}-chromium-win32.png | Change | regenerated (ruling 100) | 31 |
-| W/e2e/visual/foundation.spec.ts-snapshots/{ja,zh}-home-light-desktop-chromium-win32.png | Change | regenerated (ruling 100) | 31 |
+| W/e2e/visual/foundation.spec.ts-snapshots/home-{light,dark}-{desktop,mobile}-chromium-win32.png | Change | regenerated (ruling 100); for two try-chips (eb5f87d; mobile c19e4a3, desktop lane FW4; rulings 153 c, 154 c) | 31, lanes FW2 and FW4 |
+| W/e2e/visual/foundation.spec.ts-snapshots/{ja,zh}-home-light-desktop-chromium-win32.png | Change | regenerated (ruling 100); for two try-chips (lane FW4, ruling 154 c) | 31, lane FW4 |
 | W/e2e/visual/foundation.spec.ts-snapshots/plot-{light,dark}-{desktop,mobile}-chromium-win32.png | Change | regenerated (ruling 77) | 31 |
-| W/e2e/visual/foundation.spec.ts-snapshots/home-typed-{light,dark}-{desktop,mobile}-chromium-win32.png | Add | the typed-input screenshot (`2x+3=7`) | 31 |
+| W/e2e/visual/foundation.spec.ts-snapshots/home-typed-{light,dark}-{desktop,mobile}-chromium-win32.png | Add | the typed-input screenshot (`2x+3=7`); regenerated for two try-chips (mobile c19e4a3, desktop lane FW4) | 31, lanes FW2 and FW4 |
+| W/e2e/visual/foundation.spec.ts-snapshots/home-roots-{light,dark}-{desktop,mobile}-chromium-win32.png | Add | the Roots view's element baseline of the example (e208c46, ruling 151 a) | 31 |
+| W/e2e/visual/foundation.spec.ts-snapshots/home-typed-roots-{light,dark}-{desktop,mobile}-chromium-win32.png | Add | the Roots view's element baseline of the typed input (e208c46, ruling 151 a) | 31 |
+| W/e2e/visual/foundation.spec.ts-snapshots/forum-{light,dark}-{desktop,mobile}-chromium-win32.png | Change | regenerated for the `leading-none` the tailwind-merge build keeps (ruling 147, ruling 148 a) | lane deps-1119e (33630ee) |
 | docs/reference/plot-engine.md | Change | theme object, fonts, dash (the GPU dash walk clipped to the frame under contract K1-K3, pinned by a property in `dash.test.ts`, rulings 118, 123, 125, 127) | 32 |
 | docs/reference/i18n.md | Change | the `line` namespace | 32 |
 | docs/superpowers/specs/2026-11-16-witness-line-ink-design.md | Change | trued lines: 6.3 Scope (ruling 94), the DELTA lines of section H, line 1620 totals (ruling 105 b), the stale "S3" at :1699 and :1727 re-homed to the page sweep (carry hazard 10), 3.1's file table gains `outcome.ts`, `scope.ts`, `entry.ts` (ruling 108 a), 4.2's `useLine` block gains `compositionProps` (108 g), :644 gains the 1e6 rad table cap (108 i), 3.6.2 (spec:643-644, the paragraph after its table) and 2.1 "Accepted limitations" gain the rule that an input with a literal the float cannot hold is Unverified, whole, in the wording of rulings 112 and 113 and with ruling 115's contract (names skipped whole, a quote inexact, the accepted costs) (rulings 110 a, 111, 112, 113, 115; fixture row 16, spec:184, is not edited), spec:646, :647 and :649 (the `derivative.dualNumber` row) gain the localization contracts G1, G2 and D1 with their accepted costs, D1's factor 1e3 and the pass measured against the enclosure with the band W, which the term scale never widens (rulings 116, 120, 121, 122, 124), the 3.7 tolerance rows :752 and :755 in the same wording (rulings 122, 124), :1576 (5.6) the clipped dash walk's contract, its piece ends from the span, and its property test (rulings 118, 123, 125, 127), :1117 and :1155 gain ruling 117's exact `plain` and the `rounded` field, :643's "expected" example the `=` / `≈` join of an exact value and its decimal (ruling 120), 2.1 accepted limitation for `value.exactRational` (scan finding F-3), :1017 the N5 example (`x*(x-1)(x-2)`, scan finding C-6), :1302 the Error row: the whole input is underlined when `at` is null, `decimal-comma` takes `{hint}` only, `generic` selects on `position` (rulings 108 f, 109 b), :1246 and :1525: the ParseError message is derived during render, not stored in React state (Task 5) | 32 |
@@ -687,6 +690,15 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | CONTRIBUTING.md | Change | `:66` what CI runs; `:88` the key counts | 32 |
 | README.md | Change | `:91` key counts; `:256` the `verify/` row and an `intent/` row | 32 |
 | docs/ARCHITECTURE.md | Change | `:102` the verify row and an `intent/` row; `:375` the key counts | 32 |
+| .github/workflows/e2e-nightly.yml | Change | the comment that the nightly is red on `math-parity.spec.ts` until `-linux` baselines are committed from a runner (final review E-3; rulings 99, 143 e) | lane FW4 |
+| W/lib/witness/messages.ts | Change | `failParams` writes an infinite `claimed` as its symbol (final review G-5) | lane FW2 (78d1d3e) |
+| W/lib/witness/messages.test.ts | Change | the `tan(90)` infinite-claim case (G-5) | lane FW2 (78d1d3e) |
+| W/types/test-utils.d.ts | Change | `toHaveNoViolations` joins Vitest's `Matchers` interface (final review B-2) | lane FW2 (847e359) |
+| W/test/i18n/glyph-coverage.test.ts | Change | the receipt scan reads the S3 verifiers' receipts (G-4) | lane FW1 (e3d29c3) |
+| ME/verify/determinism.test.ts | Change | P6: each S3 verifier gives the same receipt twice (G-4) | lane FW1 (e3d29c3) |
+| ME/verify/params.test.ts | Change | P9: the S3 fixture receipts (G-4) | lane FW1 (e3d29c3) |
+| ME/verify/fixtures/receipts.ts | Change | `S3_FIXTURE_CALLS` (G-4); two more domain-restricted derivative rows so P6 sees the seed | lanes FW1 (e3d29c3) and FW4 |
+| ME/verify/interp.test.ts | Change | the ruling 16 underflow cases count work, not wall-clock time (register row 14) | lane FW1 (8f92bee) |
 
 ## E. Shared contracts
 
@@ -7091,11 +7103,12 @@ pnpm.exe exec vitest run --project @nextcalc/web components/math/math.test.tsx
 
 ```tsx
 /**
- * MathTex (spec 5.3, 4.5): TeX typeset by KaTeX as MathML and laid out by the browser in STIX Two
- * Math. It is named MathTex, not Math, so the global Math is never shadowed (ruling 93). KaTeX runs
- * with throwOnError: true; a thrown error (a katex.ParseError or any other) renders the TeX in a
- * <code> and the message as React text, so error output never passes through innerHTML. KaTeX's
- * own markup is the component's one injection.
+ * MathTex (spec 5.3, 4.5): TeX typeset by KaTeX. Where chooseMathOutput picks mathml, the browser
+ * lays the MathML out in STIX Two Math; elsewhere KaTeX HTML is shown with its MathML layer kept
+ * for assistive technology. It is named MathTex, not Math, so the global Math is never shadowed
+ * (ruling 93). KaTeX runs with throwOnError: true; a thrown error (a katex.ParseError or any
+ * other) renders the TeX in a <code> and the message as React text, so error output never passes
+ * through innerHTML. KaTeX's own markup is the component's one injection.
  *
  * @module components/math/math
  */
@@ -8081,13 +8094,13 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     expect(classifyInput('1 < x < 2').intent).toEqual({ kind: 'relation', text: '1 < x < 2', variables: ['x'] });
     expect(classifyInput('x ≤ 3').intent).toEqual({ kind: 'relation', text: 'x ≤ 3', variables: ['x'] });
     expect(classifyInput('1 + 1 = 2').intent).toEqual({ kind: 'check', left: '1 + 1', right: '2', variables: [] });
-    // Three or more variables: an equation with params (spec:1054), never unsupported 'parameters' (ruling 108 d).
+    // Three or more variables: an equation with params (spec:1062), never unsupported 'parameters' (ruling 108 d).
     expect(classifyInput('a+b+c+d = 0').intent).toEqual({
       kind: 'equation', text: 'a+b+c+d = 0', lhs: 'a+b+c+d', rhs: '0', variable: 'a', params: ['b', 'c', 'd'],
     });
   });
 
-  it('reads as astToLatex of the parsed input, and as nothing for empty, error and unsupported', () => {
+  it('reads as astToLatexExact of the parsed input, and as nothing for empty, error and unsupported', () => {
     expect(classifyInput('x(x-1)(x-2)').readAs).toBe('x \\cdot \\left(x - 1\\right) \\cdot \\left(x - 2\\right)');
     expect(classifyInput('y = x^2').readAs).toBe('y = x^{2}');
     expect(classifyInput('1 < x < 2').readAs).toBe('1 < x < 2');
@@ -8230,7 +8243,7 @@ import type { ExpressionNode, RelationalNode } from '../parser/ast';
 import { isConstantNode, isSymbolNode } from '../parser/ast';
 import { extractVariables, isRelationalExpression, parse, parseRelationSystem } from '../parser/parser';
 import { isExplicitYRelation } from '../parser/relation';
-import { astToLatex } from '../symbolic/print';
+import { astToLatexExact } from '../symbolic/print';
 import { KNOWN_FUNCTIONS, type NormalizedLine, normalizeLineInputMapped, type Rewrite } from './normalize';
 
 export const LINE_ERROR_CODES = [
@@ -8432,7 +8445,7 @@ const RELATION_LATEX: Readonly<Record<RelationalNode['op'], string>> = {
   '=': '=', '<': '<', '<=': '\\le', '>': '>', '>=': '\\ge',
 };
 
-/** One relation through astToLatex; a chain `1 < x < 2` as one line, each shared middle printed once. */
+/** One relation through astToLatexExact; a chain `1 < x < 2` as one line, each shared middle printed once. */
 function relationsLatex(relations: readonly RelationalNode[]): string {
   const [first, ...rest] = relations;
   if (first === undefined) return '';
@@ -8464,7 +8477,7 @@ function classifyNormalized(raw: string, line: NormalizedLine): Intent | { reado
     const variables = orderVariables([...extractVariables(l), ...extractVariables(r)]);
     return {
       intent: { kind: 'check', left: left.text, right: right.text, variables },
-      readAs: `${astToLatex(l)} \\overset{?}{=} ${astToLatex(r)}`,
+      readAs: `${astToLatexExact(l)} \\overset{?}{=} ${astToLatexExact(r)}`,
     };
   }
 
@@ -8517,7 +8530,7 @@ function classifyNormalized(raw: string, line: NormalizedLine): Intent | { reado
   const [variable, ...params] = orderVariables(extractVariables(ast));
   const intent: Intent =
     variable === undefined ? { kind: 'number', text } : { kind: 'function', text, variable, params };
-  return { intent, readAs: astToLatex(ast) };
+  return { intent, readAs: astToLatexExact(ast) };
 }
 
 export function classifyInput(raw: string): Classification {
@@ -10059,7 +10072,7 @@ describe('ComputeManager: the Line protocol (spec 4.1, ruling 97)', () => {
       args: { expression: '2+3', claimed: 5 },
       options: { budgetMs: 40 },
     });
-    const badRejection = expect(bad).rejects.toThrow('unsupported operation: evaluate');
+    const badRejection = expect(bad).rejects.toThrow('verify args.claimed must be a number');
     await vi.advanceTimersByTimeAsync(0);
     const [solveMessage, evaluateMessage] = worker.posted as Array<Record<string, unknown>>;
     expect(solveMessage).toEqual({
@@ -10987,7 +11000,9 @@ export function useLineTranslator(): LineTranslator {
 }
 
 /** The try-chips of spec 4.3, the same in every locale; chip n is labelled by line.tryChips.<n>.label. */
-export const TRY_CHIP_INPUTS = ['x^3 - 3x^2 + 2x', 'sin(30)', 'x(x-1) ?= x^2 - x'] as const;  // tryChips.1..3 (spec:1301)
+export const TRY_CHIP_INPUTS = ['x^3 - 3x^2 + 2x', 'sin(30)', 'x(x-1) ?= x^2 - x'] as const; // tryChips.1..3 (spec 4.3 Empty)
+/** How many try-chips the Line shows: the third needs the check view, which is S4's (spec 3.9.2 row 23). */
+export const TRY_CHIPS_SHOWN = 2;
 
 /** Every line key that no runtime list produces, relative to the namespace. */
 export const LINE_EXTRA_KEYS: readonly string[] = [
@@ -11925,7 +11940,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { TRY_CHIP_INPUTS } from '@/lib/line/messages';
 import { type ComputeManager, getComputeManager } from '@/lib/workers/compute-manager';
-import type { LineEvent, LineRunHandle } from '@/lib/workers/line-protocol';
+import { isLineEvent, type LineEvent, type LineRunHandle } from '@/lib/workers/line-protocol';
 import { LINE_DEBOUNCE_MS, useLine } from './use-line';
 
 // The view registry is empty until Task 14: the K6b fallback runs one fake checked view.
@@ -12330,7 +12345,8 @@ Expected: FAIL (exit 1): the file fails to load with `Failed to resolve import "
  * useLine: the Line's state (spec 4.2, 4.3). It debounces input (80 ms), holds runs back during an IME
  * composition that the textarea reports through compositionProps (ruling 108 g; the hook adds no DOM
  * listener), starts every run through the compute manager (the Line's only way to
- * the worker), cancels the previous run, drops events of any run that is not current, and runs the example
+ * the worker), cancels the previous run, drops events of any run that is not current (and any event type it
+ * does not know), and runs the example
  * of the empty home screen on mount. Performance marks: line:input:<n> per input event, line:run:<runId> at
  * dispatch, line:first-view:<runId> after the render that first shows a view of that run.
  */
@@ -14733,7 +14749,7 @@ import type { AngleUnit, CheckOutcome } from '../verify/types';
 import type { Intent } from './classify';
 import { VALUE_VIEW, VIEW_SPECS, type ViewContext, type ViewResult, viewsFor } from './views';
 
-// Task 14: the value view (spec 3.9.3 value row, spec:1162, spec:1164, spec:1166; 6.3 rows U4-U10).
+// Task 14: the value view (spec 3.9.3 value row, spec:1163, spec:1172, spec:1174; 6.3 rows U4-U10).
 describe('the value view (Task 14)', () => {
   const valueCtx = (angleUnit: AngleUnit): ViewContext => ({
     angleUnit,
@@ -14892,7 +14908,7 @@ describe('the value view (Task 14)', () => {
     });
   });
 
-  it('display: an exact integer past 2^53 shows q, never its float (spec:643)', () => {
+  it('display: an exact integer past 2^53 shows q, never its float (spec:1163)', () => {
     const result = runValue('9007199254740992 + 1', 'rad');
     expect(result.verdict).toBe('proved');
     expect(result.receipt.claim).toBe('9007199254740992');
@@ -14930,7 +14946,7 @@ describe('the value view (Task 14)', () => {
     expect(rad.verdict).toBe('checked');
   });
 
-  it('spec:1166: past the soft deadline every check is skipped budget and the result is unverified', () => {
+  it('spec:1174: past the soft deadline every check is skipped budget and the result is unverified', () => {
     const late = VALUE_VIEW.run(numberIntent('0.1 + 0.2'), {
       angleUnit: 'rad',
       softDeadlineAt: -1,
@@ -14994,16 +15010,8 @@ import { formatNumber } from '../verify/format';
 Then replace Task 8's line `export const VIEW_SPECS: readonly ViewSpec[] = [];` and its doc comment with:
 
 ```ts
-/** A plain decimal as LaTeX: formatNumber's e-notation becomes `m\times 10^{k}`, Infinity `\infty`. */
-function decimalLatex(plain: string): string {
-  if (plain === 'Infinity' || plain === '-Infinity') return plain.replace('Infinity', '\\infty');
-  const m = /^(-?[0-9.]+)e([+-])([0-9]+)$/.exec(plain);
-  if (m === null) return plain;
-  return `${m[1] ?? ''}\\times 10^{${m[2] === '-' ? '-' : ''}${m[3] ?? ''}}`;
-}
-
 /**
- * The value view's display (spec 3.9.3 table, value row; spec:1162): a value proved by an exact
+ * The value view's display (spec 3.9.3 table, value row; spec:1163): a value proved by an exact
  * check shows what that check certified (the exact decimal and the fraction, or the table value and
  * the closed form), never the engine float, and is marked `rounded` exactly when that decimal is not
  * the exact value (ruling 117: a fraction with no terminating decimal, an irrational table value);
@@ -15043,7 +15051,7 @@ function valueDisplay(
  * Value (rank 10, `number` intents; spec 3.9.3): the engine's evaluate() in the caller's angle unit
  * (the store's mode, ruling 103), checked by verifyEvaluation in the same unit. null when the
  * producer fails or gives no number. A run past its soft deadline still returns a result: the
- * verifier then gets budgetMs 0 and skips every check as `budget` (spec:1166), and the worker
+ * verifier then gets budgetMs 0 and skips every check as `budget` (spec:1174), and the worker
  * withholds it.
  */
 export const VALUE_VIEW: ViewSpec = {
@@ -16073,7 +16081,7 @@ import { compileFunction1D } from './compile';
 import { GRAPH_VIEW, LINE_WINDOW, VALUE_VIEW, VIEW_SPECS, type ViewContext, viewsFor } from './views';
 import type { Intent } from './classify';
 
-/** A distant deadline and a frozen clock: the same verdict on any machine (spec:1166). DEG on purpose: the
+/** A distant deadline and a frozen clock: the same verdict on any machine (spec:1174). DEG on purpose: the
  *  graph view runs in radians whatever the store says (spec:1164). */
 const GRAPH_CTX: ViewContext = {
   angleUnit: 'deg',
@@ -16092,7 +16100,7 @@ const relationIntent = (text: string, variables: readonly string[] = ['x', 'y'])
   variables,
 });
 
-describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
+describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1164)', () => {
   it('U13: row 9 `2x+3=7` graphs and verifies F = (2x+3) - (7)', () => {
     const { intent } = classifyInput('2x+3=7');
     if (intent.kind !== 'equation') throw new Error(`row 9 is an equation, got ${intent.kind}`);
@@ -16159,7 +16167,7 @@ describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
   });
 
   it('builds a function GraphSpec on LINE_WINDOW in radians whatever ctx.angleUnit says', () => {
-    // Rows 10, 12 (`y = x^2` reads as the function x^2), 13, 18, 19, 21 of spec:1058-1089, and a trig curve.
+    // Rows 10, 12 (`y = x^2` reads as the function x^2), 13, 18, 19, 21 of spec:1068-1089, and a trig curve.
     for (const [text, variable] of [
       ['x^3 - 3x^2 + 2x', 'x'],
       ['x^2', 'x'],
@@ -16223,7 +16231,7 @@ describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
     }
   });
 
-  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1166)', () => {
+  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1174)', () => {
     const result = GRAPH_VIEW.run(fnIntent('x^2'), { angleUnit: 'rad', softDeadlineAt: -1, now: () => 0 });
     expect(result?.receipt.checks.length).toBeGreaterThan(0);
     for (const c of result?.receipt.checks ?? []) {
@@ -16277,11 +16285,11 @@ import { compileFunction1D } from './compile';
   and below `VALUE_VIEW`:
 
 ```ts
-/** A relation gets a Graph view only in exactly the variables x and y (spec:1156). */
+/** A relation gets a Graph view only in exactly the variables x and y (spec:1164). */
 const isGraphRelation = (variables: readonly string[]): boolean =>
   variables.length === 2 && variables.includes('x') && variables.includes('y');
 
-/** spec:1164 and :1166: radians, the view's clock, and what is left of the soft deadline as the budget. */
+/** spec:1172 and :1174: radians, the view's clock, and what is left of the soft deadline as the budget. */
 const graphVerifyOptions = (ctx: ViewContext) =>
   ({
     angleUnit: 'rad',
@@ -16873,13 +16881,14 @@ Create `apps/web/components/plots/Plot2D.theme.test.tsx`:
 /** Plot2D draws from the token theme, re-renders on a scheme flip, dashes each series. */
 import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
 import { seriesDash } from '@nextcalc/plot-engine';
-import type { IRenderer } from '@nextcalc/plot-engine/types';
-import { act, render, waitFor } from '@testing-library/react';
+import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
+import type { IRenderer, PlotConfig } from '@nextcalc/plot-engine/types';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLOT_TOKENS } from '@/lib/plot/plot-theme';
 import { Plot2D } from './Plot2D';
 
-const renderMock = vi.fn();
+const renderMock = vi.fn<(config: PlotConfig) => void>();
 
 function fakeRenderer(canvas: HTMLCanvasElement): IRenderer {
   return {
@@ -16934,7 +16943,12 @@ function config(over: Partial<Plot2DCartesianConfig> = {}): Plot2DCartesianConfi
   };
 }
 
-const lastConfig = () => renderMock.mock.calls.at(-1)?.[0] as Plot2DCartesianConfig;
+/** The config of the latest render call; throws (so a waitFor retries) until a Cartesian one exists. */
+function lastConfig(): Plot2DCartesianConfig {
+  const cfg = renderMock.mock.calls.at(-1)?.[0];
+  if (cfg?.type !== '2d-cartesian') throw new Error('no 2d-cartesian render yet');
+  return cfg;
+}
 
 beforeEach(() => {
   renderMock.mockClear();
@@ -17880,7 +17894,7 @@ describe('Line', () => {
     expect(warmMathFont).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the assumption chips of the first receipt that lists them (spec:1299)', () => {
+  it('shows the assumption chips of the first receipt that lists them (spec:1309)', () => {
     hook({
       status: 'settled',
       runId: 1,
@@ -18015,7 +18029,7 @@ import type { Classification, ViewId, ViewResult } from '@nextcalc/math-engine/i
 import type { Receipt, Verdict } from '@nextcalc/math-engine/verify';
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TRY_CHIP_INPUTS } from '@/lib/line/messages';
+import { TRY_CHIP_INPUTS, TRY_CHIPS_SHOWN } from '@/lib/line/messages';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { LineInput } from './line-input';
@@ -18269,13 +18283,15 @@ describe('WithheldNote (spec 4.3 Withheld)', () => {
 });
 
 describe('TryChips (spec 4.3 Empty)', () => {
-  it('offers the three inputs under their localized labels', () => {
+  it('offers the first two inputs under their localized labels; the third waits for the check view (S4)', () => {
     const onPick = vi.fn();
     renderWithIntl(<TryChips onPick={onPick} />);
     const chips = screen.getByTestId('line-try-chips').querySelectorAll('button[data-try-chip]');
-    expect([...chips].map((chip) => chip.getAttribute('data-try-chip'))).toEqual(['1', '2', '3']);
+    expect([...chips].map((chip) => chip.getAttribute('data-try-chip'))).toEqual(['1', '2']);
+    expect(TRY_CHIPS_SHOWN).toBe(2);
     expect(chips[0]).toHaveTextContent(en.line.tryChips['1'].label);
-    expect(chips[2]).toHaveTextContent(en.line.tryChips['3'].label);
+    expect(chips[1]).toHaveTextContent(en.line.tryChips['2'].label);
+    expect(screen.queryByText(en.line.tryChips['3'].label)).toBeNull();
     for (const [i, chip] of [...chips].entries()) {
       expect(chip).toHaveAttribute('type', 'button');
       fireEvent.click(chip);
@@ -18330,7 +18346,7 @@ export interface LineInputProps {
 export const LINE_INPUT_ID = 'line-input';
 
 /** True where the engine sizes a textarea to its content (`field-sizing: content`, spec 4.3). */
-export function supportsFieldSizing(): boolean {
+function supportsFieldSizing(): boolean {
   return CSS.supports('field-sizing', 'content');
 }
 
@@ -18619,14 +18635,15 @@ export function WithheldNote({ withheld }: WithheldNoteProps): ReactElement | nu
 'use client';
 
 /**
- * The three try-chips under the Line (spec 4.3 Empty): the same expressions in every locale, with
- * localized labels. A pick sets the input and commits (the caller does both).
+ * The try-chips under the Line (spec 4.3 Empty): the same expressions in every locale, with localized
+ * labels. S3 shows the first TRY_CHIPS_SHOWN (two); the third appears with the check view in S4. A pick
+ * sets the input and commits (the caller does both).
  * @module components/line/try-chips
  */
 
 import { useTranslations } from 'next-intl';
 import type { ReactElement } from 'react';
-import { TRY_CHIP_INPUTS } from '@/lib/line/messages';
+import { TRY_CHIP_INPUTS, TRY_CHIPS_SHOWN } from '@/lib/line/messages';
 
 export interface TryChipsProps {
   readonly onPick: (input: string) => void;
@@ -18637,7 +18654,7 @@ export function TryChips({ onPick }: TryChipsProps): ReactElement {
   const labels = [t('tryChips.1.label'), t('tryChips.2.label'), t('tryChips.3.label')];
   return (
     <ul data-testid="line-try-chips" className="flex flex-wrap gap-2">
-      {TRY_CHIP_INPUTS.map((input, index) => (
+      {TRY_CHIP_INPUTS.slice(0, TRY_CHIPS_SHOWN).map((input, index) => (
         <li key={input}>
           <button
             type="button"
@@ -18665,7 +18682,7 @@ export function TryChips({ onPick }: TryChipsProps): ReactElement {
  * through useLine and drawn only when Proved or Checked (P7). It owns the page keys `/` and Escape
  * (E19: one document keydown listener in the capture phase; `/` is left alone in editable fields
  * and inside the Keypad disclosure), the one polite status region `#line-status` (spec 4.5), the
- * visible status line, the assumption chips (spec:1299) and the STIX Two Math warm-up on the first
+ * visible status line, the assumption chips (spec:1309) and the STIX Two Math warm-up on the first
  * focus or pointer entry (spec 5.3). It dims the views of an earlier run while a newer run is pending
  * or running (spec 4.3 Stale views, ruling 108 h).
  * @module components/line/line
@@ -18699,7 +18716,7 @@ const KEYPAD_SELECTOR = '#keypad-disclosure';
 
 type ChipId = Extract<AssumptionId, 'angle.radians' | 'angle.degrees' | 'log.natural'>;
 
-/** spec:1299: the angle chip and the log chip, each from the first receipt of the run that lists it. */
+/** spec:1309: the angle chip and the log chip, each from the first receipt of the run that lists it. */
 function assumptionChips(views: readonly ViewResult[]): ChipId[] {
   const first = (wanted: readonly ChipId[]): ChipId | undefined => {
     for (const view of views) {
@@ -18723,7 +18740,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
   const tWitness = useTranslations('witness');
   const lt = useLineTranslator();
   const locale = useLocale();
-  const { input, setInput, commit, state, compositionProps } = useLine({ angleUnit });
+  const { input, setInput: setLineInput, commit, state, compositionProps } = useLine({ angleUnit });
   const rootRef = useRef<HTMLDivElement>(null);
   const readAsId = useId();
   const statusTextId = useId();
@@ -18891,7 +18908,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
         describedBy={`${readAsId} ${statusTextId}`}
         compositionProps={compositionProps}
       />
-      <div id={readAsId} className="flex flex-col gap-1">
+      <div id={readAsId} className={cn('flex flex-col gap-1', reserving && 'min-h-[21px]')}>
         <ReadAs classification={state.classification} />
         {chips.length > 0 && (
           <ul data-testid="line-assumptions" className="flex flex-wrap gap-2">
@@ -18923,7 +18940,7 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
       <div id="line-status" role="status" aria-live="polite" className="sr-only">
         {announcement !== null && <span key={announcement.runId}>{announcement.text}</span>}
       </div>
-      {state.example && shownViews.length > 0 && (
+      {((state.example && shownViews.length > 0) || reserving) && (
         <p
           data-testid="line-example"
           className="text-xs text-muted-foreground [font-variant-caps:all-small-caps]"
@@ -18931,7 +18948,15 @@ export function Line({ initialInput, angleUnit }: LineProps): ReactElement {
           {t('example')}
         </p>
       )}
-      <div aria-busy={stale} className={stale ? '**:text-muted-foreground' : undefined}>
+      {/* group/views: a stale Graph view's box dims with the text (graph-view.tsx, spec 4.3 Stale views). */}
+      <div
+        aria-busy={stale}
+        className={cn(
+          'group/views',
+          stale && '**:text-muted-foreground',
+          reserving && 'min-h-[717px]',
+        )}
+      >
         <ViewList views={state.views} withheld={state.withheld} />
       </div>
       {state.status === 'settled' && <WithheldNote withheld={state.withheld} />}
@@ -19323,8 +19348,8 @@ Expected: FAIL (exit 1): `Failed to resolve import "./graph-view" from "componen
 
 /**
  * The Value view (spec 4.2): the evaluated value beside its verdict seal, the exact fraction when
- * the engine found one (joined by `=`, or by `≈` when the shown decimal is rounded, ruling 117),
- * and the receipt under it. Each seal is an `<output>`; the Line's announcements stay on
+ * the engine found one (joined by `=`, or by `≈` when the shown decimal is rounded, ruling 117; an
+ * exact form equal to the shown value is not repeated), and the receipt under it. Each seal is an `<output>`; the Line's announcements stay on
  * `#line-status` (home-line-ui H1).
  * @module components/line/views/value-view
  */
@@ -19357,7 +19382,7 @@ export function ValueView({ view }: ViewProps): ReactElement | null {
         <span data-testid="value-plain" className="font-mono text-2xl text-foreground tabular-nums">
           {display.plain}
         </span>
-        {display.exact === undefined ? null : (
+        {display.exact === undefined || display.exact === display.plain ? null : (
           <span data-testid="value-exact" className="font-mono text-base text-muted-foreground">
             {display.rounded ? '≈' : '='} {display.exact}
           </span>
@@ -19377,7 +19402,7 @@ export function ValueView({ view }: ViewProps): ReactElement | null {
 
 /**
  * The Graph view (spec 4.2, 4.5). Closures cannot cross the worker boundary, so the main thread
- * compiles the string the worker verified, loading the engine by dynamic import (spec:1285):
+ * compiles the string the worker verified, loading the engine by dynamic import (spec:1294):
  * compileFunction1D with the spec's angle unit for a function, and for an equation its
  * F = (lhs) - (rhs); the 2d-relation path of relation-config.ts for a relation. The curve is drawn
  * in the series-1 token with its dash. "Show values" lists 11 evenly spaced samples, so the curve
@@ -19539,10 +19564,13 @@ export function GraphView({ view }: GraphViewProps): ReactElement | null {
   const rows =
     sampler === null
       ? []
-      : Array.from({ length: GRAPH_TABLE_ROWS }, (_, i) => {
-          const x = xMin + ((xMax - xMin) * i) / (GRAPH_TABLE_ROWS - 1);
-          return { x, y: sampler.fn(x) };
-        });
+      : [
+          ...Array.from({ length: GRAPH_TABLE_ROWS }, (_, i) => {
+            const x = xMin + ((xMax - xMin) * i) / (GRAPH_TABLE_ROWS - 1);
+            return { x, y: sampler.fn(x), root: false };
+          }).filter(({ x }) => !markers.includes(x)),
+          ...markers.map((x) => ({ x, y: 0, root: true })),
+        ].sort((a, b) => a.x - b.x);
 
   return (
     <div className="flex flex-col gap-2">
@@ -19574,8 +19602,12 @@ export function GraphView({ view }: GraphViewProps): ReactElement | null {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ x, y }) => (
-                  <tr key={x} className="border-b border-border/50">
+                {rows.map(({ x, y, root }) => (
+                  <tr
+                    key={x}
+                    {...(root ? { 'data-marker-row': '' } : {})}
+                    className="border-b border-border/50"
+                  >
                     <th scope="row" className="py-0.5 text-start font-normal">
                       {format(x)}
                     </th>
@@ -20104,7 +20136,7 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
         { plain: '2.00000000', latex: '2.00000000', multiplicity: 1 },
       ],
     });
-    // Steps come from curateTrace, as LaTeX of the step's before and after (spec:1130).
+    // Steps come from curateTrace, as LaTeX of the step's before and after (spec:1138).
     expect(view?.steps?.length).toBeGreaterThan(0);
     for (const step of view?.steps ?? []) {
       expect(typeof step.beforeLatex).toBe('string');
@@ -20122,11 +20154,11 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
     expect(display.complete).toBe(false);
     expect(display.roots.some((root) => root.plain === '3.141592653589793')).toBe(true);
     for (const root of display.roots) expect(root).not.toHaveProperty('multiplicity');
-    // Roots outside [-10, 10] are listed here only (spec:1166); the graph markers drop them.
+    // Roots outside [-10, 10] are listed here only (spec:1174); the graph markers drop them.
     expect(display.roots.some((root) => Math.abs(Number(root.plain)) > 10)).toBe(true);
   });
 
-  it('solves an equation as F = (lhs) - (rhs), in radians whatever ctx.angleUnit (spec:1164)', () => {
+  it('solves an equation as F = (lhs) - (rhs), in radians whatever ctx.angleUnit (spec:1165)', () => {
     const nine = ROOTS_VIEW.run(eq('2x+3', '7'), CTX);
     expect(nine?.verdict).toBe('proved');
     expect(nine?.receipt.input).toEqual({ equation: '(2x+3) - (7)', variable: 'x' });
@@ -20152,13 +20184,13 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
     });
   });
 
-  it('returns null when solve claims every x or finds nothing (spec:1145)', () => {
+  it('returns null when solve claims every x or finds nothing (spec:1153)', () => {
     expect(ROOTS_VIEW.run(eq('x', 'x'), CTX)).toBeNull();
     expect(ROOTS_VIEW.run(fn('e^x'), CTX)).toBeNull();
     expect(ROOTS_VIEW.run({ kind: 'number', text: '2' }, CTX)).toBeNull();
   });
 
-  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1166)', () => {
+  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1174)', () => {
     const view = ROOTS_VIEW.run(fn('x^2 - 4'), { angleUnit: 'rad', softDeadlineAt: 0, now: () => 1 });
     expect(view?.verdict).toBe('unverified');
     expect(view?.receipt.checks.length).toBeGreaterThan(0);
@@ -20188,14 +20220,14 @@ exported member 'ROOTS_VIEW'".)
 
 ```ts
 import { type SolveResult, solve } from '../solver/solve';
-import { astToLatex } from '../symbolic/print';
+import { astToLatexExact } from '../symbolic/print';
 ```
 
 `intent/` may import producers and the verifier (spec 3.9: "`intent/` may import producers"; the fence binds only
 `verify/`). Then add, after `GRAPH_VIEW`:
 
 ```ts
-/** The equation the roots view solves, F = 0: a function's text, or `(lhs) - (rhs)` for an equation (spec:1157). */
+/** The equation the roots view solves, F = 0: a function's text, or `(lhs) - (rhs)` for an equation (spec:1165). */
 function rootsInputOf(intent: Intent): { readonly F: string; readonly variable: string } | null {
   if (intent.kind === 'function' && intent.params.length === 0) {
     return { F: intent.text, variable: intent.variable };
@@ -20209,7 +20241,7 @@ function rootsInputOf(intent: Intent): { readonly F: string; readonly variable: 
 type ShownRoot = Extract<ViewDisplay, { readonly id: 'roots' }>['roots'][number];
 
 /**
- * What the roots view shows (spec:1157, 3.6.1): real roots in ascending order, each as its certified decimal
+ * What the roots view shows (spec:1165, 3.6.1): real roots in ascending order, each as its certified decimal
  * when the receipt has one (else the value as the receipt writes claims, roots.ts:131-137), with a
  * multiplicity only when certified; then the non-real roots in claim order. `latex` is the plain decimal:
  * astToLatex of a parsed decimal would round it (engine-api hazard "astToLatex constant formatting").
@@ -20262,7 +20294,7 @@ export const ROOTS_VIEW: ViewSpec = {
     try {
       result = solve(input.F, input.variable, { trace });
     } catch {
-      return null; // the producer failed: the Line says nothing (spec:1145)
+      return null; // the producer failed: the Line says nothing (spec:1153)
     }
     // Nothing worth a view: every x solves it, or an empty incomplete set ("none found", not "none exist").
     if (
@@ -20271,7 +20303,7 @@ export const ROOTS_VIEW: ViewSpec = {
     ) {
       return null;
     }
-    // spec:1166: past the soft deadline budgetMs is 0, so verifyRoots skips every check `budget`.
+    // spec:1174: past the soft deadline budgetMs is 0, so verifyRoots skips every check `budget`.
     const receipt = verifyRoots(input.F, input.variable, rootsClaimFromSolveResult(result), {
       angleUnit: 'rad',
       now: ctx.now,
@@ -20289,8 +20321,8 @@ export const ROOTS_VIEW: ViewSpec = {
       steps: curateTrace(trace.steps).map((step) => ({
         ruleId: step.ruleId,
         params: step.params,
-        beforeLatex: astToLatex(step.before),
-        afterLatex: astToLatex(step.after),
+        beforeLatex: astToLatexExact(step.before),
+        afterLatex: astToLatexExact(step.after),
       })),
       elapsedMs: ctx.now() - start,
     };
@@ -20484,7 +20516,7 @@ In `apps/web/components/line/view-list.tsx`, Task 18's `import type { ViewResult
 
 ```ts
 /**
- * The Graph view's markers (spec:1252, acceptance 7): the real roots of the run's roots view inside
+ * The Graph view's markers (spec:1260, acceptance 7): the real roots of the run's roots view inside
  * LINE_WINDOW, ascending; [] until a roots view that isShownView admits is in `views`. ViewList passes
  * the list it shows, so a withheld roots view gives none (P7).
  */
@@ -20588,14 +20620,6 @@ Then, in `GraphView` (Task 19):
    formatted like the sample rows (x a row header in the locale's number format):
 
 ```tsx
-                {markers.map((m) => (
-                  <tr key={`marker-${m}`} data-marker-row="" className="border-b border-border/50">
-                    <th scope="row" className="py-0.5 text-start font-normal">
-                      {format(m)}
-                    </th>
-                    <td className="py-0.5">{format(0)}</td>
-                  </tr>
-                ))}
 ```
 
 The markers are ink, not a verdict colour (H7), and `graph-view.tsx` keeps raw-colour zero.
@@ -21750,16 +21774,17 @@ describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1162 display rule)', () =>
     expect(viewsFor(fn('x^2')).map((spec) => spec.id)).toEqual(['graph', 'roots', 'derivative']);
   });
 
-  it('displays exactly the claim string it verified (spec:1162)', () => {
+  it('displays exactly the claim string it verified (spec:1170)', () => {
     for (const text of ['x^3 - 3x^2 + 2x', 'x*(x-1)(x-2)', 'sin(x)/x', 'e^x']) {
       const view = DERIVATIVE_VIEW.run(fn(text), CTX);
       const display = derivativeOf(view);
       expect(view?.verdict).toBe(view?.receipt.verdict);
       expect(view?.receipt.operation).toBe('differentiate');
       expect(view?.receipt.input).toEqual({ f: text, variable: 'x' });
-      // The receipt's claim is formatAst of the very string displayed; the LaTeX is printed from that string.
+      // The receipt's claim is formatAst of the very string displayed; the LaTeX is printed from that
+      // string with every constant in its own digits.
       expect(view?.receipt.claim).toBe(formatAst(parse(display.plain)));
-      expect(display.latex).toBe(astToLatex(parse(display.plain)));
+      expect(display.latex).toBe(astToLatexExact(parse(display.plain)));
       expect(display.variable).toBe('x');
     }
     expect(derivativeOf(DERIVATIVE_VIEW.run(fn('x^3 - 3x^2 + 2x'), CTX))).toEqual({
@@ -21936,7 +21961,7 @@ describe('fixture rows 11-19 of spec 2.1 (U15, C4; rows 11-15 also pinned by Tas
 
     // Judgment call I1 (ruling 107): S3 has no verifyIdentity, so the two printers are compared through the
     // graph check, which can refute only by a disjoint evalInterval enclosure; S4 adds the literal
-    // verifyIdentity(formatAst(a), astToString(a), { equal: true }) form of spec:1162.
+    // verifyIdentity(formatAst(a), astToString(a), { equal: true }) form of spec:1170.
     it('200 random ASTs: formatAst against the engine reading of astToString is never refuted', () => {
       fc.assert(
         fc.property(randomAst, (a) => {
@@ -22035,7 +22060,7 @@ code of Tasks 13, 15 and 22 and the tree's printers. (`turbo run typecheck` woul
 ```ts
 import { parse } from '../parser/parser';
 import { differentiate } from '../symbolic/differentiate';
-import { astToLatex, astToString } from '../symbolic/print';
+import { astToLatexExact, astToString, decimalLatex } from '../symbolic/print';
 import { simplify } from '../symbolic/simplify';
 import { verifyDerivative } from '../verify';
 ```
@@ -22045,9 +22070,10 @@ Then, after `ROOTS_VIEW`:
 ```ts
 /**
  * The derivative view (spec 3.9.3 derivative row): the engine's d/dx, simplified, checked by verifyDerivative.
- * It displays exactly the string it verified (spec:1162): `plain` is the claim, `latex` is printed from it.
+ * It displays exactly the string it verified (spec:1170): `plain` is the claim, `latex` is astToLatexExact of
+ * it, every constant in its own digits (astToLatex would print the claim 2e-10*x as 0x).
  * differentiate throws on %, floor, ceil, round and factorial, and simplify throws past 100 passes; a throw
- * means the producer has nothing to say, so the view is absent (spec:1145).
+ * means the producer has nothing to say, so the view is absent (spec:1153).
  */
 export const DERIVATIVE_VIEW: ViewSpec = {
   id: 'derivative',
@@ -22060,7 +22086,7 @@ export const DERIVATIVE_VIEW: ViewSpec = {
     let latex: string;
     try {
       claim = astToString(simplify(differentiate(parse(intent.text), intent.variable)));
-      latex = astToLatex(parse(claim));
+      latex = astToLatexExact(parse(claim));
     } catch {
       return null;
     }
@@ -22225,7 +22251,7 @@ none of its cases (exit 1). Before this step the file holds 16 cases (Task 19's 
 
 /**
  * The Derivative view (spec 3.9.3): the claim verifyDerivative checked, typeset from its LaTeX, beside the seal
- * and the receipt. What is displayed is what was verified (spec:1162): data-plain carries the claim string.
+ * and the receipt. What is displayed is what was verified (spec:1170): data-plain carries the claim string.
  */
 import { MathTex } from '@/components/math/math';
 import { ReceiptView } from '@/components/witness/receipt';
@@ -22409,7 +22435,12 @@ and these three cases inside `test.describe('S2 foundation (spec 6.2)', …)`, a
     await expect(listbox).toHaveCount(0);
 
     await page.goto('/');
-    await expect(page.getByRole('group', { name: en.calc.keyboard, exact: true })).toBeVisible();
+    await openKeypad(page);
+    await page
+      .getByRole('group', { name: message('calc.keyboard'), exact: true })
+      .getByRole('button')
+      .first()
+      .focus();
     await page.keyboard.type('2+3');
     await page.keyboard.press('Enter');
     const display = page.getByRole('region', { name: message('calc.display'), exact: true });
@@ -22453,8 +22484,9 @@ imported by the file) are the keys `upvote-button.tsx` reads through `useTransla
 1.4.2-rc.1791984254107 (`dist/index.mjs:351`, `role: ariaLabel ? void 0 : "tooltip"`, beside `...contentProps`, which
 carry the `pop` class of `components/ui/tooltip.tsx:40`) puts `role="tooltip"` on the `pop` content itself when no
 `aria-label` is passed, and `upvote-button.tsx:145` passes none; so the case reads `tip` directly. The home half
-waits for the keypad group before it types, as the file's `openPalette` does (`foundation.spec.ts:106-112`, `en`
-imported at :7: the keypad mounts client-side, and keys typed before hydration are lost).
+opens the Keypad disclosure with the file's `openKeypad` (it waits for the settled Line, then opens the `<details>`)
+and focuses the first keypad key before it types: the keypad mounts only while the disclosure is open, and keys typed
+before hydration are lost.
 
 - [ ] **Step 3: Run.**
 
@@ -24683,8 +24715,9 @@ import { lineText, message, messagePattern } from './messages';
 
 /**
  * The Line on home (spec 6.3): the E2E rows E1-E7, the status-region row (Y2), the browser halves
- * of acceptance 1, 2, 6, 7 and 12, R10 and R13, and the install prompt's elevation (register item
- * T8-1, ruling 105 c). The hooks are the S3 plan's E18 table. The axe row (Y1, acceptance 11) is
+ * of acceptance 1, 2, 6, 7 and 12, R10 and R13, the install prompt's elevation (register item
+ * T8-1, ruling 105 c), the cold-load layout shift (CLS, register row 34) and the worker path (W,
+ * register row 38). The hooks are the S3 plan's E18 table. The axe row (Y1, acceptance 11) is
  * the existing `axe / ` and `axe /solver ` cases of visual/foundation.spec.ts, re-run, not copied.
  */
 
@@ -24772,7 +24805,7 @@ test.describe('the Line on home (spec 6.3)', () => {
     await expect(
       page.getByTestId('line-read-as').locator('[data-rewrite-reason="function-space"]'),
     ).toHaveCount(1);
-    await expect(view(page, 'value')).toContainText('0.5');
+    await expect(view(page, 'value').getByTestId('value-plain')).toHaveText('0.5');
     await expect(
       page.getByTestId('line-assumptions').locator('[data-assumption="angle.degrees"]'),
     ).toHaveText(lineText('angle.deg'));
@@ -25030,7 +25063,7 @@ E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh t28-webkit e2e/line.
   Ruling 108 o: R10 is a stop-and-report outcome of this task. Forcing a backend needs a renderer option that `Plot2D.tsx` and `plot-engine/src/renderers/index.ts` do not have, both outside this task's files; this task edits no file outside its list, and the controller rules on the change when the outcome is known.
 
 - [ ] **Step 7: Y1, the axe row (acceptance 11), by re-running the existing cases on the home of Task 27.**
-  The home cases' titles are `axe / light: ...` and `axe / dark: ...` (`foundation.spec.ts:228`, template `axe ${route} ${scheme}: ...` with route `/`, so a space follows the slash). Check the selection first (a listing; no build, no server), then run:
+  The home cases' titles are `axe / light: ...` and `axe / dark: ...` (`foundation.spec.ts:228`, template `axe ${route} ${scheme}: ...` with route `/`, so a space follows the slash). Since the final review's lane FW4 the `axe /` cases wait for the Line to settle (E-2), and a case per scheme, `axe / with the receipt and the values open light` and `... dark`, opens the Roots receipt and Show values before the scan; the job's `--grep` is `axe / (with the receipt and the values open )?(light|dark)|axe /solver (solved )?(light|dark)`, which selects those two as well (8 cases, not 6). Check the selection first (a listing; no build, no server), then run:
 
 ```bash
 source .claude/run/2026-11-16/bin/env.sh
@@ -25096,7 +25129,7 @@ E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh t28-axe e2e/visual/f
         run: pnpm --filter @nextcalc/web exec playwright test e2e/line.spec.ts --project=chromium
 
       - name: Run the axe cases on / and /solver
-        run: pnpm --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium --grep "axe / (light|dark)|axe /solver (solved )?(light|dark)"
+        run: pnpm --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium --grep "axe / (with the receipt and the values open )?(light|dark)|axe /solver (solved )?(light|dark)"
 
       - name: Upload Playwright report
         if: ${{ failure() }}
@@ -25279,9 +25312,8 @@ const CORPUS: readonly ParityRow[] = [
 /**
  * The rows that fail per engine, recorded from this spec's runs on win32 (Task 29 Step 5) and
  * transcribed into MATH_PARITY in components/math/math.tsx (an engine passes only with []).
- * 'not-run': no browser build of that engine on the recording host (ruling 99).
  */
-const PARITY_FAILS: Readonly<Record<Engine, readonly string[] | 'not-run'>> = {
+const PARITY_FAILS: Readonly<Record<Engine, readonly string[]>> = {
   chromium: [],
   firefox: [],
   webkit: [],
@@ -25426,12 +25458,10 @@ test.describe('MathML parity (spec 5.3, R7, R14)', () => {
       page,
       browserName,
     }) => {
-      const recorded = PARITY_FAILS[browserName];
-      if (recorded === 'not-run') {
-        test.skip(true, `${browserName} parity was not recorded on win32 (ruling 99)`);
-        return;
-      }
-      test.fail(recorded.includes(row.id), `recorded as failing in ${browserName} (PARITY_FAILS)`);
+      test.fail(
+        PARITY_FAILS[browserName].includes(row.id),
+        `recorded as failing in ${browserName} (PARITY_FAILS)`,
+      );
       const { reference, mathml } = await mount(page, row);
       const [referenceBox, mathmlBox] = [await reference.boundingBox(), await mathml.boundingBox()];
       if (!referenceBox || !mathmlBox) throw new Error(`${row.id}: a rendering has no box`);
@@ -25822,7 +25852,13 @@ async function marks(page: Page): Promise<Mark[]> {
 
 async function openHome(page: Page): Promise<void> {
   await page.goto('/');
-  await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled', RUN_TIMEOUT);
+  await expect(page.getByTestId('line')).toHaveAttribute(
+    'data-line-status',
+    'settled',
+    RUN_TIMEOUT,
+  );
+  // Ruling 130: the example run (settled on mount, before any keystroke) sets no `line:input` mark.
+  expect((await marks(page)).filter((mark) => mark.name.startsWith('line:input:'))).toEqual([]);
 }
 
 /** Clears the Line, types each input and takes one sample from the run that settles. */
@@ -25851,12 +25887,19 @@ async function measure(page: Page): Promise<Sample[]> {
       .toBe(true);
     const all = await marks(page);
     const firstView = all.find((mark) => mark.name === firstViewName);
-    const lastInput = all
-      .filter((mark) => mark.name.startsWith('line:input:') && mark.startTime <= run.startTime)
-      .at(-1);
+    const inputMarks = all.filter((mark) => mark.name.startsWith('line:input:'));
+    const lastInput = inputMarks.filter((mark) => mark.startTime <= run.startTime).at(-1);
     if (firstView === undefined || lastInput === undefined) {
       throw new Error(`incomplete marks for ${text}`);
     }
+    // Ruling 130: the browser's own order of the marks is line:input -> line:run -> line:first-view:
+    // the run that settled follows the input's last keystroke (no line:input mark comes after it).
+    expect(inputMarks.at(-1)?.name, `${text}: line:run after the last line:input`).toBe(
+      lastInput.name,
+    );
+    expect(firstView.startTime, `${text}: line:first-view after line:run`).toBeGreaterThanOrEqual(
+      run.startTime,
+    );
     samples.push({
       input: text,
       keystrokeMs: firstView.startTime - lastInput.startTime,
@@ -26057,6 +26100,7 @@ EOF
 - Modify: `apps/web/e2e/visual/foundation.spec.ts` (the home screenshot cases wait for the example run; the typed-input home case `2x+3=7`; the /plot PresetChip case for register item T8-3; T8-1's dropdown half is closed, ruling 108 n)
 - Modify (regenerated): `apps/web/e2e/visual/foundation.spec.ts-snapshots/home-{light,dark}-{desktop,mobile}-chromium-win32.png`, `{ja,zh}-home-light-desktop-chromium-win32.png` (ruling 100), `plot-{light,dark}-{desktop,mobile}-chromium-win32.png` (ruling 77)
 - Create: `apps/web/e2e/visual/foundation.spec.ts-snapshots/home-typed-{light,dark}-{desktop,mobile}-chromium-win32.png`
+- Create (added by the final review, e208c46, ruling 151 a): `apps/web/e2e/visual/foundation.spec.ts-snapshots/home-roots-{light,dark}-{desktop,mobile}-chromium-win32.png` and `home-typed-roots-{light,dark}-{desktop,mobile}-chromium-win32.png`, the Roots view's element baselines
 
 **Tier:** integration
 
@@ -26083,15 +26127,39 @@ Ruling 108 n (ruling 105 c trued): /plot has no Presets dropdown (presets are `P
           }
 ```
 
-  and directly after the loop's `shot(...)` call insert (a full-page capture for review only, never a baseline, so the feature grid and footer below the fold can be read for T9-2; it is written to the test's output directory by `path`, because a `body:` attachment is never written to disk and `e2e-run.sh` keeps no HTML report, installed `playwright/lib/worker/workerProcessEntry.js:90-108`):
+  and directly after the loop's `shot(...)` call insert the Roots view's element baseline of the example (`shotOf`, a private helper that is `shot` for one element, with the same CI skip: ruling 151 a, e208c46) and (a full-page capture for review only, never a baseline, so the feature grid and footer below the fold can be read for T9-2; it is written to the test's output directory by `path`, because a `body:` attachment is never written to disk and `e2e-run.sh` keeps no HTML report, installed `playwright/lib/worker/workerProcessEntry.js:90-108`):
+
+```ts
+/** `shot` for one element, with the same CI skip when no reviewed baseline exists. */
+async function shotOf(target: Locator, name: string): Promise<void> {
+  const baseline = test.info().snapshotPath(name, { kind: 'screenshot' });
+  test.skip(
+    Boolean(process.env['CI']) && !existsSync(baseline),
+    `no reviewed baseline: ${baseline}`,
+  );
+  await expect(target).toHaveScreenshot(name, SHOT);
+}
+```
+
+  (the helper sits beside `shot`), and inside the loop:
 
 ```ts
           if (route === '/') {
+            const roots = page.getByTestId('line-views').locator('li[data-view-id="roots"]');
+            await expect(roots).toHaveAttribute('data-verdict', 'proved');
+            await shotOf(roots, `home-roots-${scheme}-${viewport.name}.png`);
             const fullPage = test
               .info()
               .outputPath(`${slug(route)}-${scheme}-${viewport.name}-full-page.png`);
-            await page.screenshot({ path: fullPage, fullPage: true, animations: 'disabled', caret: 'hide' });
-            await test.info().attach('full page, review only', { path: fullPage, contentType: 'image/png' });
+            await page.screenshot({
+              path: fullPage,
+              fullPage: true,
+              animations: 'disabled',
+              caret: 'hide',
+            });
+            await test
+              .info()
+              .attach('full page, review only', { path: fullPage, contentType: 'image/png' });
           }
 ```
 
@@ -26118,6 +26186,9 @@ Ruling 108 n (ruling 105 c trued): /plot has no Presets dropdown (presets are `P
         await expect(line).toHaveAttribute('data-line-status', 'settled', { timeout: 20_000 });
         await settleForAxe(page);
         await shot(page, `home-typed-${scheme}-${viewport.name}.png`);
+        const roots = page.getByTestId('line-views').locator('li[data-view-id="roots"]');
+        await expect(roots).toHaveAttribute('data-verdict', 'proved');
+        await shotOf(roots, `home-typed-roots-${scheme}-${viewport.name}.png`);
       });
     }
   }
@@ -26912,8 +26983,10 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - Finding H2-4 (ruling 119): plain `solve()` still answers the multi-start start points of an F that is 0 on an
   interval but not on the whole scan (`abs(x) = x`); Task 20's accepted cost beside it: an F below 1e-12 on the
   whole scan answers the empty, incomplete set. Owner: S4, solver (register).
-- Finding Ir-2 (ruling 119): `findWitnessPoint` of `derivative.polynomialIdentity` does not read the budget (`3*x`
-  claimed `3.000001` with `budgetMs: 40` took 984 ms; the verdict stays right). Owner: S4 (register).
+- Finding Ir-2 (ruling 119; register row 42, severity raised by the final review, seat A): the witness search of a
+  wrong derivative claim does not read the budget (`3*x` claimed `3.000001` with `budgetMs: 40` took 984 ms;
+  `verifyDerivative('x^2', '2*x + 1e-9', 'x', { budgetMs: 10 })` took 3.1 to 3.5 s; the verdict stays right, the worker
+  is blocked, and the Line cannot reach it while the engine's derivative is right). Owner: S4 (register).
 - Seat pF1: a mathjs `true` or `null` constant becomes the string constant `'true'` or `'null'`
   (`convertConstantNode`, `parser/parser.ts:105-124`), read by both kernels as NaN; outside ruling 115. Owner: S4,
   parser (register).
@@ -26944,8 +27017,10 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
   `chromium-auth`. Owner: test database (ruling 18).
 - `/settings` screenshots and signed-in axe scans, evidenced only where `chromium-auth` runs. Owner: test
   database (ruling 18).
-- The person's look at the regenerated baselines (the six home baselines and the plot baselines, Task 31) stays
-  a ship-gate item. Owner: owner (rulings 67, 100).
+- The person's look at the baselines that changed in S3 stays a ship-gate item: the home, typed-home, `/ja` and
+  `/zh` baselines and the plot baselines (Task 31, 4e4fec4), the eight `home-roots-*` and `home-typed-roots-*`
+  element baselines (e208c46), the four `/forum` baselines (33630ee), the four mobile home baselines (c19e4a3) and
+  the six desktop home baselines regenerated for two chips (lane FW4). Owner: owner (rulings 67, 100).
 - Spec questions 6 and 7: Playwright as a required PR check (the "required" setting is the owner's repository
   setting) and the p75 gate on CI. Owner: owner (ruling 99).
 - CI-deferred, no push consent: the `-linux` baselines (Task 29's `e2e/math-parity.spec.ts` and the new
@@ -26954,11 +27029,11 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - The webkit install, approved by ruling 107 (I10): if it fails on this host, the webkit rows are CI-deferred.
   Owner: owner (CI).
 - Whether the page sweep (proposed as S7) ships inside 2.0.0. Owner: owner (ruling 89).
-- tailwind-merge: the tree pins `3.7.0-dev.a029133…` (`apps/web/package.json:63`); ruling 114 held the newer dev
-  build for the next freshness sweep, and that sweep's ruling 126 bumps tailwind-merge (dev build 726b9e4, which
-  supersedes `f787df1…`), `next` and `@testing-library/user-event` in one bump lane after the plan commit and
-  before Task 1, whose gate is Task 1's baseline; `compatibility_date` stays 2026-11-16. Task 32 does not carry
-  this line. Owner: the bump lane after the plan commit (rulings 114, 126).
+- tailwind-merge: the tree pins `3.7.0-dev.7dff1d0…` (`apps/web/package.json:63`), taken by ruling 147 after rulings
+  114 and 126 had moved it through `a029133…` and `726b9e4`; its fix keeps the `leading-none` that CardTitle, Label
+  and DialogTitle state, so title and label line heights are tighter across the app and four `/forum` baselines were
+  regenerated (33630ee; ruling 148 a). Owner-visible (ruling 67). Owner: owner (a look; if the old spacing is
+  preferred it becomes a design decision stated at the component base).
 - A6, the solved-state row in `accessibility.spec.ts`: not needed, S2's `axe /solver solved` cases cover it.
   Owner: none (recorded only).
 - Ruling 143 c (Task 29, finding R29-M1), the stop-and-report outcome of Task 29: all 30 rows of
@@ -26981,9 +27056,10 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - Ruling 143 b: register row 17's first half is closed by lane D2-halo (tick labels and axis names carry a paper
   halo, no box). Its second half stays: plot.md H12, double tick labelling under Canvas2D. Owner: the next plot
   plan.
-- Ruling 138: the other wall-clock assertions (`verify/interp.test.ts` twice, `verify/poly.test.ts`,
-  `prime-checker.test.tsx`) are not yet work counts like the ruling 40 case (de9450c). Owner: the final review's
-  fix wave.
+- Ruling 138, register row 14: the other wall-clock assertions are not work counts like the ruling 40 case
+  (de9450c); lane FW1 made the `verify/interp.test.ts` cases count work (8f92bee), and the two bounds of
+  `verify/poly.test.ts` and the one of `prime-checker.test.tsx` stay (no work count without an engine signature
+  change). Owner: the next engine plan (ruling 154 d).
 - Ruling 142 c: the `alpha` tag of `@graphql-tools/schema` carries one snapshot per upstream pull request; the pin
   moved on 2026-11-19 to a build byte-identical to 11.0.9. Owner: the owner (hold on the stable line, or keep
   following the tag).
@@ -26992,8 +27068,71 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
   values and Keypad focus rings; a Checked derivative's count and its receipt closing; no pan or zoom on the home
   graph). Owner: lane D2-settle (a browser probe before the final review), then the final review's fix wave for
   any gap it proves.
-- Ruling 150: the key and route counts that `README.md:91` and `docs/ROADMAP.md:157` still state (1,609 keys, 49
-  page routes) are stale; measured on 2026-11-19, each of the eight locales holds 3,706 leaf keys and `en.json`
-  has 50 namespaces and the app 48 `page.tsx` files under `apps/web/app/[locale]`. Task 32 trued
-  `docs/reference/i18n.md`, `CONTRIBUTING.md` and `docs/ARCHITECTURE.md` and left these two files, which its
-  brief did not assign for that line. Owner: the final review's fix wave.
+- Ruling 150, register row 30: the key and route counts that `README.md:91` and `docs/ROADMAP.md:157` stated (1,609
+  keys, 49 page routes) were stale; measured on 2026-11-19, each of the eight locales holds 3,706 leaf keys and
+  `en.json` has 50 namespaces and the app 48 `page.tsx` files under `apps/web/app/[locale]`. Task 32 trued
+  `docs/reference/i18n.md`, `CONTRIBUTING.md` and `docs/ARCHITECTURE.md`. Closed by lane deps-1119h (8f84886,
+  833e89e; ruling 152 a). No follow-up.
+- Register row 1: `EvaluationContext.mode` is declared ("Evaluation mode") and never read by `parser/evaluator.ts`; the
+  spec's 3.9.3 value row passed it, and Task 32 trued the spec. Owner: the next engine plan.
+- Register row 3: screen reader, two consecutive runs with the same sentence are each spoken from `#line-status`
+  (NVDA, VoiceOver). Owner: owner-physical.
+- Register row 4 (ruling 131): in the Solver panel an equation with a literal the float cannot hold reads
+  Unverified where S1 showed Proved. Owner: owner (ratify rulings 111 to 115, 131).
+- Register row 5 (ruling 133 c): `verify/interp.ts` `degSinCos` rounds its quadrant with plain `Math.round`, a 1 ulp
+  odd-symmetry break at the ties (both values within 1 ulp of the truth); the final review kept it a note (ruling
+  153 e). Owner: S3 final review (ruling 133 c), then the next engine plan.
+- Register row 6 (ruling 133 d): `apps/web/components/calculator/complex-panel.tsx` converts degrees with no
+  quadrant reduction (cos of 90 degrees is 6.1e-17); pre-existing. Owner: the next engine plan.
+- Register row 7 (ruling 133 f): the lockfile carries Playwright 1.61.1 through the optional `next` peer inside
+  `packages/graphql`; pre-existing. Owner: dependency-hygiene lane after S3.
+- Register row 8 (ruling 134): `apps/web/next.config.ts` sets `experimental.useCache`, deprecated in favour of
+  `cacheComponents`; a migration, not a switch. Owner: its own spec and plan right after S3.
+- Register row 10 (ruling 135 b): 24 lucide-react imports use kept aliases (`Loader2`, `Home`, `Trash2`, ...), not
+  the canonical names; none deprecated. Owner: the next plan.
+- Register row 21 (ruling 146 f): the plot engine's `theme.arrow` (`webgl-2d.ts`, `webgpu-2d.ts`) comes from the scheme
+  base and not from the forced-colours theme; not visible on / or /plot. Owner: next plot plan.
+- Register row 22 (ruling 146 f): in firefox's forced-colours emulation the site header strip read blank white once;
+  it did not reproduce in three layouts (ruling 152 c). Owner: lane D2-settle looks first, then the page sweep.
+- Register row 23 (ruling 146 f): a custom Windows contrast palette cannot be emulated (Playwright offers only
+  forced colours active or none); the forced-colours graph was checked on the two emulated palettes only. Owner:
+  owner-physical, a look at / and /plot under a Windows contrast theme.
+- Register row 27 (ruling 148 a): not audited for the restored `leading-none`: dialog and alert titles that appear
+  only after interaction; at 375 px the crypto page's TabsTrigger labels overlap their underline (older than the
+  bump). Owner: the page sweep (ruling 89; ruling 148 a).
+- Register row 29 (ruling 148 c, with row 17): at the bottom-edge fallback the x axis's "0" stands beside the y
+  axis's lowest tick, and the bottom tick row runs under the pan hint. Owner: next plot plan.
+- Ruling 144 c: further visual polish of the plot goes to register row 17's owner. Owner: the next plot plan.
+- Register row 32 (ruling 151 d): the home example is drawn on x from -10 to 10, so the curve lies flat on the axis
+  between its roots 0, 1 and 2; a view fitted to the roots would show its shape. Owner: next plot plan; in the
+  owner report.
+- Register row 40: cold load, tick labels first lay out in the fallback face and the x ticks go from every second
+  integer to every integer two frames later; the nav is 0.92 alpha so content ghosts through it on scroll; the
+  Keypad summary's ring bottom sits 3.5 px past an 800 px viewport after Tab scrolls it in. Owner: next plot plan
+  and the page sweep.
+- Register row 41 (ruling 153 f): `astToLatex` rounds float constants; the Line stops using it for what it shows
+  (`astToLatexExact`, ruling 153 a), the Solver and Symbolic panels still typeset through it. Owner: S4, when those
+  panels take seals. `print.ts` now imports `verify/format` (symbolic depends on verify): accepted, noted for S4
+  (ruling 154 d).
+- Register row 43 (ruling 153 f): the Roots view prints `0.00000000  1.0000000  2.00000000` (8, 7 and 8 decimals) and
+  its summary lists the roots descending while the values row ascends; non-real roots print as `1i`, `-1i`;
+  `key={root.plain}` would collide on two equal decimals. Owner: S4.
+- Register row 44 (ruling 153 f, ruling 154 e): try-chip 2 is labelled "A sine in degrees" but the unit is the
+  calculator store's mode; a returning visitor who chose radians sees `sin(30 rad)` under that label, and a first
+  visit shows it truthfully (the mode defaults to degrees). Owner: owner, with the home keypad questions (rulings
+  92, 106).
+- Ruling 153 c: the third try-chip, "Check an identity", is hidden until the S4 check view exists (`TRY_CHIPS_SHOWN`
+  is 2; the keys stay). Owner: S4.
+- Register row 45 (ruling 153 f): `/plot` keeps hardcoded English strings older than S3 ("2D Cartesian Plot", the
+  container descriptions, "Example Code", the preset group labels); the polar description says "drag to pan" and
+  polar has no pan. Owner: the page sweep (ruling 89).
+- Register row 46 (ruling 153 f): holding "+" or "-" on a plot runs the range to subnormal or non-finite after
+  7,416 presses; a clamp in `zoomViewport` closes it; older unreasoned casts in `interactions.ts` and
+  `Plot2D.tsx:526` want a typed event map. Owner: next plot plan.
+- Register row 47 (ruling 153 f): French `home.keypad.summary` is "Pavé", elsewhere the app says "Clavier de la
+  calculatrice"; "Pavé numérique" if a native reader agrees. Owner: owner (a native check).
+- Register row 48 (ruling 153 f): a settled run with three views holds four status regions (each seal is an
+  `<output>`); spec 4.5 says the Line has one polite region. Owner: owner-physical, the listen-through of row 3.
+- Register row 49 (ruling 154 c): the full-page screenshot cases allow a pixel ratio of 0.01, so a whole try-chip
+  left the desktop home page and six baselines still passed (regenerated by lane FW4). Owner: the page sweep decides
+  a tighter tolerance or element baselines.

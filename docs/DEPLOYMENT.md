@@ -232,7 +232,7 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 6 jobs on every push to `main`
 | **Build** | `pnpm turbo run build` (requires `AUTH_SECRET` env var) | 20 min |
 | **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run //#coverage`, which runs every Vitest project from the root and enforces the per-package coverage thresholds in the root `vitest.config.ts` | 15 min |
 | **Browser smoke** | Builds the web app and runs `e2e/smoke.spec.ts` in Chromium against it, with dummy service variables (nothing reaches a real service) | 30 min |
-| **Line e2e and axe** | Builds the web app and runs `e2e/line.spec.ts`, the `axe` cases of `e2e/visual/foundation.spec.ts` on `/` and `/solver` in both schemes, and the Line performance gate `e2e/line-performance.spec.ts` (p75 keystroke to first view at most 150 ms) in Chromium, with dummy service variables | 30 min |
+| **Line e2e and axe** | Builds the web app and runs `e2e/line.spec.ts`, the `axe` cases of `e2e/visual/foundation.spec.ts` on `/` (settled, and again with the Roots receipt and the Graph values open) and `/solver` in both schemes, and the Line performance gate `e2e/line-performance.spec.ts` (p75 keystroke to first view at most 150 ms) in Chromium, with dummy service variables | 30 min |
 
 **Key details:**
 - Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`
