@@ -75,7 +75,8 @@ describe('readPlotTheme', () => {
     // The stub models that for a probe whose inline transition-property is not `none`.
     const started = new WeakMap<Element, string>();
     vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
-      const style = (element as HTMLElement).style;
+      if (!(element instanceof HTMLElement)) throw new Error('readPlotTheme probes an HTMLElement');
+      const style = element.style;
       const token = /var\((--[a-z0-9-]+)\)/.exec(style.color)?.[1] ?? '';
       const own = token === PLOT_TOKENS.paper ? 'rgb(250, 250, 247)' : 'rgb(1, 2, 3)';
       const previous = started.get(element);
