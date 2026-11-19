@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { ExpressionNode } from '../parser/ast';
+import * as parser from '../parser/parser';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
 import { solve } from '../solver/solve';
 import { ProblemType, solveWithSteps } from '../symbolic/step-solver';
@@ -546,20 +548,40 @@ describe('verifyRoots: rulings 34 to 36', () => {
     expect(far.verdict).toBe('unverified');
   });
 
-  it('certifies continuity in one pass per cell: 40 claims on a 1003-node F stay bounded (ruling 40)', () => {
-    // A bounded-computation test of our own pure call (the ruling-16 pattern), not a time budget:
-    // 334 sin(x) terms give F 1003 nodes; each claim k*pi passes by rule (iii), which certifies the
-    // cell. The O(n^2) per-node walk took seconds here.
+  it('certifies continuity in one pass per cell: 40 claims on a 1003-node F read at most 1,800,000 node operand lists (ruling 40)', () => {
+    // A work count, not a clock: the parsed relation is replaced by a copy whose every operand list
+    // (`args`) is a counting getter, so each visit of an inner node by any walk of the call counts
+    // once. 334 sin(x) terms give F 1003 nodes; each claim k*pi passes by rule (iii), which
+    // certifies the cell. One pass per cell reads 449,001 lists; the bound is 4 times that, rounded
+    // up. A walk that re-evaluates every node's subtree per cell (O(n^2)) reads 7,189,001.
+    let reads = 0;
+    const counted = <T extends ExpressionNode>(node: T): T => {
+      const copy = { ...node };
+      const args = node.args?.map(counted);
+      if (args !== undefined) {
+        Object.defineProperty(copy, 'args', {
+          enumerable: true,
+          get: () => {
+            reads += 1;
+            return args;
+          },
+        });
+      }
+      return copy;
+    };
+    const parseRelationSystem = parser.parseRelationSystem;
+    using _spy = vi
+      .spyOn(parser, 'parseRelationSystem')
+      .mockImplementation((text) => parseRelationSystem(text).map(counted));
     const equation = `${Array.from({ length: 334 }, () => 'sin(x)').join(' + ')} = 0`;
     const claims = set(
       Array.from({ length: 40 }, (_, k) => (k + 1) * Math.PI),
       false,
     );
-    const start = performance.now();
     const r = verifyRoots(equation, 'x', claims, OPTS); // now() is 0: the budget never cuts the check
-    const elapsed = performance.now() - start;
     expect(status(r, 'roots.substitute')).toBe('pass');
-    expect(elapsed).toBeLessThan(1000);
+    expect(reads).toBeGreaterThan(0); // the counted copy is the F the call walks
+    expect(reads).toBeLessThanOrEqual(1_800_000);
   });
 });
 
