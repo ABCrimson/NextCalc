@@ -145,6 +145,10 @@ export function Plot2D({
     null,
   );
   const [canvasSize, setCanvasSize] = useState({ width, height });
+  // The device pixel ratio the canvas is drawn at; the effect below follows it.
+  const [dpr, setDpr] = useState(() =>
+    typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1,
+  );
   // The (CSS width, CSS height, dpr) last passed to renderer.resize().
   const appliedSizeRef = useRef<{ width: number; height: number; dpr: number } | null>(null);
 
@@ -581,6 +585,26 @@ export function Plot2D({
     };
   }, [fillParent]);
 
+  // Follow the device pixel ratio (browser zoom, a window dragged to another
+  // monitor): a `(resolution: <n>dppx)` query changes exactly when the ratio
+  // leaves n, so it is re-armed at the new ratio after every change, and the
+  // listener of the old query is removed first.
+  useEffect(() => {
+    let media: MediaQueryList | null = null;
+    const arm = (ratio: number) => {
+      media?.removeEventListener('change', onChange);
+      media = window.matchMedia(`(resolution: ${ratio}dppx)`);
+      media.addEventListener('change', onChange);
+    };
+    function onChange() {
+      const next = window.devicePixelRatio || 1;
+      setDpr(next);
+      arm(next);
+    }
+    arm(window.devicePixelRatio || 1);
+    return () => media?.removeEventListener('change', onChange);
+  }, []);
+
   // Size the canvas's CSS box and hand the renderer CSS pixels plus the device
   // pixel ratio whenever one of them changes, then render; the renderer sets
   // the backing store. Config changes are handled by the effect above.
@@ -590,7 +614,6 @@ export function Plot2D({
     if (!canvas || !renderer || !isReady) return;
     if (canvasSize.width <= 0 || canvasSize.height <= 0) return;
 
-    const dpr = window.devicePixelRatio || 1;
     const last = appliedSizeRef.current;
     if (
       last &&
@@ -606,7 +629,7 @@ export function Plot2D({
     canvas.style.height = `${canvasSize.height}px`;
     renderer.resize(canvasSize.width, canvasSize.height, dpr);
     scheduleRender();
-  }, [canvasSize.width, canvasSize.height, isReady, scheduleRender]);
+  }, [canvasSize.width, canvasSize.height, dpr, isReady, scheduleRender]);
 
   // Derive the canvas cursor style based on annotation mode.
   const canvasCursor =

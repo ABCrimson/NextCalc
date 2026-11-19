@@ -225,6 +225,45 @@ describe('Plot2D viewport and render scheduling', () => {
     expect(canvas.style.height).toBe('600px');
   });
 
+  it('hands the renderer a new device pixel ratio with an unchanged CSS box, one live listener', async () => {
+    const listeners = new Map<string, Set<() => void>>();
+    // Only the resolution queries: the theme hook listens on its own queries.
+    const live = () =>
+      [...listeners].reduce(
+        (sum, [query, set]) => sum + (query.startsWith('(resolution:') ? set.size : 0),
+        0,
+      );
+    vi.stubGlobal('devicePixelRatio', 1);
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: (_type: string, listener: () => void) => {
+        listeners.set(query, (listeners.get(query) ?? new Set()).add(listener));
+      },
+      removeEventListener: (_type: string, listener: () => void) => {
+        listeners.get(query)?.delete(listener);
+      },
+    }));
+    const { unmount } = render(<Plot2D config={makeConfig()} width={800} height={600} />);
+    await waitFor(() => expect(resizeMock).toHaveBeenLastCalledWith(800, 600, 1));
+    expect(listeners.get('(resolution: 1dppx)')?.size).toBe(1);
+
+    let armed = 1;
+    for (const ratio of [2, 1.5, 3]) {
+      vi.stubGlobal('devicePixelRatio', ratio);
+      act(() => {
+        for (const listener of [...(listeners.get(`(resolution: ${armed}dppx)`) ?? [])]) listener();
+      });
+      armed = ratio;
+      await waitFor(() => expect(resizeMock).toHaveBeenLastCalledWith(800, 600, ratio));
+      expect(live()).toBe(1);
+      expect(listeners.get(`(resolution: ${ratio}dppx)`)?.size).toBe(1);
+    }
+
+    unmount();
+    expect(live()).toBe(0);
+  });
+
   it('draws into a sibling canvas when a backend spends the element and removes it on unmount', async () => {
     let fresh: HTMLCanvasElement | null = null;
     vi.mocked(createAndInitBest2DRenderer).mockImplementationOnce(async (canvas, options) => {
