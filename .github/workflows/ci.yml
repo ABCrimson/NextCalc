@@ -197,7 +197,9 @@ jobs:
   # and the foundation suite's axe cases on / and /solver in both schemes
   # (acceptance 11) and the performance gate (P8; the benchmark numbers are in
   # the uploaded report) against the production build. firefox and webkit run
-  # in e2e-nightly.yml. Making this job a required check is a repository setting
+  # in e2e-nightly.yml, which is red on e2e/math-parity.spec.ts until -linux
+  # baselines are committed from a runner (ruling 143 e); this job runs no
+  # parity case. Making this job a required check is a repository setting
   # (spec question 6). Every variable below is a non-secret dummy, as in smoke.
   # ---------------------------------------------------------------------------
   line-e2e:
@@ -245,7 +247,7 @@ jobs:
         run: pnpm --filter @nextcalc/web exec playwright test e2e/line.spec.ts --project=chromium
 
       - name: Run the axe cases on / and /solver
-        run: pnpm --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium --grep "axe / (light|dark)|axe /solver (solved )?(light|dark)"
+        run: pnpm --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium --grep "axe / (with the receipt and the values open )?(light|dark)|axe /solver (solved )?(light|dark)"
 
       - name: Run the Line performance gate
         run: pnpm --filter @nextcalc/web exec playwright test e2e/line-performance.spec.ts --project=chromium --workers=1

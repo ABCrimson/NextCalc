@@ -42,6 +42,11 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm --filter @nextcalc/web exec playwright install --with-deps
 
+      # Known red until the -linux baselines of e2e/math-parity.spec.ts are
+      # committed from a runner (ruling 99, ruling 143 e): that spec has -win32
+      # baselines only and no CI skip, so its baseline cases fail here, while
+      # visual/foundation.spec.ts skips a screenshot with no baseline for the
+      # platform. A baseline the runner writes is reviewed before it is committed.
       - name: Run Playwright
         env:
           AUTH_SECRET: ci-e2e-placeholder
