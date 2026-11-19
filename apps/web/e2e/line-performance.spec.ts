@@ -76,15 +76,15 @@ async function measure(page: Page): Promise<Sample[]> {
       .toBe(true);
     const all = await marks(page);
     const firstView = all.find((mark) => mark.name === firstViewName);
-    const lastInput = all
-      .filter((mark) => mark.name.startsWith('line:input:') && mark.startTime <= run.startTime)
-      .at(-1);
+    const inputMarks = all.filter((mark) => mark.name.startsWith('line:input:'));
+    const lastInput = inputMarks.filter((mark) => mark.startTime <= run.startTime).at(-1);
     if (firstView === undefined || lastInput === undefined) {
       throw new Error(`incomplete marks for ${text}`);
     }
-    // Ruling 130: the browser's own order of the marks is line:input -> line:run -> line:first-view.
-    expect(run.startTime, `${text}: line:run after the last line:input`).toBeGreaterThanOrEqual(
-      lastInput.startTime,
+    // Ruling 130: the browser's own order of the marks is line:input -> line:run -> line:first-view:
+    // the run that settled follows the input's last keystroke (no line:input mark comes after it).
+    expect(inputMarks.at(-1)?.name, `${text}: line:run after the last line:input`).toBe(
+      lastInput.name,
     );
     expect(firstView.startTime, `${text}: line:first-view after line:run`).toBeGreaterThanOrEqual(
       run.startTime,
