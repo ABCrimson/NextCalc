@@ -554,9 +554,11 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | ME/verify/entry.ts | Add, Change | `isPlainVariable`, `MAX_TOLERANCE`, `isValidTolerance`, `isValidWindow`, `DEFAULT_TOLERANCE`, `toleranceOf`, `toleranceParam`, `startVerifierBudget` (1); `literalsAreExact` (ruling 110 a, its rule by ruling 112: the token's canonical form equals that of `String(Number(token))`; ruling 113: a radix literal is never exact; ruling 115: the contract P1-P5, names skipped whole by mathjs `isAlpha`, a quote inexact, seat F1's code) and `inexactLiteralsReceipt`, the one receipt path of the five verifiers for an input with a literal the float cannot hold (ruling 111) (13) | 1, 13 |
 | ME/verify/entry.test.ts | Add, Change | unit (1); `literalsAreExact` cases (ruling 110 a; ruling 112: the table of its ten literals and the six-seed property; ruling 113: the table's radix rows; ruling 115: the hidden-exponent, quote and escaped-hex rows and the six-seed differential property against mathjs `BigNumber`, P1), `inexactLiteralsReceipt` cases (ruling 111) (13) | 1, 13 |
 | ME/verify/roots.ts | Change | imports the Task 1 helpers instead of its private copies; no behaviour change (1); `verifyRoots` tests `literalsAreExact` on the equation before any check runs and returns `inexactLiteralsReceipt` when it is false (13, rulings 110 a, 111: the probe reproduced a false Refuted and a false Proved) | 1, 13 |
-| ME/verify/roots.test.ts | Change | the probe's false-Refuted and false-Proved inputs and the name-then-exponent row `x0e+10000000000000001 = 10000000000000000` (ruling 115) pinned as Unverified, every check skipped `unsupported` (rulings 110 a, 111); no existing assertion changes (ruling 112: S1's ruling-42 case `pi = 3.141592653589793` is exact) | 13 |
+| ME/verify/roots.test.ts | Change | the probe's false-Refuted and false-Proved inputs and the name-then-exponent row `x0e+10000000000000001 = 10000000000000000` (ruling 115) pinned as Unverified, every check skipped `unsupported` (rulings 110 a, 111); no existing assertion changes (ruling 112: S1's ruling-42 case `pi = 3.141592653589793` is exact) | 13, lane C-flake |
 | ME/verify/types.ts | Change | S3 obligation and check ids (spec:322, :333-334) | 2 |
 | ME/verify/types.test.ts | Change | pins S1 + S3 ids (title "S1 and S3 ids") | 2 |
+| ME/parser/evaluator.ts | Change | degree-mode trig reduces the angle exactly, keeping its low bits (`reduceDegrees`, ruling 132 c; an engine defect found by Task 13's DEG case) | lane eval-deg |
+| ME/parser/evaluator-degrees.test.ts | Add | the degree-mode trig cases of `reduceDegrees`: values, zero signs and radian mode unchanged (ruling 132 c) | lane eval-deg |
 | W/messages/{en,de,es,fr,ja,ru,uk,zh}.json | Change | `witness.obligations.{value,graph,derivative}`, `witness.checks.<7 S3 ids>` (2); `line.*`, `home.line.caption` (11) | 2, 11 |
 | W/test/i18n/witness-keys.test.ts | Change | `SAMPLING_CHECKS`, `lineParams`, `failParams` gain the S3 rows; the params bag of "every message formats" (:216-241) gains `exact`, `claimed`, `y`, `ylo`, `yhi` | 2 |
 | PE/scene/theme.ts | Change | `PlotFonts`, `DEFAULT_PLOT_FONTS`, `PlotThemeSpec`, `PlotTheme` widened, `ResolvedPlotTheme.gridMajor`/`fonts` (3); `SERIES_DASHES`, `seriesDash` (4) | 3, 4 |
@@ -610,12 +612,12 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | ME/verify/fixtures/audit-2026-11-16.ts | Change | MUST_REFUTE rows web-components-calculator-01 and -02 | 14 |
 | ME/verify/graph.ts | Add | `verifyGraphSamples`, `verifyRelationSamples`; each returns `inexactLiteralsReceipt` when `literalsAreExact` is false on its expression or relation (rulings 111, 115); `graph.samples` meets contract G1 (a sample counts only where the expression's enclosure has two finite ends and is tight, and the plotted value lies within the band `W = FAIL_FACTOR * tol * max(1, |lo|, |hi|)` of it, ruling 122, seat S4's patch; the term scale T never widens a pass: the spec's pass test at tol, `approxEqual(c, r, tol, scale)`, stays as a further condition, ruling 124), `graph.relationSigns` contract G2 (a sign counts only where the two sides' enclosures are disjoint in the agreed order) (rulings 116, 120, 122, 124) | 15 |
 | ME/verify/graph.test.ts | Add | check rules of spec:646-647, the flipped-sign relation row; a literal the float cannot hold, and one name-then-exponent input, read Unverified (rulings 111, 115); the localization cases of contracts G1 and G2 (`sin(x + 10^20 - 10^20)` plotted as 0, `exp(x + 10^20 - 10^20)` plotted as 1, `y > sin(x + 10^20 - 10^20)` shading y > 0: not Checked, rulings 116, 120); the band case of ruling 122 (`10^7*x - 10^7*x` plotted as `0.01*x`: not Checked) | 15 |
-| W/lib/plot/plot-theme.ts | Add | `readPlotTheme`, `usePlotTheme` (the one token probe) | 17 |
-| W/lib/plot/plot-theme.test.ts | Add | probe and re-resolution | 17 |
+| W/lib/plot/plot-theme.ts | Add | `readPlotTheme`, `usePlotTheme` (the one token probe) | 17, lane D1-blank |
+| W/lib/plot/plot-theme.test.ts | Add | probe and re-resolution | 17, lanes D1-blank and D2-pre |
 | W/components/plots/PlotLegend.tsx | Add | legend with inline SVG swatches drawing the dash | 17 |
 | W/components/plots/PlotLegend.test.tsx | Add | swatch dash equals `SERIES_DASHES` | 17 |
 | W/components/plots/Plot2D.tsx | Change | `theme` from `usePlotTheme`, series dash; no `legend` prop (ruling 109 a); raw colour to zero | 17 |
-| W/components/plots/Plot2D.theme.test.tsx | Add | re-render on scheme change | 17 |
+| W/components/plots/Plot2D.theme.test.tsx | Add | re-render on scheme change | 17, lane D2-truing |
 | W/test/design/series-tokens.test.ts | Add | confines `--color-series-*` to the probe helper and the token files | 17 |
 | W/test/design/raw-colour-ratchet.json | Change | keys removed: `Plot2D.tsx` (17); `FunctionInput.tsx` (25); `app/[locale]/plot/page.tsx`, `PlotContainer.tsx`, `AxisLabels.tsx` (26) | 17, 25, 26 |
 | W/components/line/line.tsx | Add | `Line` (4.2), status region, `/` and Escape, warm-up hook-up; dims the views while they are stale (ruling 108 h; a wrapper with `aria-busy`) | 18 |
@@ -628,10 +630,10 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/components/line/line-parts.test.tsx | Add | LineInput, ReadAs, ViewList, WithheldNote, TryChips | 18 |
 | W/components/line/views/value-view.tsx | Add | `ValueView` (joins `plain` and `exact` with `≈` when `display.rounded` is set, else `=`, ruling 117), `ViewProps` (imported from here by Tasks 21, 23; ruling 108 k), `ViewSeal` | 19 |
 | W/components/line/views/graph-view.tsx | Add, Change | `GraphView` with its seal and `ReceiptView` (19, ruling 110 e); verified-root markers, `Plot2D` with `enableInteractions={false}` (21, ruling 110 e); not edited by Task 28: a blank R10 canvas stops Task 28 with a report (ruling 108 o) | 19, 21 |
-| W/components/line/views/views.test.tsx | Add, Change | value and graph views, the `≈` join of a rounded value (ruling 117) (19); markers, roots (21); derivative (23) | 19, 21, 23 |
+| W/components/line/views/views.test.tsx | Add, Change | value and graph views, the `≈` join of a rounded value (ruling 117) (19); markers, roots (21); derivative (23) | 19, 21, 23, lane C-minors |
 | ME/solver/solve.ts | Change | plain `solve()` start-point fix (register item); the vanishing guard probes each start and the start moved by an irrational shift (ruling 110 d) | 20 |
-| ME/solver/solve.test.ts | Change | `(1/x)^0 = 1` and its family; an F that is 0 only on the rational grid keeps its roots (ruling 110 d) | 20 |
-| W/components/line/views/roots-view.tsx | Add | `RootsView` | 21 |
+| ME/solver/solve.test.ts | Change | `(1/x)^0 = 1` and its family; an F that is 0 only on the rational grid keeps its roots (ruling 110 d) | 20, lane C-minors |
+| W/components/line/views/roots-view.tsx | Add | `RootsView` | 21, lane C-minors |
 | ME/verify/calculus.ts | Add | `verifyDerivative`; returns `inexactLiteralsReceipt` when `literalsAreExact` is false on `f` or `claimed` (rulings 110 a, 111, 112, 113, 115); `derivative.dualNumber` meets contract D1: a sample counts only where every node of f and of the claim is localized (`evalIntervalNodes`, finite ends, the width rule with `LOCALIZED_WIDTH_FACTOR = 1e3`, ruling 121) and the dual derivative and the claim's value both lie within the band W of a finite, equally tight interval enclosure of the central secant slope `(F(x+h) - F(x-h)) / (2h)` of f, h = 2^-20 or 2^-10 times max(1, abs(x)); the term scale T never widens a pass: the spec's pass test at tol, `approxEqual(dual, value, tol, scale)`, stays as a further condition (rulings 116, 120, 121, 122, 124; seat S6's patch of finding S6-1; Task 22 tightens ruling 116's root-only text, which let `(x + 10^20)*(x - 10^20) + sin(x)` claimed `cos(x)` read checked) | 22 |
 | ME/verify/calculus.test.ts | Add | check rules of spec:648-649; a literal the float cannot hold, and one name-then-exponent input, read Unverified, every check skipped `unsupported` (rulings 110 a, 111, 115); `sin(x + 10^20 - 10^20)` claimed `1` not Checked, with the task's own attacks on each part of contract D1 (rulings 116, 120); `sin(x)` claimed `cos(x) + 100 + 10^11 - 10^11` and `10^6*x - 10^6*x + sin(x)` claimed `cos(x) + 0.01` not Checked (ruling 122, seat S6's two rows) | 22 |
 | W/components/line/views/derivative-view.tsx | Add | `DerivativeView` | 23 |
@@ -641,8 +643,8 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/app/[locale]/plot/presets.test.ts | Add, Change | no hex literal in presets, every preset has `series` (25); kept true to the page's presets (26, ruling 108 m) | 25, 26 |
 | W/components/plots/PlotContainer.tsx | Change | ruled section, no gradient tint, no `overflow-hidden` clipping ticks, raw colour 0 | 26 |
 | W/components/plots/PlotContainer.test.tsx | Change | as above | 26 |
-| W/components/plots/AxisLabels.tsx | Change | edge ticks unclipped; raw colour 0 | 26 |
-| W/components/plots/AxisLabels.test.tsx | Change | edge-tick case | 26 |
+| W/components/plots/AxisLabels.tsx | Change | edge ticks unclipped; raw colour 0 | 26, lanes D1-minors and D2-pre |
+| W/components/plots/AxisLabels.test.tsx | Change | edge-tick case | 26, lane D1-minors |
 | W/app/[locale]/page.tsx | Change | ruling 91 layout, Line section, Keypad disclosure | 27 |
 | W/app/[locale]/page.test.tsx | Change | link list and structure assertions (ruling 91) | 27 |
 | W/app/[locale]/_components/home-line.tsx | Add | client island: `Line` with the store's angle unit (ruling 103) | 27 |
@@ -656,7 +658,7 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/test/design/home-decoration.test.ts | Change | pins re-pointed to the new markup | 27 |
 | W/e2e/calculator.spec.ts | Change | `openCalculator` opens the disclosure; keys typed with focus inside | 27 |
 | W/e2e/navigation.spec.ts | Change | home assertions on the new layout | 27 |
-| W/e2e/visual/foundation.spec.ts | Change | ToggleGroup forced-colours case and the two ruling 104 (a) cases, select and menu together, the tooltip alone tagged `DB_TAG` (24, ruling 108 l); home and keypad cases, the case "the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)" and the hydration wait of the `openPalette` helper re-pointed (27); typed-input screenshots and the /plot `PresetChip` case for T8-3 (31, ruling 108 n) | 24, 27, 31 |
+| W/e2e/visual/foundation.spec.ts | Change | ToggleGroup forced-colours case and the two ruling 104 (a) cases, select and menu together, the tooltip alone tagged `DB_TAG` (24, ruling 108 l); home and keypad cases, the case "the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)" and the hydration wait of the `openPalette` helper re-pointed (27); typed-input screenshots and the /plot `PresetChip` case for T8-3 (31, ruling 108 n) | 24, 27, 31, lanes D1-blank and D2-pre |
 | W/e2e/share.spec.ts | Change | the share case opens the Keypad disclosure and focuses a keypad key before typing (E19); runs only in `chromium-auth` with a test database (`playwright.config.ts:38-42`) | 27 |
 | W/e2e/line.spec.ts | Add | the 6.3 E2E rows, acceptance 1, 2, 6, 7, 12, the status-region row, R10 (WebGPU Graph view not blank) and R13 (the Line grows) cases | 28 |
 | W/e2e/messages.ts | Change | `lineText` helper reading `line.*` from `messages/en.json` | 28 |
