@@ -406,7 +406,7 @@ describe('RootsView and the graph markers (spec 4.2, 1252, acceptance 7)', () =>
   });
 });
 
-describe('DerivativeView (spec 3.9.3 derivative row, 1162, acceptance 5)', () => {
+describe('DerivativeView (spec 3.9.3 derivative row, 1166, acceptance 5)', () => {
   const CTX = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 } as const;
   const run = (spec: typeof DERIVATIVE_VIEW, input: string) => {
     const view = spec.run(classifyInput(input).intent, CTX);

@@ -669,7 +669,7 @@ describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 d
   });
 });
 
-describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1162 display rule)', () => {
+describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1170 display rule)', () => {
   const CTX: ViewContext = {
     angleUnit: 'rad',
     softDeadlineAt: Number.POSITIVE_INFINITY,

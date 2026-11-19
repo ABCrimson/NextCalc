@@ -5,7 +5,7 @@
  * through useLine and drawn only when Proved or Checked (P7). It owns the page keys `/` and Escape
  * (E19: one document keydown listener in the capture phase; `/` is left alone in editable fields
  * and inside the Keypad disclosure), the one polite status region `#line-status` (spec 4.5), the
- * visible status line, the assumption chips (spec:1309) and the STIX Two Math warm-up on the first
+ * visible status line, the assumption chips (spec:1308) and the STIX Two Math warm-up on the first
  * focus or pointer entry (spec 5.3). It dims the views of an earlier run while a newer run is pending
  * or running (spec 4.3 Stale views, ruling 108 h).
  * @module components/line/line
@@ -36,7 +36,7 @@ const KEYPAD_SELECTOR = '#keypad-disclosure';
 
 type ChipId = Extract<AssumptionId, 'angle.radians' | 'angle.degrees' | 'log.natural'>;
 
-/** spec:1309: the angle chip and the log chip, each from the first receipt of the run that lists it. */
+/** spec:1308: the angle chip and the log chip, each from the first receipt of the run that lists it. */
 function assumptionChips(views: readonly ViewResult[]): ChipId[] {
   const first = (wanted: readonly ChipId[]): ChipId | undefined => {
     for (const view of views) {

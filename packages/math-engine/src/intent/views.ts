@@ -218,7 +218,7 @@ const graphVerifyOptions = (ctx: ViewContext) =>
   }) as const;
 
 /**
- * The Graph view (spec 3.9.3, :1156). Functions plot their text; an equation plots and verifies
+ * The Graph view (spec 3.9.3, :1164). Functions plot their text; an equation plots and verifies
  * F = (lhs) - (rhs), because neither `parse` nor mathjs reads `2x+3=7` as an expression; a relation
  * in x and y is checked by the signs of its field. Always radians (spec:1164). Returns null when the
  * producer cannot read the text, or for a relation chain (one `lhs op rhs` per view).
@@ -365,7 +365,7 @@ function shownRoots(result: SolveResult, receipt: Receipt): ShownRoot[] {
 }
 
 /**
- * The Roots view (spec 3.9.3, :1157): solves F = 0 with a trace and checks the claim with verifyRoots, in
+ * The Roots view (spec 3.9.3, :1165): solves F = 0 with a trace and checks the claim with verifyRoots, in
  * radians (spec:1165) under what is left of the soft deadline (spec:1174). Returns null when solve throws,
  * answers every x, or finds nothing ("none found" is not an answer, spec:1153).
  */

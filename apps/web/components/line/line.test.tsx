@@ -281,7 +281,7 @@ describe('Line', () => {
     expect(warmMathFont).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the assumption chips of the first receipt that lists them (spec:1309)', () => {
+  it('shows the assumption chips of the first receipt that lists them (spec:1308)', () => {
     hook({
       status: 'settled',
       runId: 1,

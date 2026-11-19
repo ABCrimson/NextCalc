@@ -16298,7 +16298,7 @@ const graphVerifyOptions = (ctx: ViewContext) =>
   }) as const;
 
 /**
- * The Graph view (spec 3.9.3, :1156). Functions plot their text; an equation plots and verifies
+ * The Graph view (spec 3.9.3, :1164). Functions plot their text; an equation plots and verifies
  * F = (lhs) - (rhs), because neither `parse` nor mathjs reads `2x+3=7` as an expression; a relation
  * in x and y is checked by the signs of its field. Always radians (spec:1164). Returns null when the
  * producer cannot read the text, or for a relation chain (one `lhs op rhs` per view).
@@ -17894,7 +17894,7 @@ describe('Line', () => {
     expect(warmMathFont).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the assumption chips of the first receipt that lists them (spec:1309)', () => {
+  it('shows the assumption chips of the first receipt that lists them (spec:1308)', () => {
     hook({
       status: 'settled',
       runId: 1,
@@ -18682,7 +18682,7 @@ export function TryChips({ onPick }: TryChipsProps): ReactElement {
  * through useLine and drawn only when Proved or Checked (P7). It owns the page keys `/` and Escape
  * (E19: one document keydown listener in the capture phase; `/` is left alone in editable fields
  * and inside the Keypad disclosure), the one polite status region `#line-status` (spec 4.5), the
- * visible status line, the assumption chips (spec:1309) and the STIX Two Math warm-up on the first
+ * visible status line, the assumption chips (spec:1308) and the STIX Two Math warm-up on the first
  * focus or pointer entry (spec 5.3). It dims the views of an earlier run while a newer run is pending
  * or running (spec 4.3 Stale views, ruling 108 h).
  * @module components/line/line
@@ -18716,7 +18716,7 @@ const KEYPAD_SELECTOR = '#keypad-disclosure';
 
 type ChipId = Extract<AssumptionId, 'angle.radians' | 'angle.degrees' | 'log.natural'>;
 
-/** spec:1309: the angle chip and the log chip, each from the first receipt of the run that lists it. */
+/** spec:1308: the angle chip and the log chip, each from the first receipt of the run that lists it. */
 function assumptionChips(views: readonly ViewResult[]): ChipId[] {
   const first = (wanted: readonly ChipId[]): ChipId | undefined => {
     for (const view of views) {
@@ -21735,7 +21735,7 @@ and `data-plain` carries it); this task changes neither printer.
   `verify/interp.test.ts:59-85`.
 
 ```ts
-describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1162 display rule)', () => {
+describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1170 display rule)', () => {
   const CTX: ViewContext = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 };
   const fn = (text: string, variable = 'x', params: readonly string[] = []): Intent => ({
     kind: 'function',
@@ -22197,7 +22197,7 @@ MSG
   Tasks 19 and 21):
 
 ```tsx
-describe('DerivativeView (spec 3.9.3 derivative row, 1162, acceptance 5)', () => {
+describe('DerivativeView (spec 3.9.3 derivative row, 1166, acceptance 5)', () => {
   const CTX = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 } as const;
   const run = (spec: typeof DERIVATIVE_VIEW, input: string) => {
     const view = spec.run(classifyInput(input).intent, CTX);
