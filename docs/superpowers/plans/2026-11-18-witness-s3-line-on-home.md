@@ -22953,9 +22953,7 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
      raw step 10/6 = 1.67, nice step 2; y, `floor(340 / 40) = 8`, raw 1.25, nice step 2; `tickValues` includes both
      ends (:86-100); `formatTick(v, 2)` prints integers.
 
-     Review finding R26-1 (lane D1-minors) adds three cases and one import: the line
-     `import type { AxisConfig } from '@nextcalc/plot-engine';` goes above the `render` import, and this block is
-     appended after the case above, still inside `describe('AxisLabels', ...)` (the jsdom box has no layout, so each
+     Review finding R26-1 (lane D1-minors) adds four cases: this block is appended after the case above, still inside `describe('AxisLabels', ...)` (the jsdom box has no layout, so each
      case computes the boxes from the style arithmetic and the classes it names):
 
 ```tsx
@@ -22976,11 +22974,7 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
       return box;
     };
     const px = (value: string): number => Number.parseFloat(value);
-    // Only `label` is read by the component, so the full AxisConfig is not built (cast, stated here).
-    const names = {
-      xAxisConfig: { label: 'x' } as AxisConfig,
-      yAxisConfig: { label: 'y' } as AxisConfig,
-    };
+    const names = { xAxisConfig: { label: 'x' }, yAxisConfig: { label: 'y' } };
 
     it('puts the x name above the tick row, anchored at the right edge', () => {
       const { container } = render(
@@ -23016,6 +23010,21 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
       const tick = container.querySelector<HTMLElement>('[data-tick-axis="x"]');
       expect(px(name.style.top) + NAME_HEIGHT).toBeLessThanOrEqual(px(tick?.style.top ?? ''));
       expect(px(tick?.style.top ?? '') + TICK_HEIGHT).toBeLessThanOrEqual(340);
+    });
+
+    it('keeps the x name off the tick row when the axis runs along the top edge', () => {
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: 0, xMax: 10, yMin: -10, yMax: 0 }}
+          width={400}
+          height={340}
+          {...names}
+        />,
+      );
+      const name = nameOf(container, 'x');
+      const tick = container.querySelector<HTMLElement>('[data-tick-axis="x"]');
+      expect(px(name.style.top)).toBeGreaterThanOrEqual(px(tick?.style.top ?? '') + TICK_HEIGHT);
+      expect(px(name.style.top) + NAME_HEIGHT).toBeLessThanOrEqual(340);
     });
 
     it('starts the y name to the right of the widest y tick, so it never covers a y tick', () => {
@@ -23227,12 +23236,13 @@ const AXIS_NAME_CLASS = `
 
      (labels are ink on the paper behind them, the plot surface anatomy of spec 5.6: no chips, no hue). The existing
      "writes every tick label in ink" case keeps passing (the span keeps `font-medium text-foreground`).
-  5. Review finding R26-1 (lane D1-minors): the axis names never share a tick row or column. Add to the module doc
+  4. Review finding R26-1 (lane D1-minors): the axis names never share a tick row or column. Add to the module doc
      comment, after the sentence ending "visible x and y ranges.":
 
 ```ts
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
- * right edge, and the y name starts to the right of the widest y tick.
+ * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
+ * the widest y tick.
 ```
 
      Above `AXIS_NAME_CLASS` add
@@ -23246,6 +23256,11 @@ const TICK_PAD_PX = 8;
      and above `const summary` add
 
 ```ts
+  // The x ticks are 20 px high from xTickTop; the 28 px name sits 2 px above that row, or 2 px below it when the
+  // axis runs within 30 px of the top edge, so the name never shares the tick row.
+  const xTickTop = Math.min(xAxisY + 4, height - 20);
+  const xNameTop = xTickTop >= 30 ? xTickTop - 30 : xTickTop + 22;
+
   // The y ticks fill the column at the axis from their top row, so the name starts to the right of the
   // widest tick box (text plus px-1 on both sides) instead of covering the top tick.
   const yTickLeft = Math.max(yAxisX + 4, 4);
@@ -23255,20 +23270,21 @@ const TICK_PAD_PX = 8;
     4;
 ```
 
-     The y tick `style` takes `left: `${yTickLeft}px``; the y name `style` takes `left: `${yNameLeft}px`` (its
+     The x tick `style` takes `top: `${xTickTop}px``; the y tick `style` takes `left: `${yTickLeft}px``; the y name `style` takes `left: `${yNameLeft}px`` (its
      `top: '10px'` stays). The x name `style` becomes
 
 ```tsx
           style={{
             left: `${width - 4}px`,
-            top: `${Math.max(Math.min(xAxisY, height - 20) - 30, 0)}px`,
+            top: `${xNameTop}px`,
             transform: 'translateX(-100%)',
           }}
 ```
 
      The x name is 28 px high (text-sm 20 px line plus py-1) and the x ticks are 20 px high (text-xs 16 px line plus
-     py-0.5) from `min(xAxisY + 4, height - 20)`, so the name's bottom, `min(xAxisY, height - 20) - 2`, is above the
-     tick row's top wherever `xAxisY` is at least 28 px from the top edge. The y name was 10..38 px from the top
+     py-0.5) from `xTickTop = min(xAxisY + 4, height - 20)`; the name sits 2 px above that row (its bottom is
+     `xTickTop - 2`) and, when the axis runs within 30 px of the top edge, where there is no room above, 2 px below it
+     (its top is `xTickTop + 22`), so it never shares the tick row. The y name was 10..38 px from the top
      and covered the lower half of a top y tick at 0 px; it now starts right of the widest tick.
 
 - [ ] **Step 5: Implement `PlotContainer.tsx` (ruled section, no tint, no clipping; ruling 105 a).**
@@ -23419,7 +23435,7 @@ const TICK_PAD_PX = 8;
   - summary: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
   - biome: `Checked <Task 25's count + 0> files in …. No fixes applied.`;
   - turbo: `Tasks:    21 successful, 21 total`; web `Test Files` + 0 and `Tests` - 5 (all passed): plus AxisLabels
-    1 (three more web cases since review finding R26-1, lane D1-minors: +3 web and +3 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
+    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
     `page-contrast.test.ts` (:86 lists `[locale]/plot/page.tsx` in `FIXED_FILES`; :119-125 and :136 make one
     `it.each` case per distinct `text-<hue>-N dark:text-<hue>-M[/A]` pair) generates for the page's 9 pairs, all
     removed by Step 6.2, 6.4 and 6.5: cyan 700/400, green 800/100, teal 800/100, blue 800/300, blue 800/200/80,

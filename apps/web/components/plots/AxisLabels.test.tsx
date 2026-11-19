@@ -5,7 +5,6 @@
  * a range summary instead of per-tick labels.
  */
 
-import type { AxisConfig } from '@nextcalc/plot-engine';
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AxisLabels } from './AxisLabels';
@@ -168,11 +167,7 @@ describe('AxisLabels', () => {
       return box;
     };
     const px = (value: string): number => Number.parseFloat(value);
-    // Only `label` is read by the component, so the full AxisConfig is not built (cast, stated here).
-    const names = {
-      xAxisConfig: { label: 'x' } as AxisConfig,
-      yAxisConfig: { label: 'y' } as AxisConfig,
-    };
+    const names = { xAxisConfig: { label: 'x' }, yAxisConfig: { label: 'y' } };
 
     it('puts the x name above the tick row, anchored at the right edge', () => {
       const { container } = render(
@@ -208,6 +203,21 @@ describe('AxisLabels', () => {
       const tick = container.querySelector<HTMLElement>('[data-tick-axis="x"]');
       expect(px(name.style.top) + NAME_HEIGHT).toBeLessThanOrEqual(px(tick?.style.top ?? ''));
       expect(px(tick?.style.top ?? '') + TICK_HEIGHT).toBeLessThanOrEqual(340);
+    });
+
+    it('keeps the x name off the tick row when the axis runs along the top edge', () => {
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: 0, xMax: 10, yMin: -10, yMax: 0 }}
+          width={400}
+          height={340}
+          {...names}
+        />,
+      );
+      const name = nameOf(container, 'x');
+      const tick = container.querySelector<HTMLElement>('[data-tick-axis="x"]');
+      expect(px(name.style.top)).toBeGreaterThanOrEqual(px(tick?.style.top ?? '') + TICK_HEIGHT);
+      expect(px(name.style.top) + NAME_HEIGHT).toBeLessThanOrEqual(340);
     });
 
     it('starts the y name to the right of the widest y tick, so it never covers a y tick', () => {

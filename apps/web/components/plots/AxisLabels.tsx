@@ -7,7 +7,8 @@
  * range, so labels rescale correctly after pan and zoom. The overlay is exposed to assistive
  * technology as one image whose label summarizes the visible x and y ranges.
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
- * right edge, and the y name starts to the right of the widest y tick.
+ * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
+ * the widest y tick.
  * @module components/plots/AxisLabels
  */
 
@@ -192,6 +193,11 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
     return 0; // Left of viewport
   }, [viewport.xMin, viewport.xMax, width]);
 
+  // The x ticks are 20 px high from xTickTop; the 28 px name sits 2 px above that row, or 2 px below it when the
+  // axis runs within 30 px of the top edge, so the name never shares the tick row.
+  const xTickTop = Math.min(xAxisY + 4, height - 20);
+  const xNameTop = xTickTop >= 30 ? xTickTop - 30 : xTickTop + 22;
+
   // The y ticks fill the column at the axis from their top row, so the name starts to the right of the
   // widest tick box (text plus px-1 on both sides) instead of covering the top tick.
   const yTickLeft = Math.max(yAxisX + 4, 4);
@@ -221,7 +227,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
           className={TICK_CLASS}
           style={{
             left: `${tick.position}px`,
-            top: `${Math.min(xAxisY + 4, height - 20)}px`,
+            top: `${xTickTop}px`,
             transform: `translateX(${edgeShift(tick.position, width)})`,
           }}
         >
@@ -249,7 +255,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
           className={AXIS_NAME_CLASS}
           style={{
             left: `${width - 4}px`,
-            top: `${Math.max(Math.min(xAxisY, height - 20) - 30, 0)}px`,
+            top: `${xNameTop}px`,
             transform: 'translateX(-100%)',
           }}
         >
