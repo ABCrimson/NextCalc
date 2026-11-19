@@ -13,6 +13,7 @@
 
 import * as THREE from 'three/webgpu';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import type { PlotThemeSpec } from '../scene/theme';
 import type {
   Plot2DCartesianConfig,
   Plot3DParametricCurveConfig,
@@ -691,5 +692,110 @@ describe('WebGL3DRenderer.drawFrameInto (plot-engine-05)', () => {
     expect(three.render.mock.invocationCallOrder[1]!).toBeLessThan(
       drawImage.mock.invocationCallOrder[0]!,
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Axis label font (ruling 24). initialize() needs a GPU device, so the tests
+// give the renderer a bare scene, camera and a stub three renderer, build the
+// labels as initialize() does, and record the font of every 2D context.
+// ---------------------------------------------------------------------------
+
+describe('WebGL3DRenderer axis label font (ruling 24)', () => {
+  interface LabelHarness {
+    scene: THREE.Scene | null;
+    camera: THREE.PerspectiveCamera | null;
+    renderer: { render: (scene: THREE.Scene, camera: THREE.Camera) => void } | null;
+    axisLabelGroup: THREE.Group | null;
+    buildAxisLabels(): void;
+  }
+
+  const functions = { x: (t: number) => t, y: () => 0, z: (t: number) => t };
+  const tRange = { min: -1, max: 1 };
+  const PLEX: PlotThemeSpec = {
+    scheme: 'dark',
+    paper: 'rgb(0, 0, 0)',
+    grid: 'rgb(0, 0, 0)',
+    gridMajor: 'rgb(0, 0, 0)',
+    axisInk: 'rgb(0, 0, 0)',
+    labelInk: 'rgb(0, 0, 0)',
+    series: [],
+    fonts: { sans: '"IBM Plex Sans", sans-serif', mono: '"IBM Plex Mono", monospace' },
+  };
+
+  /** Stubs every 2D context and returns the fonts they are given, in order. */
+  function recordFonts(): string[] {
+    const fonts: string[] = [];
+    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (_target, key) => (key === 'measureText' ? () => ({ width: 40 }) : () => undefined),
+      set: (_target, key, value) => {
+        if (key === 'font') fonts.push(value as string);
+        return true;
+      },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      (() => ctx) as unknown as HTMLCanvasElement['getContext'],
+    );
+    return fonts;
+  }
+
+  function labelHarness(): { renderer: WebGL3DRenderer; h: LabelHarness } {
+    const renderer = new WebGL3DRenderer(document.createElement('canvas'));
+    const h = renderer as unknown as LabelHarness;
+    h.scene = new THREE.Scene();
+    h.camera = new THREE.PerspectiveCamera();
+    h.renderer = { render: vi.fn() };
+    h.buildAxisLabels();
+    return { renderer, h };
+  }
+
+  function labelTextures(h: LabelHarness): THREE.Texture[] {
+    return (h.axisLabelGroup?.children ?? []).flatMap((child) =>
+      child instanceof THREE.Sprite && child.material.map ? [child.material.map] : [],
+    );
+  }
+
+  function labelGroups(h: LabelHarness): THREE.Object3D[] {
+    return (h.scene?.children ?? []).filter(
+      (child) =>
+        child instanceof THREE.Group && child.children.some((s) => s instanceof THREE.Sprite),
+    );
+  }
+
+  it('draws the labels in bold 48px sans-serif without a theme', () => {
+    const fonts = recordFonts();
+    const { h } = labelHarness();
+    expect(labelTextures(h)).toHaveLength(3);
+    expect(new Set(fonts)).toEqual(new Set(['bold 48px sans-serif']));
+  });
+
+  it('redraws the labels in the sans family of a theme object and disposes the old ones', () => {
+    const fonts = recordFonts();
+    const { renderer, h } = labelHarness();
+    const old = labelTextures(h);
+    const disposed = old.map((texture) => vi.spyOn(texture, 'dispose'));
+    fonts.length = 0;
+
+    renderer.render({ type: '3d-parametric-curve', functions, tRange, theme: PLEX });
+
+    for (const spy of disposed) expect(spy).toHaveBeenCalledOnce();
+    const fresh = labelTextures(h);
+    expect(fresh).toHaveLength(3);
+    expect(fresh.some((texture) => old.includes(texture))).toBe(false);
+    expect(new Set(fonts)).toEqual(new Set(['bold 48px "IBM Plex Sans", sans-serif']));
+    expect(labelGroups(h)).toHaveLength(1);
+  });
+
+  it('keeps the labels while the family is unchanged', () => {
+    const fonts = recordFonts();
+    const { renderer, h } = labelHarness();
+    const before = labelTextures(h);
+    fonts.length = 0;
+
+    renderer.render({ type: '3d-parametric-curve', functions, tRange });
+    renderer.render({ type: '3d-parametric-curve', functions, tRange, theme: 'light' });
+
+    expect(labelTextures(h)).toEqual(before);
+    expect(fonts).toEqual([]);
   });
 });

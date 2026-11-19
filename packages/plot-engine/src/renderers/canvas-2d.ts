@@ -342,7 +342,7 @@ export class Canvas2DRenderer implements IRenderer {
   ): void {
     const ctx = this.ctx!;
     ctx.fillStyle = rgbaToString(this.theme.label);
-    ctx.font = '10px system-ui, sans-serif';
+    ctx.font = `10px ${this.theme.fonts.mono}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 

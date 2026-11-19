@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resolveTheme } from '../scene/theme';
+import { type PlotThemeSpec, resolveTheme } from '../scene/theme';
 import type {
   AxisConfig,
   Plot2DCartesianConfig,
@@ -358,5 +358,40 @@ describe('Canvas2DRenderer theme and line widths (plot-engine-18, plot-engine-29
     const fill = log.find(({ op }) => op === 'set:fillStyle')!.value as string;
     expect(parseColor(fill)).toEqual(resolveTheme({ theme }).background);
     expect(log.find(({ op }) => op === 'fillRect')).toBeDefined();
+  });
+  const PLEX: PlotThemeSpec = {
+    scheme: 'light',
+    paper: 'rgb(250, 249, 245)',
+    grid: 'rgba(0, 0, 0, 0.07)',
+    gridMajor: 'rgba(0, 0, 0, 0.12)',
+    axisInk: 'rgb(100, 104, 112)',
+    labelInk: 'rgb(90, 94, 102)',
+    series: ['rgb(0, 0, 255)'],
+    fonts: { sans: '"IBM Plex Sans", sans-serif', mono: '"IBM Plex Mono", monospace' },
+  };
+
+  /** An axis with tick labels on and no grid. */
+  const tickAxis = (): AxisConfig => ({
+    ...noGridAxis(1, false),
+    ticks: { enabled: true, format: String },
+  });
+
+  it.each([
+    ['the dark theme', 'dark', '10px system-ui, sans-serif'],
+    ['a theme object', PLEX, '10px "IBM Plex Mono", monospace'],
+  ] as const)(
+    'draws tick labels in the mono family of %s (ruling 24, T3-3)',
+    async (_name, theme, font) => {
+      const log = await render({ ...config([]), theme, xAxis: tickAxis(), yAxis: tickAxis() });
+      expect(log.filter(({ op }) => op === 'set:font').map(({ value }) => value)).toEqual([font]);
+      expect(log.some(({ op }) => op === 'fillText')).toBe(true);
+    },
+  );
+
+  it('clears to the paper of a theme object and strokes series 1 in its colour', async () => {
+    const log = await render({ ...config([{ fn: (x) => x }]), theme: PLEX });
+    const fill = log.find(({ op }) => op === 'set:fillStyle')!.value as string;
+    expect(parseColor(fill)).toEqual(parseColor('rgb(250, 249, 245)'));
+    expect(parseColor(lastStroke(log).style)).toEqual(parseColor('rgb(0, 0, 255)'));
   });
 });

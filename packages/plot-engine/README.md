@@ -280,11 +280,15 @@ const renderer = await createBest2DRenderer(canvas);
 // Automatically picks WebGPU > WebGL2 > Canvas2D
 ```
 
-Every 2D backend resolves the config's `theme` (`'dark'` by default, or
-`'light'`) through one `resolveTheme` step: a colour you set is drawn exactly as
-given, and a series without one takes the theme palette's colour. Line widths
-(`style.line.width`, default 2) are canvas (backing-store) pixels on all three
-2D backends; 3D curve widths are CSS pixels.
+Every 2D backend resolves the config's `theme` (`'dark'` by default, `'light'`,
+or a `PlotThemeSpec` object holding the paper, grid, major grid, axis and label
+colours, the series colours and the font families the host resolved: the engine
+never reads them from the page) through one `resolveTheme` step: a colour you
+set is drawn exactly as given, and a series without one takes the theme
+palette's colour. Canvas2D tick labels use `fonts.mono` and the 3D axis labels
+`fonts.sans` (`DEFAULT_PLOT_FONTS` for the named themes).
+Line widths (`style.line.width`, default 2) are canvas (backing-store) pixels on
+all three 2D backends; 3D curve widths are CSS pixels.
 
 ## Architecture
 

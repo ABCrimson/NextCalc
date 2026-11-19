@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseColor, type RGBA } from '../utils/color';
-import { resolveTheme, seriesColor } from './theme';
+import { DEFAULT_PLOT_FONTS, type PlotThemeSpec, resolveTheme, seriesColor } from './theme';
 
 /** WCAG 2.x relative luminance of an sRGB colour. */
 function luminance({ r, g, b }: RGBA): number {
@@ -70,5 +72,81 @@ describe('seriesColor (plot-engine-29)', () => {
   it('takes the palette colour by index, cycling', () => {
     expect(seriesColor(theme, undefined, 1)).toEqual(parseColor('#a855f7'));
     expect(seriesColor(theme, undefined, 5)).toEqual(parseColor('#06b6d4'));
+  });
+});
+
+describe('resolveTheme with a theme object (ruling 98, ruling 24)', () => {
+  const fonts = { sans: '"IBM Plex Sans", sans-serif', mono: '"IBM Plex Mono", monospace' };
+  const series = [
+    'rgb(1, 2, 3)',
+    'rgb(4, 5, 6)',
+    'rgb(7, 8, 9)',
+    'rgb(10, 11, 12)',
+    'rgb(13, 14, 15)',
+    'rgb(16, 17, 18)',
+    'rgb(19, 20, 21)',
+    'rgb(22, 23, 24)',
+  ];
+  const spec: PlotThemeSpec = {
+    scheme: 'light',
+    paper: 'rgb(250, 249, 245)',
+    grid: 'rgba(30, 32, 40, 0.07)',
+    gridMajor: 'rgba(30, 32, 40, 0.12)',
+    axisInk: 'rgb(100, 104, 112)',
+    labelInk: 'rgb(90, 94, 102)',
+    series,
+    fonts,
+  };
+
+  it('maps paper, grid, major grid, axis and label ink, the eight series and the fonts', () => {
+    const theme = resolveTheme({ theme: spec });
+    expect(theme.background).toEqual(parseColor('rgb(250, 249, 245)'));
+    expect(theme.grid).toEqual(parseColor('rgba(30, 32, 40, 0.07)'));
+    expect(theme.gridMajor).toEqual(parseColor('rgba(30, 32, 40, 0.12)'));
+    expect(theme.axis).toEqual(parseColor('rgb(100, 104, 112)'));
+    expect(theme.label).toEqual(parseColor('rgb(90, 94, 102)'));
+    expect(theme.palette).toEqual(series);
+    expect(theme.fonts).toEqual(fonts);
+    expect(seriesColor(theme, undefined, 7)).toEqual(parseColor('rgb(22, 23, 24)'));
+    expect(seriesColor(theme, undefined, 8)).toEqual(parseColor('rgb(1, 2, 3)'));
+  });
+
+  it('takes what a theme object has no slot for from its scheme', () => {
+    expect(resolveTheme({ theme: spec }).arrow).toBe(resolveTheme({ theme: 'light' }).arrow);
+    const dark = resolveTheme({ theme: { ...spec, scheme: 'dark', series: [] } });
+    expect(dark.arrow).toBe(resolveTheme({ theme: 'dark' }).arrow);
+    expect(dark.palette).toEqual(resolveTheme({ theme: 'dark' }).palette);
+  });
+
+  it('resolves one theme object once', () => {
+    expect(resolveTheme({ theme: spec })).toBe(resolveTheme({}, spec));
+  });
+
+  it('keeps the named themes: DEFAULT_PLOT_FONTS, and a major grid equal to the grid', () => {
+    expect(DEFAULT_PLOT_FONTS).toEqual({ sans: 'sans-serif', mono: 'system-ui, sans-serif' });
+    for (const name of ['dark', 'light'] as const) {
+      const theme = resolveTheme({ theme: name });
+      expect(theme.fonts).toBe(DEFAULT_PLOT_FONTS);
+      expect(theme.gridMajor).toEqual(theme.grid);
+    }
+  });
+});
+
+describe('the plot engine never reads the page (ruling 98)', () => {
+  // Style and colour-scheme reads. Creating a canvas or a download link through
+  // `document` (export/, utils/gpu-detection.ts, the 3D label textures) is not a read.
+  const PAGE_READS =
+    /getComputedStyle|getPropertyValue|matchMedia|documentElement|prefers-color-scheme|data-theme/;
+  const src = join(import.meta.dirname, '..');
+
+  it('has no style or colour-scheme read in any source file', () => {
+    const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
+      (file) => file.endsWith('.ts') && !file.endsWith('.test.ts'),
+    );
+    expect(files.length).toBeGreaterThan(20);
+    const offenders = files.filter((file) =>
+      PAGE_READS.test(readFileSync(join(src, file), 'utf8')),
+    );
+    expect(offenders).toEqual([]);
   });
 });

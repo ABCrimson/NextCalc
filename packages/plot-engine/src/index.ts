@@ -55,9 +55,12 @@ export {
 } from './sampling/index';
 // Theme
 export {
+  DEFAULT_PLOT_FONTS,
   LINE_FEATHER_PX,
   LINE_WIDTHS,
+  type PlotFonts,
   type PlotTheme,
+  type PlotThemeSpec,
   type ResolvedPlotTheme,
   resolveTheme,
   seriesColor,

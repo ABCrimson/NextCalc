@@ -31,6 +31,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { float, mix, mrt, normalView, output, pass } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { PCFSoftShadowMap, RenderPipeline, WebGPURenderer } from 'three/webgpu';
+import { DEFAULT_PLOT_FONTS, resolveTheme } from '../scene/theme';
 import type {
   Color,
   IRenderer,
@@ -157,10 +158,12 @@ function runsToSegmentPairs(runs: Point3D[][]): Float32Array {
  * The canvas is sized to the text so it looks crisp at any zoom level.
  *
  * If a `cache` map is provided the texture is memoised per text string.
- * When no cache is given the texture is always freshly created.
+ * When no cache is given the texture is always freshly created. The text
+ * is drawn in `bold 48px <family>`.
  */
 function makeAxisLabelTexture(
   text: string,
+  family: string,
   cache?: Map<string, THREE.CanvasTexture>,
 ): THREE.CanvasTexture {
   if (cache) {
@@ -179,7 +182,7 @@ function makeAxisLabelTexture(
   // Use a single context: set the font for measurement, then resize the
   // canvas (which resets state) and redraw at full resolution.
   const ctx = offscreen.getContext('2d')!;
-  ctx.font = `bold ${fontSize}px sans-serif`;
+  ctx.font = `bold ${fontSize}px ${family}`;
   const textWidth = ctx.measureText(text).width;
 
   const canvasWidth = Math.ceil(textWidth + padding * 2);
@@ -198,7 +201,7 @@ function makeAxisLabelTexture(
   ctx.fill();
 
   // White text
-  ctx.font = `bold ${fontSize}px sans-serif`;
+  ctx.font = `bold ${fontSize}px ${family}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
@@ -218,9 +221,10 @@ function makeAxisLabelSprite(
   text: string,
   position: THREE.Vector3,
   scale: number,
+  family: string,
   cache?: Map<string, THREE.CanvasTexture>,
 ): THREE.Sprite {
-  const texture = makeAxisLabelTexture(text, cache);
+  const texture = makeAxisLabelTexture(text, family, cache);
   const material = new THREE.SpriteMaterial({
     map: texture,
     transparent: true,
@@ -488,6 +492,8 @@ export class WebGL3DRenderer implements IRenderer {
 
   // Instance-level axis label texture cache (disposed with the renderer)
   private axisLabelTextureCache = new Map<string, THREE.CanvasTexture>();
+  /** Family the axis labels are drawn in; a render whose theme names another redraws them (ruling 24). */
+  private labelFamily = DEFAULT_PLOT_FONTS.sans;
 
   // HDR environment map
   private envMap: THREE.CubeTexture | null = null;
@@ -611,36 +617,70 @@ export class WebGL3DRenderer implements IRenderer {
       this.scene.add(makeAxesLines(20));
 
       // Sprite-based axis labels positioned just beyond each axis tip.
-      // The THREE.js scene uses y-up, so our mathematical Z maps to THREE Y.
-      const labelScale = 3.5;
-      this.axisLabelGroup = new THREE.Group();
-
-      const xLabel = makeAxisLabelSprite(
-        'X',
-        new THREE.Vector3(22, 0, 0),
-        labelScale,
-        this.axisLabelTextureCache,
-      );
-      const yLabel = makeAxisLabelSprite(
-        'Y',
-        new THREE.Vector3(0, 0, 22),
-        labelScale,
-        this.axisLabelTextureCache,
-      );
-      const zLabel = makeAxisLabelSprite(
-        'Z',
-        new THREE.Vector3(0, 22, 0),
-        labelScale,
-        this.axisLabelTextureCache,
-      );
-
-      this.axisLabelGroup.add(xLabel, yLabel, zLabel);
-      this.scene.add(this.axisLabelGroup);
+      this.buildAxisLabels();
 
       this.metrics.initTime = performance.now() - startTime;
     } catch (error) {
       throw new Error(`Three.js 3D renderer initialization failed: ${error}`);
     }
+  }
+
+  /**
+   * Builds the X, Y and Z label sprites just beyond each axis tip, drawn in
+   * `labelFamily`, and adds them to the scene. The THREE.js scene uses y-up,
+   * so our mathematical Z maps to THREE Y.
+   */
+  private buildAxisLabels(): void {
+    if (!this.scene) return;
+    const labelScale = 3.5;
+    const group = new THREE.Group();
+    for (const [text, position] of [
+      ['X', new THREE.Vector3(22, 0, 0)],
+      ['Y', new THREE.Vector3(0, 0, 22)],
+      ['Z', new THREE.Vector3(0, 22, 0)],
+    ] as const) {
+      group.add(
+        makeAxisLabelSprite(
+          text,
+          position,
+          labelScale,
+          this.labelFamily,
+          this.axisLabelTextureCache,
+        ),
+      );
+    }
+    this.axisLabelGroup = group;
+    this.scene.add(group);
+  }
+
+  /**
+   * Removes the label sprites from the scene and disposes their materials and
+   * every cached label texture (each sprite map is a cached texture, so each
+   * texture is disposed once).
+   */
+  private disposeAxisLabels(): void {
+    if (this.axisLabelGroup) {
+      this.scene?.remove(this.axisLabelGroup);
+      this.axisLabelGroup.traverse((child) => {
+        if (child instanceof THREE.Sprite) child.material.dispose();
+      });
+      this.axisLabelGroup = null;
+    }
+    for (const texture of this.axisLabelTextureCache.values()) texture.dispose();
+    this.axisLabelTextureCache.clear();
+  }
+
+  /**
+   * Redraws the axis labels when `family` differs from the one they were
+   * drawn in. Before initialize() has built them only the family is kept,
+   * and the build uses it (ruling 24).
+   */
+  private applyLabelFont(family: string): void {
+    if (family === this.labelFamily) return;
+    this.labelFamily = family;
+    if (!this.axisLabelGroup) return;
+    this.disposeAxisLabels();
+    this.buildAxisLabels();
   }
 
   /**
@@ -944,6 +984,10 @@ export class WebGL3DRenderer implements IRenderer {
     if (!this.scene || !this.camera || !this.renderer) {
       throw new Error('Renderer not initialized');
     }
+
+    // A theme object's sans family redraws the axis labels (ruling 24); the
+    // scene keeps its own colours.
+    this.applyLabelFont(resolveTheme(config).fonts.sans);
 
     this.lastConfig = config;
     const startTime = performance.now();
@@ -1478,16 +1522,7 @@ export class WebGL3DRenderer implements IRenderer {
     }
 
     // Dispose axis label sprites (canvas textures need explicit disposal)
-    if (this.axisLabelGroup) {
-      this.scene?.remove(this.axisLabelGroup);
-      this.axisLabelGroup.traverse((child) => {
-        if (child instanceof THREE.Sprite) {
-          child.material.map?.dispose();
-          child.material.dispose();
-        }
-      });
-      this.axisLabelGroup = null;
-    }
+    this.disposeAxisLabels();
 
     // Traverse the entire scene and dispose all remaining geometries,
     // materials, and textures (lights, grid helper, axes helper, etc.)
@@ -1519,12 +1554,6 @@ export class WebGL3DRenderer implements IRenderer {
         this.scene.remove(this.scene.children[0]!);
       }
     }
-
-    // Dispose cached axis label textures
-    this.axisLabelTextureCache.forEach((tex) => {
-      tex.dispose();
-    });
-    this.axisLabelTextureCache.clear();
 
     // Dispose procedural environment cubemap
     this.envMapBuild?.abort();

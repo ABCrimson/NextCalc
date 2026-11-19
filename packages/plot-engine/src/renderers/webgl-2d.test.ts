@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { resolveTheme } from '../scene/theme';
+import { type PlotThemeSpec, resolveTheme } from '../scene/theme';
 import type {
   AxisConfig,
   Plot2DCartesianConfig,
@@ -633,5 +633,29 @@ describe('WebGL2DRenderer theme and line widths (plot-engine-18, plot-engine-29)
     expect(strips.length).toBeGreaterThan(0);
     // Grid 1 px, axes 1.5 px, then the curve at its own width.
     expect(widths).toEqual([1, 1.5, 4]);
+  });
+  const SPEC: PlotThemeSpec = {
+    scheme: 'dark',
+    paper: 'rgb(250, 128, 0)',
+    grid: 'rgb(1, 1, 1)',
+    gridMajor: 'rgb(2, 2, 2)',
+    axisInk: 'rgb(3, 3, 3)',
+    labelInk: 'rgb(4, 4, 4)',
+    series: ['rgb(0, 0, 255)', 'rgb(0, 255, 0)'],
+    fonts: { sans: 'serif', mono: 'monospace' },
+  };
+
+  it('clears to the paper of a theme object and draws axes and series in its colours (ruling 98)', () => {
+    const { renderer, clears, colors } = drawHarness();
+    renderer.render({
+      ...cartesian(viewport, 0.5, 0.5, [{ fn: (x) => x }, { fn: (x) => -x }]),
+      theme: SPEC,
+    });
+    expect(clears).toEqual([[250 / 255, 128 / 255, 0, 1]]);
+    expect(colors.map((c) => c.rgba)).toContainEqual([3 / 255, 3 / 255, 3 / 255, 1]);
+    expect(colors.slice(-2).map((c) => c.rgba)).toEqual([
+      [0, 0, 1, 1],
+      [0, 1, 0, 1],
+    ]);
   });
 });

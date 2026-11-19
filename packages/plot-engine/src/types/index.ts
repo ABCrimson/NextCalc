@@ -114,7 +114,7 @@ export interface Plot2DCartesianConfig {
   viewport: Omit<Viewport, 'zMin' | 'zMax'>;
   xAxis: AxisConfig;
   yAxis: AxisConfig;
-  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  /** Theme the plot is drawn in: `'dark'` (the default), `'light'` or a theme object; see `scene/theme`. */
   theme?: PlotTheme;
   title?: string;
 }
@@ -131,7 +131,7 @@ export interface Plot2DPolarConfig {
   rRange: { min: number; max: number };
   /** Center offset for panning the polar plot (defaults to {x:0, y:0}) */
   center?: { x: number; y: number };
-  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  /** Theme the plot is drawn in: `'dark'` (the default), `'light'` or a theme object; see `scene/theme`. */
   theme?: PlotTheme;
   title?: string;
 }
@@ -147,7 +147,7 @@ export interface Plot2DParametricConfig {
   }>;
   tRange: { min: number; max: number };
   viewport: Omit<Viewport, 'zMin' | 'zMax'>;
-  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  /** Theme the plot is drawn in: `'dark'` (the default), `'light'` or a theme object; see `scene/theme`. */
   theme?: PlotTheme;
   title?: string;
 }
@@ -155,6 +155,8 @@ export interface Plot2DParametricConfig {
 /** Plot configuration for 3D surface plots */
 export interface Plot3DSurfaceConfig {
   type: '3d-surface';
+  /** Only `fonts.sans` is read in 3D (the axis labels); the scene keeps its own colours. See `scene/theme`. */
+  theme?: PlotTheme;
   fn: (x: number, y: number) => number;
   viewport: Viewport;
   resolution: { x: number; y: number };
@@ -175,6 +177,8 @@ export interface Plot3DSurfaceConfig {
 /** Plot configuration for 3D parametric surfaces */
 export interface Plot3DParametricSurfaceConfig {
   type: '3d-parametric';
+  /** Only `fonts.sans` is read in 3D (the axis labels); the scene keeps its own colours. See `scene/theme`. */
+  theme?: PlotTheme;
   functions: {
     x: (u: number, v: number) => number;
     y: (u: number, v: number) => number;
@@ -257,7 +261,7 @@ export interface Plot2DRelationConfig {
   resolution?: { x: number; y: number };
   xAxis?: AxisConfig;
   yAxis?: AxisConfig;
-  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  /** Theme the plot is drawn in: `'dark'` (the default), `'light'` or a theme object; see `scene/theme`. */
   theme?: PlotTheme;
   title?: string;
 }
@@ -302,7 +306,7 @@ export interface Plot2DVectorFieldConfig {
   xAxis?: AxisConfig;
   /** Y-axis configuration */
   yAxis?: AxisConfig;
-  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  /** Theme the plot is drawn in: `'dark'` (the default), `'light'` or a theme object; see `scene/theme`. */
   theme?: PlotTheme;
   title?: string;
 }
@@ -314,6 +318,8 @@ export interface Plot2DVectorFieldConfig {
  */
 export interface Plot3DParametricCurveConfig {
   type: '3d-parametric-curve';
+  /** Only `fonts.sans` is read in 3D (the axis labels); the scene keeps its own colours. See `scene/theme`. */
+  theme?: PlotTheme;
   /** Parametric functions defining the curve */
   functions: {
     x: (t: number) => number;

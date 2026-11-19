@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { resolveTheme } from '../scene/theme';
+import { type PlotThemeSpec, resolveTheme } from '../scene/theme';
 import type {
   AxisConfig,
   Plot2DCartesianConfig,
@@ -1230,5 +1230,33 @@ describe('WebGPU2DRenderer theme and line widths (plot-engine-18, plot-engine-29
     renderer.render({ ...cartesian(viewport), theme });
 
     expect(gpu.draws[0]!.clearValue).toEqual(resolveTheme({ theme }).background);
+  });
+  const SPEC: PlotThemeSpec = {
+    scheme: 'dark',
+    paper: 'rgb(250, 128, 0)',
+    grid: 'rgb(1, 1, 1)',
+    gridMajor: 'rgb(2, 2, 2)',
+    axisInk: 'rgb(3, 3, 3)',
+    labelInk: 'rgb(4, 4, 4)',
+    series: ['rgb(0, 0, 255)'],
+    fonts: { sans: 'serif', mono: 'monospace' },
+  };
+
+  it('clears to the paper of a theme object and draws series 1 in its colour (ruling 98)', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render({ ...cartesian(viewport), theme: SPEC });
+
+    expect(gpu.draws[0]!.clearValue).toEqual(resolveTheme({ theme: SPEC }).background);
+    expect(resolveTheme({ theme: SPEC }).background).toEqual({
+      r: 250 / 255,
+      g: 128 / 255,
+      b: 0,
+      a: 1,
+    });
+    const curve = drawUniformWrites(gpu).at(-1)!;
+    expect(Array.from(curve.slice(0, 4))).toEqual(Array.from(new Float32Array([0, 0, 1, 1])));
   });
 });
