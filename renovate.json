@@ -8,7 +8,7 @@
       "description": [
         "Each rule follows the dist-tag that held the current pin when written. followTag syncs to that tag exactly, so a tag that moves backwards yields a downgrade PR: review every PR against dep-freshness.mjs, which stays the authority. Nothing is automerged."
       ],
-      "matchPackageNames": ["next", "react", "react-dom"],
+      "matchPackageNames": ["next", "react", "react-dom", "turbo"],
       "followTag": "canary"
     },
     {

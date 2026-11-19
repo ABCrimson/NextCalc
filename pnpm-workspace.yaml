@@ -18,8 +18,8 @@ catalog:
   hono: "5.0.0-rc.1"
   katex: 0.19.1
   mathjs: 15.2.0
-  react: "19.3.0-canary-6ff25743-20261117"
-  react-dom: "19.3.0-canary-6ff25743-20261117"
+  react: "19.3.0-canary-e04279e7-20261119"
+  react-dom: "19.3.0-canary-e04279e7-20261119"
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
@@ -55,32 +55,32 @@ minimumReleaseAgeExclude:
   - "@graphql-tools/merge@10.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be"
   - "@graphql-tools/schema@11.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be"
   - "@graphql-tools/utils@13.2.3-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be"
-  - "@next/env@16.5.0-canary.55"
-  - "@next/swc-darwin-arm64@16.5.0-canary.55"
-  - "@next/swc-darwin-x64@16.5.0-canary.55"
-  - "@next/swc-linux-arm64-gnu@16.5.0-canary.55"
-  - "@next/swc-linux-arm64-musl@16.5.0-canary.55"
-  - "@next/swc-linux-x64-gnu@16.5.0-canary.55"
-  - "@next/swc-linux-x64-musl@16.5.0-canary.55"
-  - "@next/swc-win32-arm64-msvc@16.5.0-canary.55"
-  - "@next/swc-win32-x64-msvc@16.5.0-canary.55"
+  - "@next/env@16.5.0-canary.56"
+  - "@next/swc-darwin-arm64@16.5.0-canary.56"
+  - "@next/swc-darwin-x64@16.5.0-canary.56"
+  - "@next/swc-linux-arm64-gnu@16.5.0-canary.56"
+  - "@next/swc-linux-arm64-musl@16.5.0-canary.56"
+  - "@next/swc-linux-x64-gnu@16.5.0-canary.56"
+  - "@next/swc-linux-x64-musl@16.5.0-canary.56"
+  - "@next/swc-win32-arm64-msvc@16.5.0-canary.56"
+  - "@next/swc-win32-x64-msvc@16.5.0-canary.56"
   - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-11-19"
-  - "@sentry/browser-utils@11.14.0"
-  - "@sentry/browser@11.14.0"
-  - "@sentry/bundler-plugins@11.14.0"
-  - "@sentry/cloudflare@11.14.0"
-  - "@sentry/core@11.14.0"
-  - "@sentry/feedback@11.14.0"
-  - "@sentry/nextjs@11.14.0"
-  - "@sentry/node@11.14.0"
-  - "@sentry/opentelemetry@11.14.0"
-  - "@sentry/react@11.14.0"
-  - "@sentry/replay-canvas@11.14.0"
-  - "@sentry/replay@11.14.0"
-  - "@sentry/server-runtime-injection@11.14.0"
-  - "@sentry/server-utils@11.14.0"
-  - "@sentry/vercel-edge@11.14.0"
+  - "@sentry/browser-utils@11.15.0"
+  - "@sentry/browser@11.15.0"
+  - "@sentry/bundler-plugins@11.15.0"
+  - "@sentry/cloudflare@11.15.0"
+  - "@sentry/core@11.15.0"
+  - "@sentry/feedback@11.15.0"
+  - "@sentry/nextjs@11.15.0"
+  - "@sentry/node@11.15.0"
+  - "@sentry/opentelemetry@11.15.0"
+  - "@sentry/react@11.15.0"
+  - "@sentry/replay-canvas@11.15.0"
+  - "@sentry/replay@11.15.0"
+  - "@sentry/server-runtime-injection@11.15.0"
+  - "@sentry/server-utils@11.15.0"
+  - "@sentry/vercel-edge@11.15.0"
   - "@testing-library/jest-dom@8.0.0"
   - "@testing-library/user-event@14.6.13"
   - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261119.1"
@@ -93,12 +93,12 @@ minimumReleaseAgeExclude:
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261118.0-beta
   - minimatch@11.0.9
-  - next@16.5.0-canary.55
+  - next@16.5.0-canary.56
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-11-19
   - playwright@1.66.0-alpha-2026-11-19
-  - react-dom@19.3.0-canary-6ff25743-20261117
-  - react@19.3.0-canary-6ff25743-20261117
+  - react-dom@19.3.0-canary-e04279e7-20261119
+  - react@19.3.0-canary-e04279e7-20261119
   - sql-escaper@1.7.0
   - typescript@7.1.0-dev.20261119.1
   - workerd@1.20261118.1
@@ -107,15 +107,15 @@ minimumReleaseAgeExclude:
   - graphql-subscriptions@3.1.0
   - vite@8.4.0-beta.1
   - lucide-react@1.76.0
-  - scheduler@0.28.0-canary-6ff25743-20261117
-  - "@turbo/darwin-64@2.11.13"
-  - "@turbo/darwin-arm64@2.11.13"
-  - "@turbo/linux-64@2.11.13"
-  - "@turbo/linux-arm64@2.11.13"
-  - "@turbo/windows-64@2.11.13"
-  - "@turbo/windows-arm64@2.11.13"
+  - scheduler@0.28.0-canary-e04279e7-20261119
+  - "@turbo/darwin-64@2.11.14-canary.1"
+  - "@turbo/darwin-arm64@2.11.14-canary.1"
+  - "@turbo/linux-64@2.11.14-canary.1"
+  - "@turbo/linux-arm64@2.11.14-canary.1"
+  - "@turbo/windows-64@2.11.14-canary.1"
+  - "@turbo/windows-arm64@2.11.14-canary.1"
   - tailwind-merge@3.7.0-dev.7dff1d005d35f02b8457c69e45b559fc9bdf760b
-  - turbo@2.11.13
+  - turbo@2.11.14-canary.1
   - "@vitest/coverage-v8@5.1.1"
   - "@vitest/mocker@5.1.1"
   - "@vitest/spy@5.1.1"
