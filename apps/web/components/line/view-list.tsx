@@ -7,12 +7,13 @@
  * @module components/line/view-list
  */
 
-import type { ViewResult } from '@nextcalc/math-engine/intent';
+import { LINE_WINDOW, type ViewResult } from '@nextcalc/math-engine/intent';
 import type { Verdict } from '@nextcalc/math-engine/verify';
 import type { ReactElement } from 'react';
 import { useLineTranslator } from '@/lib/line/messages';
 import type { Withheld } from '@/lib/line/use-line';
 import { GraphView } from './views/graph-view';
+import { RootsView } from './views/roots-view';
 import { ValueView } from './views/value-view';
 
 export interface ViewListProps {
@@ -31,13 +32,40 @@ export function isShownView(view: ViewResult, withheld: readonly Withheld[]): bo
   );
 }
 
-/** The body of a shown view; ids whose component has not landed (roots T21, derivative T23) draw only their title. */
-function ViewBody({ view }: { readonly view: ViewResult }): ReactElement | null {
+/**
+ * The Graph view's markers (spec:1252, acceptance 7): the real roots of the run's roots view inside
+ * LINE_WINDOW, ascending; [] until a roots view that isShownView admits is in `views`. ViewList passes
+ * the list it shows, so a withheld roots view gives none (P7).
+ */
+export function graphMarkers(views: readonly ViewResult[]): readonly number[] {
+  const roots = views.find((view) => view.id === 'roots');
+  if (roots === undefined || roots.display.id !== 'roots') return [];
+  if (!isShownView(roots, [])) return [];
+  const [lo, hi] = LINE_WINDOW;
+  return roots.display.roots
+    .map((root) => Number(root.plain))
+    .filter((x) => Number.isFinite(x) && x >= lo && x <= hi)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * The body of a shown view, by id; an id whose component has not landed (derivative, T23) draws
+ * only its title.
+ */
+function ViewBody({
+  view,
+  markers,
+}: {
+  readonly view: ViewResult;
+  readonly markers: readonly number[];
+}): ReactElement | null {
   switch (view.id) {
     case 'value':
       return <ValueView view={view} />;
     case 'graph':
-      return <GraphView view={view} markers={[]} />;
+      return <GraphView view={view} markers={markers} />;
+    case 'roots':
+      return <RootsView view={view} />;
     default:
       return null;
   }
@@ -47,6 +75,7 @@ export function ViewList({ views, withheld }: ViewListProps): ReactElement | nul
   const t = useLineTranslator();
   const shown = views.filter((view) => isShownView(view, withheld));
   if (shown.length === 0) return null;
+  const markers = graphMarkers(shown);
   return (
     <ol data-testid="line-views" className="flex flex-col gap-6">
       {shown.map((view) => (
@@ -59,7 +88,7 @@ export function ViewList({ views, withheld }: ViewListProps): ReactElement | nul
           <h2 className="text-sm text-muted-foreground [font-variant-caps:all-small-caps]">
             {t(`views.${view.id}.title`)}
           </h2>
-          <ViewBody view={view} />
+          <ViewBody view={view} markers={markers} />
         </li>
       ))}
     </ol>

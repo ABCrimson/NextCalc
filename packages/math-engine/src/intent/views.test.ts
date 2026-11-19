@@ -11,6 +11,7 @@ import * as barrel from './index';
 import {
   GRAPH_VIEW,
   LINE_WINDOW,
+  ROOTS_VIEW,
   VALUE_VIEW,
   VIEW_IDS,
   VIEW_RANKS,
@@ -520,5 +521,139 @@ describe('GRAPH_VIEW (spec 3.9.3 graph row, spec:1156)', () => {
     expect(viewsFor(fnIntent('x^2')).map((s) => s.id)).toContain('graph');
     expect(viewsFor({ kind: 'number', text: '2' }).map((s) => s.id)).not.toContain('graph');
     expect(barrel.GRAPH_VIEW).toBe(GRAPH_VIEW);
+  });
+});
+
+describe('ROOTS_VIEW (spec 3.9.3 roots row, 3.6.1 certifiedRoots, acceptance 7 data)', () => {
+  const CTX: ViewContext = {
+    angleUnit: 'rad',
+    softDeadlineAt: Number.POSITIVE_INFINITY,
+    now: () => 0,
+  };
+  const fn = (text: string, variable = 'x', params: readonly string[] = []): Intent => ({
+    kind: 'function',
+    text,
+    variable,
+    params,
+  });
+  const eq = (
+    lhs: string,
+    rhs: string,
+    variable = 'x',
+    params: readonly string[] = [],
+  ): Intent => ({
+    kind: 'equation',
+    text: `${lhs} = ${rhs}`,
+    lhs,
+    rhs,
+    variable,
+    params,
+  });
+  const rootsOf = (view: ViewResult | null) => {
+    if (view === null || view.display.id !== 'roots') throw new Error('expected a roots view');
+    return view.display;
+  };
+
+  it('applies to a function or an equation in one variable with no params, and to nothing else', () => {
+    expect(ROOTS_VIEW.applies(fn('x^2 - 4'))).toBe(true);
+    expect(ROOTS_VIEW.applies(eq('2x+3', '7'))).toBe(true);
+    expect(ROOTS_VIEW.applies(fn('a e^(-b t) cos(w t)', 't', ['a', 'b', 'w']))).toBe(false);
+    expect(ROOTS_VIEW.applies(eq('x + y + z', '1', 'x', ['y', 'z']))).toBe(false);
+    expect(ROOTS_VIEW.applies({ kind: 'number', text: '2+3*4' })).toBe(false);
+    expect(
+      ROOTS_VIEW.applies({ kind: 'relation', text: 'y < 2x + 1', variables: ['x', 'y'] }),
+    ).toBe(false);
+    expect(ROOTS_VIEW.applies({ kind: 'empty' })).toBe(false);
+  });
+
+  it('is in VIEW_SPECS at rank 30, after the graph view', () => {
+    expect(ROOTS_VIEW.id).toBe('roots');
+    expect(ROOTS_VIEW.rank).toBe(30);
+    expect(VIEW_SPECS).toContain(ROOTS_VIEW);
+    const ids = viewsFor(fn('x^2 - 4')).map((spec) => spec.id);
+    expect(ids.indexOf('roots')).toBeGreaterThan(ids.indexOf('graph'));
+  });
+
+  it('lists the certified decimals of the example in ascending order (row 10)', () => {
+    const view = ROOTS_VIEW.run(fn('x^3 - 3x^2 + 2x'), CTX);
+    expect(view?.verdict).toBe('proved');
+    expect(view?.verdict).toBe(view?.receipt.verdict);
+    expect(view?.receipt.operation).toBe('solve');
+    expect(rootsOf(view)).toEqual({
+      id: 'roots',
+      complete: true,
+      roots: [
+        { plain: '0.00000000', latex: '0.00000000', multiplicity: 1 },
+        { plain: '1.0000000', latex: '1.0000000', multiplicity: 1 },
+        { plain: '2.00000000', latex: '2.00000000', multiplicity: 1 },
+      ],
+    });
+    // Steps come from curateTrace, as LaTeX of the step's before and after (spec:1130).
+    expect(view?.steps?.length).toBeGreaterThan(0);
+    for (const step of view?.steps ?? []) {
+      expect(typeof step.beforeLatex).toBe('string');
+      expect(typeof step.afterLatex).toBe('string');
+    }
+  });
+
+  it('shows a multiplicity only when certified', () => {
+    expect(rootsOf(ROOTS_VIEW.run(fn('x^2'), CTX)).roots).toEqual([
+      { plain: '0.00000000', latex: '0.00000000', multiplicity: 2 },
+    ]);
+    const some = ROOTS_VIEW.run(fn('sin(x)/x'), CTX);
+    expect(some?.verdict).toBe('checked');
+    const display = rootsOf(some);
+    expect(display.complete).toBe(false);
+    expect(display.roots.some((root) => root.plain === '3.141592653589793')).toBe(true);
+    for (const root of display.roots) expect(root).not.toHaveProperty('multiplicity');
+    // Roots outside [-10, 10] are listed here only (spec:1166); the graph markers drop them.
+    expect(display.roots.some((root) => Math.abs(Number(root.plain)) > 10)).toBe(true);
+  });
+
+  it('solves an equation as F = (lhs) - (rhs), in radians whatever ctx.angleUnit (spec:1164)', () => {
+    const nine = ROOTS_VIEW.run(eq('2x+3', '7'), CTX);
+    expect(nine?.verdict).toBe('proved');
+    expect(nine?.receipt.input).toEqual({ equation: '(2x+3) - (7)', variable: 'x' });
+    expect(rootsOf(nine).roots).toEqual([
+      { plain: '2.00000000', latex: '2.00000000', multiplicity: 1 },
+    ]);
+    const thirty = ROOTS_VIEW.run(eq('sin(x)', '1/2'), { ...CTX, angleUnit: 'deg' });
+    expect(thirty?.verdict).toBe('checked');
+    const ids = thirty?.receipt.assumptions.map((a) => a.id) ?? [];
+    expect(ids).toContain('angle.radians');
+    expect(ids).not.toContain('angle.degrees');
+    expect(rootsOf(thirty).roots.some((root) => root.plain === '0.5235987755982989')).toBe(true);
+  });
+
+  it('lists non-real roots after the real ones, without a multiplicity', () => {
+    const view = ROOTS_VIEW.run(eq('x^2', '-1'), CTX);
+    expect(view?.verdict).toBe('checked');
+    expect(rootsOf(view)).toEqual({
+      id: 'roots',
+      complete: true,
+      roots: [
+        { plain: '1i', latex: '1i' },
+        { plain: '-1i', latex: '-1i' },
+      ],
+    });
+  });
+
+  it('returns null when solve claims every x or finds nothing (spec:1145)', () => {
+    expect(ROOTS_VIEW.run(eq('x', 'x'), CTX)).toBeNull();
+    expect(ROOTS_VIEW.run(fn('e^x'), CTX)).toBeNull();
+    expect(ROOTS_VIEW.run({ kind: 'number', text: '2' }, CTX)).toBeNull();
+  });
+
+  it('past the soft deadline every check is skipped budget, so the view is unverified (spec:1166)', () => {
+    const view = ROOTS_VIEW.run(fn('x^2 - 4'), {
+      angleUnit: 'rad',
+      softDeadlineAt: 0,
+      now: () => 1,
+    });
+    expect(view?.verdict).toBe('unverified');
+    expect(view?.receipt.checks.length).toBeGreaterThan(0);
+    for (const check of view?.receipt.checks ?? []) {
+      expect(check).toMatchObject({ status: 'skipped', reason: 'budget' });
+    }
   });
 });

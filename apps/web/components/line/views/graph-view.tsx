@@ -6,7 +6,8 @@
  * compileFunction1D with the spec's angle unit for a function, and for an equation its
  * F = (lhs) - (rhs); the 2d-relation path of relation-config.ts for a relation. The curve is drawn
  * in the series-1 token with its dash. "Show values" lists 11 evenly spaced samples, so the curve
- * is not canvas-only content; the receipt sits under the view like every view's.
+ * is not canvas-only content; the receipt sits under the view like every view's. Verified roots are
+ * ink rings over the canvas and rows of the table; the plot takes no pan or zoom, so they stay on their roots.
  * @module components/line/views/graph-view
  */
 
@@ -22,7 +23,7 @@ import { ViewSeal } from './value-view';
 
 export interface GraphViewProps {
   readonly view: ViewResult;
-  /** Verified roots inside the window (Task 21 fills them; empty until the roots view lands). */
+  /** Verified roots inside the window (from the roots view the list shows, Task 21; empty until it lands). */
   readonly markers: readonly number[];
 }
 
@@ -150,7 +151,45 @@ async function loadGraph(spec: GraphSpec): Promise<GraphBuild> {
   };
 }
 
-export function GraphView({ view }: GraphViewProps): ReactElement | null {
+/** Verified-root markers (acceptance 7): ink rings at (m, 0), placed by the plot's own viewport. */
+function MarkerLayer({
+  markers,
+  viewport,
+}: {
+  readonly markers: readonly number[];
+  readonly viewport: {
+    readonly xMin: number;
+    readonly xMax: number;
+    readonly yMin: number;
+    readonly yMax: number;
+  };
+}) {
+  const axisVisible = viewport.yMin <= 0 && viewport.yMax >= 0;
+  const top = (viewport.yMax / (viewport.yMax - viewport.yMin)) * 100;
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="graph-markers"
+      data-markers={markers.join(',')}
+      className="pointer-events-none absolute inset-0"
+    >
+      {axisVisible &&
+        markers.map((m) => (
+          <span
+            key={m}
+            data-marker={m}
+            className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground bg-background"
+            style={{
+              left: `${((m - viewport.xMin) / (viewport.xMax - viewport.xMin)) * 100}%`,
+              top: `${top}%`,
+            }}
+          />
+        ))}
+    </div>
+  );
+}
+
+export function GraphView({ view, markers }: GraphViewProps): ReactElement | null {
   const t = useTranslations('line');
   const locale = useLocale();
   const theme = usePlotTheme();
@@ -200,8 +239,13 @@ export function GraphView({ view }: GraphViewProps): ReactElement | null {
   return (
     <div className="flex flex-col gap-2">
       <ViewSeal receipt={view.receipt} />
-      <div className="h-72 w-full overflow-hidden rounded-md border border-border">
-        {config === null ? null : <Plot2D config={config} fillParent className="h-full w-full" />}
+      <div className="relative h-72 w-full overflow-hidden rounded-md border border-border">
+        {config === null ? null : (
+          <Plot2D config={config} fillParent enableInteractions={false} className="h-full w-full" />
+        )}
+        {config !== null && config.type === '2d-cartesian' ? (
+          <MarkerLayer markers={markers} viewport={config.viewport} />
+        ) : null}
       </div>
       {sampler === null ? null : (
         <>
@@ -233,6 +277,14 @@ export function GraphView({ view }: GraphViewProps): ReactElement | null {
                       {format(x)}
                     </th>
                     <td className="py-0.5">{Number.isFinite(y) ? format(y) : '—'}</td>
+                  </tr>
+                ))}
+                {markers.map((m) => (
+                  <tr key={`marker-${m}`} data-marker-row="" className="border-b border-border/50">
+                    <th scope="row" className="py-0.5 text-start font-normal">
+                      {format(m)}
+                    </th>
+                    <td className="py-0.5">{format(0)}</td>
                   </tr>
                 ))}
               </tbody>

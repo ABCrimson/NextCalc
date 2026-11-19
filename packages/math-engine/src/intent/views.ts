@@ -1,14 +1,26 @@
 /**
  * The Line's views (spec 3.9.3): each ViewSpec is a thin adapter that calls a producer and then its verifier.
- * The registry holds the value (Task 14) and graph (Task 16) views; the roots (Task 21) and derivative
- * (Task 23) views are appended to VIEW_SPECS in rank order. The worker, not `run`, decides to withhold a view.
+ * The registry holds the value (Task 14), graph (Task 16) and roots (Task 21) views; the derivative
+ * (Task 23) view is appended to VIEW_SPECS in rank order. The worker, not `run`, decides to withhold a view.
  */
 import { evaluate } from '../parser/evaluator';
 import { parseRelationSystem } from '../parser/parser';
 import { compileRelationField } from '../parser/relation';
-import type { TraceParams, TraceRuleId } from '../trace/step-trace';
+import { type SolveResult, solve } from '../solver/solve';
+import { astToLatex } from '../symbolic/print';
+import {
+  curateTrace,
+  TraceCollector,
+  type TraceParams,
+  type TraceRuleId,
+} from '../trace/step-trace';
 import type { AngleUnit, Receipt, Verdict, Witness } from '../verify';
-import { verifyGraphSamples, verifyRelationSamples } from '../verify';
+import {
+  rootsClaimFromSolveResult,
+  verifyGraphSamples,
+  verifyRelationSamples,
+  verifyRoots,
+} from '../verify';
 import { certifiedValue, verifyEvaluation } from '../verify/evaluation';
 import { formatNumber } from '../verify/format';
 import type { Intent } from './classify';
@@ -303,8 +315,115 @@ export const GRAPH_VIEW: ViewSpec = {
   },
 };
 
+/** The equation the roots view solves, F = 0: a function's text, or `(lhs) - (rhs)` for an equation (spec:1157). */
+function rootsInputOf(intent: Intent): { readonly F: string; readonly variable: string } | null {
+  if (intent.kind === 'function' && intent.params.length === 0) {
+    return { F: intent.text, variable: intent.variable };
+  }
+  if (intent.kind === 'equation' && intent.params.length === 0) {
+    return { F: `(${intent.lhs}) - (${intent.rhs})`, variable: intent.variable };
+  }
+  return null;
+}
+
+type ShownRoot = Extract<ViewDisplay, { readonly id: 'roots' }>['roots'][number];
+
+/**
+ * What the roots view shows (spec:1157, 3.6.1): real roots in ascending order, each as its certified decimal
+ * when the receipt has one (else the value as the receipt writes claims, roots.ts:131-137), with a
+ * multiplicity only when certified; then the non-real roots in claim order. `latex` is the plain decimal:
+ * astToLatex of a parsed decimal would round it (engine-api hazard "astToLatex constant formatting").
+ */
+function shownRoots(result: SolveResult, receipt: Receipt): ShownRoot[] {
+  if (result.kind !== 'set') return [];
+  const certified = receipt.certifiedRoots ?? [];
+  const real: Array<{ readonly at: number; readonly root: ShownRoot }> = [];
+  const nonReal: ShownRoot[] = [];
+  for (const { value } of result.roots) {
+    const re = typeof value === 'number' ? value : value.real;
+    const im = typeof value === 'number' ? 0 : value.imag;
+    if (im !== 0) {
+      const imag = `${formatNumber(Math.abs(im))}i`;
+      const plain =
+        re === 0
+          ? im < 0
+            ? `-${imag}`
+            : imag
+          : `${formatNumber(re)} ${im < 0 ? '-' : '+'} ${imag}`;
+      nonReal.push({ plain, latex: plain });
+      continue;
+    }
+    const entry = certified.find((c) => c.value === re);
+    const plain = entry?.decimal ?? formatNumber(re);
+    real.push({
+      at: re,
+      root: {
+        plain,
+        latex: plain,
+        ...(entry === undefined || entry.multiplicity === null
+          ? {}
+          : { multiplicity: entry.multiplicity }),
+      },
+    });
+  }
+  return [...real.sort((a, b) => a.at - b.at).map((r) => r.root), ...nonReal];
+}
+
+/**
+ * The Roots view (spec 3.9.3, :1157): solves F = 0 with a trace and checks the claim with verifyRoots, in
+ * radians (spec:1164) under what is left of the soft deadline (spec:1166). Returns null when solve throws,
+ * answers every x, or finds nothing ("none found" is not an answer, spec:1145).
+ */
+export const ROOTS_VIEW: ViewSpec = {
+  id: 'roots',
+  rank: VIEW_RANKS.roots,
+  applies: (intent) => rootsInputOf(intent) !== null,
+  run(intent, ctx) {
+    const input = rootsInputOf(intent);
+    if (input === null) return null;
+    const start = ctx.now();
+    const trace = new TraceCollector();
+    let result: SolveResult;
+    try {
+      result = solve(input.F, input.variable, { trace });
+    } catch {
+      return null; // the producer failed: the Line says nothing (spec:1145)
+    }
+    // Nothing worth a view: every x solves it, or an empty incomplete set ("none found", not "none exist").
+    if (
+      result.kind === 'allReals' ||
+      (result.kind === 'set' && !result.complete && result.roots.length === 0)
+    ) {
+      return null;
+    }
+    // spec:1166: past the soft deadline budgetMs is 0, so verifyRoots skips every check `budget`.
+    const receipt = verifyRoots(input.F, input.variable, rootsClaimFromSolveResult(result), {
+      angleUnit: 'rad',
+      now: ctx.now,
+      budgetMs: Math.max(0, ctx.softDeadlineAt - ctx.now()),
+    });
+    return {
+      id: 'roots',
+      verdict: receipt.verdict,
+      receipt,
+      display: {
+        id: 'roots',
+        complete: result.kind === 'none' || result.complete,
+        roots: shownRoots(result, receipt),
+      },
+      steps: curateTrace(trace.steps).map((step) => ({
+        ruleId: step.ruleId,
+        params: step.params,
+        beforeLatex: astToLatex(step.before),
+        afterLatex: astToLatex(step.after),
+      })),
+      elapsedMs: ctx.now() - start,
+    };
+  },
+};
+
 /** The registered views in rank order (spec 3.9.3); each S3 view task adds its constant. */
-export const VIEW_SPECS: readonly ViewSpec[] = [VALUE_VIEW, GRAPH_VIEW];
+export const VIEW_SPECS: readonly ViewSpec[] = [VALUE_VIEW, GRAPH_VIEW, ROOTS_VIEW];
 
 /**
  * The specs that apply to `intent`, in rank order, ties broken by VIEW_IDS order. `specs` defaults to

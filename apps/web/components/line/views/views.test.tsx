@@ -1,5 +1,12 @@
-/** The Value and Graph views (spec 4.2, 4.5) and ViewList's mapping. Plot2D and the plot theme are mocked. */
-import { compileFunction1D, type ViewResult } from '@nextcalc/math-engine/intent';
+/** The Value, Graph and Roots views (spec 4.2, 4.5) and ViewList's mapping. Plot2D and the plot theme are mocked. */
+import {
+  classifyInput,
+  compileFunction1D,
+  GRAPH_VIEW,
+  ROOTS_VIEW,
+  type ViewResult,
+  type ViewSpec,
+} from '@nextcalc/math-engine/intent';
 import { type Receipt, verifyRoots } from '@nextcalc/math-engine/verify';
 import { seriesDash } from '@nextcalc/plot-engine';
 import type { Plot2DCartesianConfig, Plot2DRelationConfig } from '@nextcalc/plot-engine/types';
@@ -9,8 +16,9 @@ import type { Plot2DProps } from '@/components/plots/Plot2D';
 import { usePlotTheme } from '@/lib/plot/plot-theme';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
-import { ViewList } from '../view-list';
+import { graphMarkers, ViewList } from '../view-list';
 import { GRAPH_TABLE_ROWS, GraphView, graphYRange } from './graph-view';
+import { RootsView } from './roots-view';
 import { ValueView } from './value-view';
 
 vi.unmock('next-intl');
@@ -280,5 +288,75 @@ describe('ViewList with view bodies', () => {
       expect(document.querySelector('[data-view-id="graph"] canvas')).not.toBeNull(),
     );
     expect(document.querySelectorAll('[data-marker]')).toHaveLength(0);
+  });
+});
+
+describe('RootsView and the graph markers (spec 4.2, 1252, acceptance 7)', () => {
+  const CTX = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 } as const;
+  const viewOf = (spec: ViewSpec, input: string): ViewResult => {
+    const view = spec.run(classifyInput(input).intent, CTX);
+    if (view === null) throw new Error(`${spec.id} gave no view for ${input}`);
+    return view;
+  };
+  const rootTexts = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-root]')].map((node) => node.textContent);
+
+  it('lists the certified decimals under the claim words, with the seal, and no multiplicity of 1', () => {
+    const { container } = renderWithIntl(
+      <RootsView view={viewOf(ROOTS_VIEW, 'x^3 - 3x^2 + 2x')} />,
+    );
+    expect(rootTexts(container)).toEqual(['0.00000000', '1.0000000', '2.00000000']);
+    expect(container.querySelector('[data-multiplicity]')).toBeNull();
+    expect(screen.getAllByText('All real solutions').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Proved').length).toBeGreaterThan(0);
+  });
+
+  it('shows a certified multiplicity above 1 and none for a non-polynomial', () => {
+    const { container, rerender } = renderWithIntl(<RootsView view={viewOf(ROOTS_VIEW, 'x^2')} />);
+    expect(container.querySelector('[data-multiplicity="2"]')?.textContent).toBe('(×2)');
+    rerender(<RootsView view={viewOf(ROOTS_VIEW, 'sin(x)/x')} />);
+    expect(container.querySelector('[data-multiplicity]')).toBeNull();
+    expect(screen.getAllByText('Solutions found').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Checked').length).toBeGreaterThan(0);
+  });
+
+  it('renders nothing for a view that is not a roots view', () => {
+    const { container } = renderWithIntl(<RootsView view={viewOf(GRAPH_VIEW, 'x^2 - 4')} />);
+    expect(container.querySelector('[data-root]')).toBeNull();
+  });
+
+  it('draws the markers only after the roots view lands, exactly the roots in [-10, 10]', async () => {
+    const input = 'x^3 - 3x^2 + 2x';
+    const graph = viewOf(GRAPH_VIEW, input);
+    const roots = viewOf(ROOTS_VIEW, input);
+    const { container, rerender } = renderWithIntl(<ViewList views={[graph]} withheld={[]} />);
+    const layer = () => container.querySelector('[data-testid="graph-markers"]');
+    // The layer sits on the plot, which mounts once the graph's dynamic import resolves (Task 19).
+    await waitFor(() => expect(layer()).not.toBeNull());
+    expect(plotted.at(-1)?.enableInteractions).toBe(false);
+    expect(layer()?.getAttribute('data-markers')).toBe('');
+    expect(layer()?.querySelectorAll('[data-marker]')).toHaveLength(0);
+    rerender(<ViewList views={[graph, roots]} withheld={[]} />);
+    await waitFor(() => expect(layer()?.getAttribute('data-markers')).toBe('0,1,2'));
+    expect(layer()?.querySelectorAll('[data-marker]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-view-id="roots"] [data-root]')).toHaveLength(3);
+  });
+
+  it('draws no markers from a roots view the list does not show', () => {
+    const roots = viewOf(ROOTS_VIEW, 'x^3 - 3x^2 + 2x');
+    expect(
+      graphMarkers([{ ...roots, receipt: { ...roots.receipt, verdict: 'unverified' } }]),
+    ).toEqual([]);
+  });
+
+  it('graphMarkers keeps real roots inside LINE_WINDOW only, ascending', () => {
+    const some = viewOf(ROOTS_VIEW, 'sin(x)/x');
+    const markers = graphMarkers([some]);
+    expect(markers.length).toBeGreaterThan(0);
+    expect(markers.every((m) => m >= -10 && m <= 10)).toBe(true);
+    expect([...markers].sort((a, b) => a - b)).toEqual(markers);
+    expect(markers.some((m) => Math.abs(m - Math.PI) < 1e-12)).toBe(true);
+    expect(graphMarkers([viewOf(ROOTS_VIEW, 'x^2 = -1')])).toEqual([]);
+    expect(graphMarkers([])).toEqual([]);
   });
 });

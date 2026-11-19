@@ -20,6 +20,7 @@ export type {
 export {
   GRAPH_VIEW,
   LINE_WINDOW,
+  ROOTS_VIEW,
   VALUE_VIEW,
   VIEW_IDS,
   VIEW_RANKS,
