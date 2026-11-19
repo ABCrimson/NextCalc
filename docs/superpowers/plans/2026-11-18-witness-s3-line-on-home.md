@@ -566,6 +566,8 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | PE/scene/theme.test.ts | Change | theme object resolution, fonts, dash table | 3, 4 |
 | PE/types/index.ts | Change | `LineStyle.dash` (4); theme doc comments and `theme?` on the three 3D configs (3) | 3, 4 |
 | PE/index.ts | Change | exports `DEFAULT_PLOT_FONTS`, `PlotFonts`, `PlotThemeSpec` (3); `SERIES_DASHES`, `seriesDash` (ruling 108 k), `dashPattern` (4) | 3, 4 |
+| PE/controls/interactions.ts | Change | every `pan`, `zoom` and `reset` event carries a viewport snapshot, a new object per event (`snapshot()`) | lane D2-pan (ruling 146) |
+| PE/controls/interactions.test.ts | Change | emitted viewports are snapshots: two presses emit two objects, an emitted viewport keeps its values, mutating one does not move the controller | lane D2-pan (ruling 146) |
 | PE/renderers/canvas-2d.ts | Change | tick-label font from theme (3); series `setLineDash` (4); tick labels unclipped (26) | 3, 4, 26 |
 | PE/renderers/canvas-2d.test.ts | Change | font, dash, edge-tick cases | 3, 4, 26 |
 | PE/renderers/webgl-3d.ts | Change | axis-label font from theme | 3 |
@@ -618,6 +620,7 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/components/plots/PlotLegend.tsx | Add | legend with inline SVG swatches drawing the dash | 17 |
 | W/components/plots/PlotLegend.test.tsx | Add | swatch dash equals `SERIES_DASHES` | 17 |
 | W/components/plots/Plot2D.tsx | Change | `theme` from `usePlotTheme`, series dash; no `legend` prop (ruling 109 a); raw colour to zero | 17 |
+| W/components/plots/Plot2D.viewport.test.tsx | Change | every keyboard pan moves the tick labels | lane D2-pan (ruling 146) |
 | W/components/plots/Plot2D.theme.test.tsx | Add | re-render on scheme change | 17, lane D2-truing |
 | W/test/design/series-tokens.test.ts | Add | confines `--color-series-*` to the probe helper and the token files | 17 |
 | W/test/design/raw-colour-ratchet.json | Change | keys removed: `Plot2D.tsx` (17); `FunctionInput.tsx` (25); `app/[locale]/plot/page.tsx`, `PlotContainer.tsx`, `AxisLabels.tsx` (26) | 17, 25, 26 |
@@ -659,11 +662,11 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/test/design/home-decoration.test.ts | Change | pins re-pointed to the new markup | 27 |
 | W/e2e/calculator.spec.ts | Change | `openCalculator` opens the disclosure; keys typed with focus inside | 27 |
 | W/e2e/navigation.spec.ts | Change | home assertions on the new layout | 27 |
-| W/e2e/visual/foundation.spec.ts | Change | ToggleGroup forced-colours case and the two ruling 104 (a) cases, select and menu together, the tooltip alone tagged `DB_TAG` (24, ruling 108 l); home and keypad cases, the case "the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)" and the hydration wait of the `openPalette` helper re-pointed (27); typed-input screenshots and the /plot `PresetChip` case for T8-3 (31, ruling 108 n) | 24, 27, 31, lanes D1-blank and D2-pre; lane D2-forced (ruling 144) |
+| W/e2e/visual/foundation.spec.ts | Change | ToggleGroup forced-colours case and the two ruling 104 (a) cases, select and menu together, the tooltip alone tagged `DB_TAG` (24, ruling 108 l); home and keypad cases, the case "the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)" and the hydration wait of the `openPalette` helper re-pointed (27); typed-input screenshots and the /plot `PresetChip` case for T8-3 (31, ruling 108 n); the /plot case "three ArrowDown presses move the tick labels three times", and the forced-colours cases read through `CANVAS_ONLY` (lane D2-pan) | 24, 27, 31, lanes D1-blank and D2-pre; lane D2-forced (ruling 144); lane D2-pan (ruling 146) |
 | W/e2e/share.spec.ts | Change | the share case opens the Keypad disclosure and focuses a keypad key before typing (E19); runs only in `chromium-auth` with a test database (`playwright.config.ts:38-42`) | 27 |
-| W/e2e/line.spec.ts | Add | the 6.3 E2E rows, acceptance 1, 2, 6, 7, 12, the status-region row, R10 (WebGPU Graph view not blank) and R13 (the Line grows) cases | 28 |
+| W/e2e/line.spec.ts | Add | the 6.3 E2E rows, acceptance 1, 2, 6, 7, 12, the status-region row, R10 (WebGPU Graph view not blank) and R13 (the Line grows) cases | 28; lane D2-pan (ruling 146) |
 | W/e2e/messages.ts | Change | `lineText` helper reading `line.*` from `messages/en.json` | 28 |
-| W/e2e/canvas-ink.ts | Add | `CANVAS_ONLY` and `inkedFraction`, the canvas ink census moved out of `visual/foundation.spec.ts` (lane D2-pre, ruling 140); `line.spec.ts`'s R10 case imports it and defines no census of its own (28) | lane D2-pre, 28 |
+| W/e2e/canvas-ink.ts | Add | `CANVAS_ONLY` and `inkedFraction`, the canvas ink census moved out of `visual/foundation.spec.ts` (lane D2-pre, ruling 140); `line.spec.ts`'s R10 case imports it and defines no census of its own (28); `CANVAS_ONLY` turns transitions off (lane D2-pan) | lane D2-pre, 28; lane D2-pan (ruling 146) |
 | .github/workflows/ci.yml | Change | `line-e2e` job: chromium `line.spec.ts` plus the axe cases (28); performance spec (30) | 28, 30 |
 | W/e2e/math-parity.spec.ts | Add | spec 5.3 parity corpus per engine, the missing-glyph sentinel (R14) | 29 |
 | W/e2e/math-parity.spec.ts-snapshots/*-{chromium,firefox,webkit}-win32.png (the engines that ran locally) | Add | one parity baseline per corpus expression per engine (spec 5.3 parity (a), ruling 99; Playwright's default snapshot path, no `snapshotPathTemplate` in `playwright.config.ts`) | 29 |
@@ -22455,7 +22458,7 @@ imported at :7: the keypad mounts client-side, and keys typed before hydration a
 
 Run: `bash .claude/run/2026-11-16/bin/e2e-run.sh t24 e2e/visual/foundation.spec.ts --grep-invert "screenshot /plot "`
 Expected: the result line `chromium expected X unexpected 0 flaky 0 skipped W duration Ns`, where X is the file's
-previous expected count + 2 − 4 (a replay since lane D2-forced, ruling 144 a, counts 4 more: its `/` and `/plot` forced-colours canvas cases, light and dark) and W is unchanged (`e2e-run.sh` points `DATABASE_URL` at an unreachable host and
+previous expected count + 2 − 4 (a replay since lane D2-forced, ruling 144 a, counts 4 more: its `/` and `/plot` forced-colours canvas cases, light and dark; a replay since lane D2-pan, ruling 146, counts 1 more: its `/plot: three ArrowDown presses move the tick labels three times` case) and W is unchanged (`e2e-run.sh` points `DATABASE_URL` at an unreachable host and
 leaves `E2E_DATABASE` unset, so `playwright.config.ts:24` puts `DB_GREP` in the signed-out projects' `grepInvert`
 and the `DB_TAG` case is filtered out of the run, not counted as skipped), the 4 being exactly the four
 `screenshot /plot {light,dark} {desktop,mobile}` cases left out by `--grep-invert` (stale baselines, I4). Report the
@@ -24937,12 +24940,13 @@ test.describe('the Line on home (spec 6.3)', () => {
         return gpu !== undefined && (await gpu.requestAdapter()) !== null;
       });
       test.skip(!hasAdapter, 'this chromium exposes no WebGPU adapter, so R10 cannot be observed');
-      // The renderer draws into the last canvas (a spent one keeps its place before it, Plot2D.tsx:199-205).
+      // The renderer draws into the last canvas (a spent one keeps its place before it, Plot2D.tsx:248-254).
       const canvas = view(page, 'graph').locator('canvas').last();
       await expect(canvas).toBeVisible(RUN_TIMEOUT);
       // Visible on the mount frame; the renderer initializes asynchronously before its first draw
-      // (Plot2D.tsx:233-237), so the screenshot is polled until it holds ink or the timeout ends.
-      // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank canvas.
+      // (Plot2D.tsx:282-286), so the screenshot is polled until it holds ink or the timeout ends.
+      // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank canvas,
+      // and turns transitions off: without reduced motion a transition on `visibility` keeps painting.
       await expect
         .poll(
           async () => inkedFraction(page, await canvas.screenshot({ style: CANVAS_ONLY })),
