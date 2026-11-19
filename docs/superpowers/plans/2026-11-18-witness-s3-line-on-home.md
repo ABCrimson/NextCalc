@@ -20352,7 +20352,7 @@ multiplicity 2; `sin(x)/x` checked, some, no multiplicity; the budget context sk
   `import { RootsView } from './roots-view';`.
 
 ```tsx
-describe('RootsView and the graph markers (spec 4.2, 1252, acceptance 7)', () => {
+describe('RootsView and the graph markers (spec 4.2, 1260, acceptance 7)', () => {
   const CTX = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 } as const;
   const viewOf = (spec: ViewSpec, input: string): ViewResult => {
     const view = spec.run(classifyInput(input).intent, CTX);
