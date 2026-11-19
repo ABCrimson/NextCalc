@@ -1,0 +1,52 @@
+'use client';
+
+/**
+ * The Line's views (spec 4.2, 4.3 Order): each shown view in arrival order, entering when its
+ * result lands (spec 5.5 rule 4). P7's second fence behind the worker's: a view is drawn only when
+ * its receipt is proved or checked, its verdict agrees, and it was not withheld.
+ * @module components/line/view-list
+ */
+
+import type { ViewResult } from '@nextcalc/math-engine/intent';
+import type { Verdict } from '@nextcalc/math-engine/verify';
+import type { ReactElement } from 'react';
+import { useLineTranslator } from '@/lib/line/messages';
+import type { Withheld } from '@/lib/line/use-line';
+
+export interface ViewListProps {
+  readonly views: readonly ViewResult[];
+  readonly withheld: readonly Withheld[];
+}
+
+const SHOWN: ReadonlySet<Verdict> = new Set<Verdict>(['proved', 'checked']);
+
+/** P7: proved or checked by its receipt, the same verdict on the view, and not withheld. */
+export function isShownView(view: ViewResult, withheld: readonly Withheld[]): boolean {
+  return (
+    SHOWN.has(view.receipt.verdict) &&
+    view.verdict === view.receipt.verdict &&
+    !withheld.some((item) => item.id === view.id)
+  );
+}
+
+export function ViewList({ views, withheld }: ViewListProps): ReactElement | null {
+  const t = useLineTranslator();
+  const shown = views.filter((view) => isShownView(view, withheld));
+  if (shown.length === 0) return null;
+  return (
+    <ol data-testid="line-views" className="flex flex-col gap-6">
+      {shown.map((view) => (
+        <li
+          key={view.id}
+          data-view-id={view.id}
+          data-verdict={view.receipt.verdict}
+          className="flex flex-col gap-2 transition-[opacity,translate] duration-(--dur-pop) ease-(--ease-out) starting:translate-y-1 starting:opacity-0"
+        >
+          <h2 className="text-sm text-muted-foreground [font-variant-caps:all-small-caps]">
+            {t(`views.${view.id}.title`)}
+          </h2>
+        </li>
+      ))}
+    </ol>
+  );
+}
