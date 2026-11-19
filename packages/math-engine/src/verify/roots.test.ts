@@ -1788,3 +1788,24 @@ describe('verifyRoots: a pre-filter that never refuses a member (controller ruli
     }
   });
 });
+
+describe('verifyRoots: a literal the float cannot hold (ruling 111)', () => {
+  it('is unverified, whole: every check skipped unsupported, read as the raw text', () => {
+    for (const [equation, claim] of [
+      // (10^16 + 1)x - 10^16 x = 1 has the one root 1; the float reading is -1 = 0 (the true claim was refuted).
+      ['10000000000000001*x - 10000000000000000*x = 1', set([1], true)],
+      // x(10^16 + 1 - 10^16) = 0 has the one root 0; the float reading is 0 = 0 (allReals was proved).
+      ['x*(10000000000000001 - 10000000000000000) = 0', { kind: 'allReals' }],
+      // x = 10^16 + 1 claimed 10^16 (proved through an isolation of half-width 1e7).
+      ['x = 10000000000000001', set([10000000000000000], true)],
+      // x0e + 10^16 + 1 = 10^16 has the one root -1; the float reading x0e = 0 was proved (ruling 115).
+      ['x0e+10000000000000001 = 10000000000000000', set([0], true)],
+    ] as const) {
+      const r = verifyRoots(equation, equation.startsWith('x0e') ? 'x0e' : 'x', claim, OPTS);
+      expect(r).toMatchObject({ verdict: 'unverified', readAs: equation });
+      expect(r.checks.length).toBeGreaterThan(0);
+      for (const c of r.checks)
+        expect(c.status === 'skipped' ? c.reason : c.status).toBe('unsupported');
+    }
+  });
+});

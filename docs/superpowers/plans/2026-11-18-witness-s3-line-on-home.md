@@ -595,6 +595,7 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/lib/workers/line-protocol.ts | Add | `LineRequest`, `LineEvent`, `LineRunHandle`, `isLineEvent` (spec 4.1) | 9 |
 | W/lib/workers/line-handlers.ts | Add, Change | pure handlers `runLineRequest`, `handleVerifyRequest` (its `'solve'` row, ruling 108 e), `createLineSession` (9); `'evaluate'` dispatch row (13); `'differentiate'` row (22) | 9, 13, 22 |
 | W/lib/workers/line-handlers.test.ts | Add, Change | the 6.3 worker rows (cancel, soft deadline) (9); dispatch rows (13, 22) | 9, 13, 22 |
+| W/components/calculator/solver-panel.test.tsx | Change | one input of the WL-4 case, ruling 131: its 100-digit literal (inexact under ruling 111) becomes `1.2345678901234567e99`; the claim, the Proved wait and the typesetting assertions unchanged | 13 |
 | W/lib/workers/compute.worker.ts | Change | `WorkerGlobalScope` guard, `dispatchWorkerMessage` to old handlers and line handlers (`tasks/t09.md:24`) | 9 |
 | W/lib/workers/compute.worker.test.ts | Add | guard and dispatch, module imported directly | 9 |
 | W/lib/workers/compute-manager.ts | Change | `runLine`, `verify`, `recycleForLine`, run routing, fallback loop, header comment | 10 |
@@ -12634,7 +12635,8 @@ fallback." -m "<the executing model's Co-Authored-By trailer>"
   Proved and a false Refuted; new cases only, no existing assertion changes, ruling 112);
   `packages/math-engine/src/verify/index.ts` (one export line); `apps/web/lib/workers/line-handlers.ts`
   (the `'evaluate'` case of `handleVerifyRequest`'s `switch`, E10); `apps/web/lib/workers/line-handlers.test.ts`
-  (two cases for that row)
+  (two cases for that row); `apps/web/components/calculator/solver-panel.test.tsx` (one input of the WL-4 case,
+  ruling 131: Step 5)
 
 **Tier:** judgment
 
@@ -13793,8 +13795,9 @@ checked on 2026-11-18 in a scratch copy of `src/`).
  * to. Three checks discharge `value.equals`: exact rational arithmetic and the special-angle table
  * (exact), and an outward-rounded interval evaluation (numeric). A check fails only through an exact
  * contradiction, a structural fact (tan at an odd multiple of 90 degrees) or an interval that
- * excludes the claim (C1). Nothing here throws: unreadable input, a free variable, an AST over the
- * entry cap and a bad tolerance give a receipt whose checks are skipped.
+ * excludes the claim (C1). Nothing here throws: unreadable input, a relation, a free variable, an AST
+ * over the entry cap and a bad tolerance give a receipt whose checks are skipped, and so does an
+ * expression with a literal the float cannot hold, every check skipped `unsupported` (ruling 111).
  */
 import type { ExpressionNode } from '../parser/ast';
 import {
@@ -14440,12 +14443,29 @@ The step list is the entry-gate block's (`ROOT_STEPS` filtered by `applies` on t
 lists the checks a gated receipt lists, each skipped `unsupported` with params `{}` (a skipped line's message reads
 no params: `apps/web/lib/witness/messages.ts:105-106`); `RootsStep` is assignable to `CheckSpec` (E3). An equation
 that does not read, or a variable that is not plain, keeps its one-check receipt (`read === null` comes first), and
-the size and tolerance gates keep theirs. Nothing else in the file changes.
+the size and tolerance gates keep theirs. The file's header comment names the new path in its list of receipts whose
+checks are skipped (ruling 131): its last sentence ends `... a bad tolerance and a bad probe window all give a receipt
+whose checks are skipped, and so does an equation with a literal the float cannot hold, every check skipped
+`unsupported` (ruling 111).` Nothing else in the file changes.
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine src/verify`
 Expected: PASS: `roots.test.ts` 106, and every other `verify/` file at its Step 4 count (the S1 must-refute, budget,
 corpus, property and determinism suites and the ruling 42 case pass unedited: no S1 verify input has a literal that
 is not exact under rulings 112 and 113, measured in scratch on 2026-11-18).
+
+One S1 web case outside `verify/` did have such an input (ruling 131): `apps/web/components/calculator/solver-panel.test.tsx`,
+`typesets an exponent-form root as a power of ten (WL-4, ruling 45 c)`, solved `` `x - ${'1234567890'.repeat(10)} = 0` ``
+(a 100-digit literal, stored as 1.2345678901234567e99) and waited for a Proved seal, which the rule now reads
+Unverified. The case pins the typesetting of an exponent-form root beside a Proved seal, not the reading of that
+literal, so its input changes and its expectation does not: replace
+`` await solve(`x - ${'1234567890'.repeat(10)} = 0`, { `` by `await solve('x - 1.2345678901234567e99 = 0', {`
+(the claim `roots: [{ value: 1.2345678901234567e99 }]`, `complete: true`, the Proved wait and the three typesetting
+assertions stay). A literal with more digits than its float holds stays pinned Unverified in the engine by the
+roots case above (`x = 10000000000000001` and its siblings, 17 digits) and by the `literalsAreExact` table and
+properties of `entry.test.ts` (decimals of up to 20 and 25 digits); no engine case feeds a 100-digit literal.
+
+Run: `pnpm.exe exec vitest run --project @nextcalc/web components/calculator/solver-panel.test.tsx`
+Expected: PASS, the case reads Proved; no count moves (no case is added).
 
 - [ ] **Step 6: The worker's `'evaluate'` row (E10), test first.**
 
@@ -14525,8 +14545,8 @@ Expected: PASS, `Tests  12 passed (12)`.
 
 - [ ] **Step 7: Verify and commit.**
 
-Run: `pnpm.exe exec biome check --write packages/math-engine/src/verify/entry.ts packages/math-engine/src/verify/entry.test.ts packages/math-engine/src/verify/evaluation.ts packages/math-engine/src/verify/evaluation.test.ts packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts apps/web/lib/workers/line-handlers.ts apps/web/lib/workers/line-handlers.test.ts`
-Expected: `Checked 9 files in …` and no diagnostics (the engine files are already in Biome's format: checked in
+Run: `pnpm.exe exec biome check --write packages/math-engine/src/verify/entry.ts packages/math-engine/src/verify/entry.test.ts packages/math-engine/src/verify/evaluation.ts packages/math-engine/src/verify/evaluation.test.ts packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts apps/web/lib/workers/line-handlers.ts apps/web/lib/workers/line-handlers.test.ts apps/web/components/calculator/solver-panel.test.tsx`
+Expected: `Checked 10 files in …` and no diagnostics (the engine files are already in Biome's format: checked in
 scratch on 2026-11-18).
 
 Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/math-engine --filter=@nextcalc/web`
@@ -14550,7 +14570,7 @@ files under `apps/` and `packages/`, measured with `git ls-files` on 2026-11-18)
 No existing assertion changes (ruling 112: the ruling 42 case of `roots.test.ts` stays as it is, Step 5).
 
 ```bash
-git add -- packages/math-engine/src/verify/entry.ts packages/math-engine/src/verify/entry.test.ts packages/math-engine/src/verify/evaluation.ts packages/math-engine/src/verify/evaluation.test.ts packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts apps/web/lib/workers/line-handlers.ts apps/web/lib/workers/line-handlers.test.ts
+git add -- packages/math-engine/src/verify/entry.ts packages/math-engine/src/verify/entry.test.ts packages/math-engine/src/verify/evaluation.ts packages/math-engine/src/verify/evaluation.test.ts packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts apps/web/lib/workers/line-handlers.ts apps/web/lib/workers/line-handlers.test.ts apps/web/components/calculator/solver-panel.test.tsx
 git commit -F - <<'MSG'
 feat(engine): add verifyEvaluation
 
@@ -14590,6 +14610,9 @@ the fraction and its decimal with = when the decimal is exact and with
 an approximately-equal sign when it is rounded (ruling 120). The compute
 worker dispatches verify requests with operation 'evaluate' (E10). Acceptance
 2, verifier half. Builds on ruling 95's helper modules.
+Ruling 131: the WL-4 case of solver-panel.test.tsx solves
+x - 1.2345678901234567e99 = 0 in place of a 100-digit literal the rule
+reads Unverified; its claim, Proved wait and typesetting stay.
 
 <the executing model's Co-Authored-By trailer>
 MSG

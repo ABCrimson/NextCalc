@@ -15,6 +15,7 @@ import {
   type Receipt,
   type RootsClaim,
   type VerifyOptions,
+  verifyEvaluation,
   verifyRoots,
 } from '@nextcalc/math-engine/verify';
 import type { LineEvent, LineRequest, WithheldReason } from './line-protocol';
@@ -137,7 +138,14 @@ export function handleVerifyRequest(request: VerifyRequestMessage): LineEvent {
         );
         return { type: 'verify.result', id, receipt };
       }
-      // Task 13 adds 'evaluate', Task 22 'differentiate'. 'graph' never gets a row: its claim is a closure.
+      case 'evaluate': {
+        // The claim crosses the boundary as a number (structured clone keeps Infinity and NaN).
+        const claimed = args['claimed'];
+        if (typeof claimed !== 'number') throw new Error('verify args.claimed must be a number');
+        const receipt = verifyEvaluation(stringArg(args, 'expression'), claimed, options);
+        return { type: 'verify.result', id, receipt };
+      }
+      // Task 22 adds 'differentiate'. 'graph' never gets a row: its claim is a closure.
       default:
         return { type: 'verify.error', id, error: `unsupported operation: ${operation}` };
     }

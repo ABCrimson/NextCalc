@@ -271,3 +271,35 @@ describe('line-protocol', () => {
     expect(WITHHELD_REASONS).toEqual(['unverified', 'refuted', 'budget', 'error']);
   });
 });
+
+describe('handleVerifyRequest: the evaluate row (Task 13, E10)', () => {
+  it('answers verify.result with the verifyEvaluation receipt for its id', () => {
+    const event = handleVerifyRequest({
+      type: 'verify',
+      id: 'v-evaluate-1',
+      operation: 'evaluate',
+      args: { expression: '7/2', claimed: 3.6 },
+      options: { budgetMs: 10_000 },
+    });
+    expect(event).toMatchObject({
+      type: 'verify.result',
+      id: 'v-evaluate-1',
+      receipt: { operation: 'evaluate', input: { expression: '7/2' }, verdict: 'refuted' },
+    });
+  });
+
+  it('forwards the angle unit: sin(30) in DEG at the engine value is proved', () => {
+    const event = handleVerifyRequest({
+      type: 'verify',
+      id: 'v-evaluate-2',
+      operation: 'evaluate',
+      args: { expression: 'sin(30)', claimed: 0.49999999999999994 },
+      options: { angleUnit: 'deg', budgetMs: 10_000 },
+    });
+    expect(event).toMatchObject({
+      type: 'verify.result',
+      id: 'v-evaluate-2',
+      receipt: { verdict: 'proved', claim: '0.49999999999999994' },
+    });
+  });
+});

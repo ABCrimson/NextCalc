@@ -675,7 +675,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
   });
 
   it('typesets an exponent-form root as a power of ten (WL-4, ruling 45 c)', async () => {
-    await solve(`x - ${'1234567890'.repeat(10)} = 0`, {
+    await solve('x - 1.2345678901234567e99 = 0', {
       kind: 'set',
       roots: [{ value: 1.2345678901234567e99 }],
       complete: true,

@@ -6,7 +6,8 @@
  * an ordered pipeline (ROOT_STEPS): steps 1 to 4, then exact isolation, the Sturm count and the sign
  * scan (steps 5 to 7), after which certifiedRoots reads the step-5 brackets and the verdict.
  * Nothing here throws: unreadable input, a variable that is not a plain symbol, an AST over the entry
- * cap, a bad tolerance and a bad probe window all give a receipt whose checks are skipped.
+ * cap, a bad tolerance and a bad probe window all give a receipt whose checks are skipped, and so does
+ * an equation with a literal the float cannot hold, every check skipped `unsupported` (ruling 111).
  */
 import type { ExpressionNode } from '../parser/ast';
 import {
@@ -25,9 +26,11 @@ import {
 } from '../parser/parser';
 import type { TraceParams } from '../trace/step-trace'; // type-only, allowed by the import fence (P2)
 import {
+  inexactLiteralsReceipt,
   isPlainVariable,
   isValidTolerance,
   isValidWindow,
+  literalsAreExact,
   startVerifierBudget,
   toleranceOf,
   toleranceParam,
@@ -1837,6 +1840,20 @@ export function verifyRoots(
       ROOT_STEPS.filter((step) => step.applies(inert, state)).map((step) =>
         skipped(step, step.skipParams(inert), gate),
       ),
+    );
+  }
+
+  // Ruling 111: a literal the float cannot hold has no reading as typed, so no step runs.
+  if (!literalsAreExact(equation)) {
+    const inert = inertContext(F, variable, claim, options, rawSeed, claimText);
+    const state = emptyState();
+    return inexactLiteralsReceipt(
+      envelope,
+      equation,
+      ROOT_STEPS.filter((step) => step.applies(inert, state)),
+      obligations,
+      rawSeed,
+      clock.elapsed(),
     );
   }
 

@@ -3,6 +3,7 @@
  * Not re-exported from the package root (see the tree-shaking note in src/index.ts). Each name
  * lands with the slice that adds it; nothing else is exported from here (spec 3.1).
  */
+export { verifyEvaluation } from './evaluation';
 export { formatAst } from './format';
 export type { RootClaim, RootsClaim } from './roots';
 export { claimKindLabel, rootsClaimFromSolveResult, verifyRoots } from './roots';
