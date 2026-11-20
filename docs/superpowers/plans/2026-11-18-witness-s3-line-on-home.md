@@ -27029,8 +27029,9 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - The webkit install, approved by ruling 107 (I10): if it fails on this host, the webkit rows are CI-deferred.
   Owner: owner (CI).
 - Whether the page sweep (proposed as S7) ships inside 2.0.0. Owner: owner (ruling 89).
-- tailwind-merge: the tree pins `3.7.0-dev.7dff1d0…` (`apps/web/package.json:63`), taken by ruling 147 after rulings
-  114 and 126 had moved it through `a029133…` and `726b9e4`; its fix keeps the `leading-none` that CardTitle, Label
+- tailwind-merge: the tree pins `3.7.1-dev.63ac3dd…` (`apps/web/package.json:63`; lane deps-1119k, b7bddac, no
+  runtime change from `7dff1d0`). Ruling 147 took `3.7.0-dev.7dff1d0…` after rulings 114 and 126 had moved it
+  through `a029133…` and `726b9e4`; its fix keeps the `leading-none` that CardTitle, Label
   and DialogTitle state, so title and label line heights are tighter across the app and four `/forum` baselines were
   regenerated (33630ee; ruling 148 a). Owner-visible (ruling 67). Owner: owner (a look; if the old spacing is
   preferred it becomes a design decision stated at the component base).
