@@ -29,7 +29,7 @@ MathML parity test, the performance gate, screenshots and baselines (ruling 100)
 catalog and the package manifests; re-read them where they live at execution, never from this line):** Node 26.13.1 (`.nvmrc`);
 pnpm 12.22.0 (`packageManager`); turbo 2.11.13; @biomejs/biome 2.6.8; TypeScript 7.1.0-dev.20261118.1 (catalog);
 react and react-dom 19.3.0-canary-6ff25743-20261117 (catalog); next 16.5.0-canary.54; next-intl 4.15.1; vitest and
-@vitest/coverage-v8 5.1.1; happy-dom 21.0.4; @playwright/test 1.66.0-alpha-2026-11-18 at `de8101e` (1.66.0-alpha-2026-11-19 since a5bb4f1); @axe-core/playwright
+@vitest/coverage-v8 5.1.1; happy-dom 21.0.4; @playwright/test 1.66.0-alpha-2026-11-18 at `de8101e` (1.66.0-alpha-2026-11-19 since a5bb4f1, 1.66.0-alpha-2026-11-20 since lane deps-1120c); @axe-core/playwright
 4.14.1-b75ee10.0.sha-b75ee10; fast-check 4.10.3 (math-engine and plot-engine devDependency); katex 0.19.1 (ships its
 own `types/katex.d.ts`); mathjs 15.2.0; tailwindcss 4.3.5; tailwind-merge 3.7.0-dev.a029133441590d36bfaed7a5b63b4d0feb6a32ff;
 motion 14.14.0; three 0.187.0 (graphql-sse 2.6.4 and wrangler 4.165.0, the other two pins de8101e's commits moved,
@@ -27029,7 +27029,7 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - The webkit install, approved by ruling 107 (I10): if it fails on this host, the webkit rows are CI-deferred.
   Owner: owner (CI).
 - Whether the page sweep (proposed as S7) ships inside 2.0.0. Owner: owner (ruling 89).
-- tailwind-merge: the tree pins `3.7.1-dev.63ac3dd…` (`apps/web/package.json:63`; lane deps-1119k, b7bddac, no
+- tailwind-merge: the tree pins `3.7.1-dev.94faec1…` (`apps/web/package.json:63`; lane deps-1120c, after `63ac3dd` of lane deps-1119k, b7bddac, no
   runtime change from `7dff1d0`). Ruling 147 took `3.7.0-dev.7dff1d0…` after rulings 114 and 126 had moved it
   through `a029133…` and `726b9e4`; its fix keeps the `leading-none` that CardTitle, Label
   and DialogTitle state, so title and label line heights are tighter across the app and four `/forum` baselines were

@@ -207,8 +207,8 @@ catalogs:
       specifier: 4.23.15
       version: 4.23.15
     typescript:
-      specifier: 7.1.0-dev.20261119.1
-      version: 7.1.0-dev.20261119.1
+      specifier: 7.1.0-dev.20261120.1
+      version: 7.1.0-dev.20261120.1
     vitest:
       specifier: 5.1.1
       version: 5.1.1
@@ -246,7 +246,7 @@ importers:
         version: 2.11.14-canary.2
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -258,10 +258,10 @@ importers:
         version: 4.4.0-alpha.1(graphql-ws@6.4.2(crossws@0.3.5)(graphql@17.1.0)(ws@8.23.0))(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14)
       '@apollo/client-integration-nextjs':
         specifier: 0.14.5
-        version: 0.14.5(@apollo/client@4.4.0-alpha.1(graphql-ws@6.4.2(crossws@0.3.5)(graphql@17.1.0)(ws@8.23.0))(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14))(@types/react@19.3.0)(graphql@17.1.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14)
+        version: 0.14.5(@apollo/client@4.4.0-alpha.1(graphql-ws@6.4.2(crossws@0.3.5)(graphql@17.1.0)(ws@8.23.0))(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14))(@types/react@19.3.0)(graphql@17.1.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14)
       '@auth/prisma-adapter':
         specifier: 2.11.3
-        version: 2.11.3(@prisma/client@8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1))(typescript@7.1.0-dev.20261119.1))
+        version: 2.11.3(@prisma/client@8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1))(typescript@7.1.0-dev.20261120.1))
       '@nextcalc/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -279,22 +279,22 @@ importers:
         version: link:../../packages/plot-engine
       '@nosecone/next':
         specifier: 1.16.0
-        version: 1.16.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))
+        version: 1.16.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))
       '@sentry/nextjs':
         specifier: 11.15.0
-        version: 11.15.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(wrangler@4.165.0(@types/node@26.6.6)(vitest@5.1.1))
+        version: 11.15.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(wrangler@4.165.0(@types/node@26.6.6)(vitest@5.1.1))
       '@serwist/next':
         specifier: 10.0.0-preview.14
-        version: 10.0.0-preview.14(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(typescript@7.1.0-dev.20261119.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))
+        version: 10.0.0-preview.14(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(typescript@7.1.0-dev.20261120.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))
       '@tanstack/react-virtual':
         specifier: 3.14.26
         version: 3.14.26(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       '@vercel/analytics':
         specifier: 2.1.0-canary.5
-        version: 2.1.0-canary.5(55eb7b0876434131852fe0eb500b55df)
+        version: 2.1.0-canary.5(90702f88bdcad8709dfeda0e195d22e7)
       '@vercel/speed-insights':
         specifier: 2.1.0
-        version: 2.1.0(55eb7b0876434131852fe0eb500b55df)
+        version: 2.1.0(90702f88bdcad8709dfeda0e195d22e7)
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -314,8 +314,8 @@ importers:
         specifier: 'catalog:'
         version: 0.19.1
       lucide-react:
-        specifier: 1.76.0
-        version: 1.76.0(@types/react@19.3.0)(react@19.3.0-canary-e04279e7-20261119)
+        specifier: 1.77.0
+        version: 1.77.0(@types/react@19.3.0)(react@19.3.0-canary-e04279e7-20261119)
       mathjs:
         specifier: 'catalog:'
         version: 15.2.0
@@ -327,13 +327,13 @@ importers:
         version: 14.14.0(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       next:
         specifier: 16.5.0-canary.58
-        version: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+        version: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       next-auth:
         specifier: 5.0.0-beta.32
-        version: 5.0.0-beta.32(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+        version: 5.0.0-beta.32(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       next-intl:
         specifier: 4.15.3
-        version: 4.15.3(@swc/helpers@0.5.24)(@types/react@19.3.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+        version: 4.15.3(@swc/helpers@0.5.24)(@types/react@19.3.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       nosecone:
         specifier: 1.16.0
         version: 1.16.0
@@ -353,8 +353,8 @@ importers:
         specifier: 0.0.1
         version: 0.0.1
       tailwind-merge:
-        specifier: 3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448
-        version: 3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448
+        specifier: 3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317
+        version: 3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
@@ -370,10 +370,10 @@ importers:
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.2-018a230.0.sha-018a230
-        version: 4.14.2-018a230.0.sha-018a230(playwright-core@1.66.0-alpha-2026-11-19)
+        version: 4.14.2-018a230.0.sha-018a230(playwright-core@1.66.0-alpha-2026-11-20)
       '@graphql-codegen/cli':
         specifier: 8.0.0
-        version: 8.0.0(@parcel/watcher@2.6.0)(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261119.1)
+        version: 8.0.0(@parcel/watcher@2.6.0)(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261120.1)
       '@graphql-typed-document-node/core':
         specifier: 3.2.0
         version: 3.2.0(graphql@17.1.0)
@@ -381,8 +381,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/tsconfig
       '@playwright/test':
-        specifier: 1.66.0-alpha-2026-11-19
-        version: 1.66.0-alpha-2026-11-19
+        specifier: 1.66.0-alpha-2026-11-20
+        version: 1.66.0-alpha-2026-11-20
       '@tailwindcss/postcss':
         specifier: 4.3.5
         version: 4.3.5
@@ -430,7 +430,7 @@ importers:
         version: 11.0.0
       serwist:
         specifier: 10.0.0-preview.14
-        version: 10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)
+        version: 10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@26.6.6)
@@ -439,7 +439,7 @@ importers:
         version: 4.23.15
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vite:
         specifier: 8.4.0-beta.1
         version: 8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
@@ -470,7 +470,7 @@ importers:
         version: 26.6.6
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -516,7 +516,7 @@ importers:
         version: 26.6.6
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -547,7 +547,7 @@ importers:
         version: 26.6.6
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -566,7 +566,7 @@ importers:
         version: link:../tsconfig
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
 
   packages/database:
     dependencies:
@@ -578,7 +578,7 @@ importers:
         version: 8.1.0-dev.12
       '@prisma/client':
         specifier: 8.1.0-dev.12
-        version: 8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1))(typescript@7.1.0-dev.20261119.1)
+        version: 8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1))(typescript@7.1.0-dev.20261120.1)
     devDependencies:
       '@nextcalc/contracts':
         specifier: workspace:*
@@ -591,13 +591,13 @@ importers:
         version: 26.6.6
       prisma:
         specifier: 8.1.0-dev.12
-        version: 8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1)
+        version: 8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1)
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
 
   packages/graphql:
     dependencies:
@@ -652,7 +652,7 @@ importers:
         version: 26.6.6
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -674,7 +674,7 @@ importers:
         version: 4.10.3
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -705,7 +705,7 @@ importers:
         version: 21.0.4
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -729,7 +729,7 @@ importers:
         version: link:../tsconfig
       typescript:
         specifier: 'catalog:'
-        version: 7.1.0-dev.20261119.1
+        version: 7.1.0-dev.20261120.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -3258,8 +3258,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  '@playwright/test@1.66.0-alpha-2026-11-19':
-    resolution: {integrity: sha512-LK9G5QOF4d6Xkz6zRp2oT0eDEshnl3lJoltO1XCkpRyeCHVoiAidZHfYLf1txS1TJEVaNYK8ow8RPlL1+QESzg==}
+  '@playwright/test@1.66.0-alpha-2026-11-20':
+    resolution: {integrity: sha512-qySaZ3DWJzPXNxa2X1wjPpzmzV858Zwv1dJ+N9HgVspDCbbZVpjysGu9xG4KmycFnbnU91T0kIOJCNq9/Jncow==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -5047,44 +5047,44 @@ packages:
   '@types/yargs@17.0.33':
     resolution: {integrity: sha512-WpxBCKWPLr4xSsHgz511rFJAM+wS28w2zEO1QDNY5zM/S8ok70NNfztH0xwhqKyaK0OHCbN98LDAZuy1ctxDkA==}
 
-  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261119.1':
-    resolution: {integrity: sha512-VfAW3NZj9hGA3uiwUyrsPS9aVEZ/RDAqWucs1JdpuXP7LQKHp7zhmmAxmWZQwY+7EOD2p9pxpLkOR93mZrSd4w==}
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261120.1':
+    resolution: {integrity: sha512-hiaLyTvOnkMCdXf/uQntmBy4rJa7BlIKsJdI12+0W3ik6VBxr+VF7PlLsVUYIh6q83nZgw58DmceAKS5L15lfw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@typescript/typescript-darwin-x64@7.1.0-dev.20261119.1':
-    resolution: {integrity: sha512-tg720+Cs4tt4gZPPhWIKJGOw28gS0iKABDYFCj/O2LIAg8PD+7v+p8AGrY5UExABsW9oWcOh0QihoOxfoy9A/A==}
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261120.1':
+    resolution: {integrity: sha512-dUwtJNrS/bCq+U5yLb7zNUNFmsww8SzmrnWjOFFVppjwOc9flD7A/KS428fxYAjV5TQofbAXzNywSQbaRQX1Iw==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@typescript/typescript-linux-arm64@7.1.0-dev.20261119.1':
-    resolution: {integrity: sha512-5eB1EMvL9OAtdHbYq27xAEfWWJYDbVrBT3soiESQ/kJsXsr3sy4Dt6T4KPKw+eIuhohzzG6milSrDMz9454K/A==}
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261120.1':
+    resolution: {integrity: sha512-8MZMYnlMpP9d7WCp7diTg41AJUo1YeCExs0c9E2StSS6/FJ/k1VmLR12o8ySuxjnSh2wwHm/5MXNptlwjsjWjA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [linux]
 
-  '@typescript/typescript-linux-arm@7.1.0-dev.20261119.1':
-    resolution: {integrity: sha512-I//QGQojyWAK8bVJN/c3Aw+BOujSx8rfLfBL2A03KcdB3HqYsYYo0SOPJ+USQ1n8Cam4WsW4DzGYOQ/BpW+2vg==}
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261120.1':
+    resolution: {integrity: sha512-J2pH+jHcwYzpxkieMdXzvmLROnihpysEjNN0Gl+AU28aqHadGMMbD2HMoZbfVbyMIRMh7W4tLoDaT4E86DF5oQ==}
     engines: {node: '>=16.20.0'}
     cpu: [arm]
     os: [linux]
 
-  '@typescript/typescript-linux-x64@7.1.0-dev.20261119.1':
-    resolution: {integrity: sha512-nGjZo7RMoFB8vr4eAk5akISOPvvOCvS5WXSlTa/a2aDiSazA2H8Hu8Fpw5mK3109DOCcxKliO0TZizj38ql8DQ==}
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261120.1':
+    resolution: {integrity: sha512-8I8ekvaxWvUMIVRvRnYLccjlJXcYyJqAsv7xLmChfefd/31PVHIevyXpz49Lvlfcgq0Y6elOEyGloSLGis7Hmw==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [linux]
 
-  '@typescript/typescript-win32-arm64@7.1.0-dev.20261119.1':
-    resolution: {integrity: sha512-lNwY0/K8NQ8/aUqVkW7GvjXwRr7aVqGdQ9qRvBEZ3q4LcTVLci1gEHm4m68uhxYj1+gg59stco7fd9Lp4glIqA==}
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261120.1':
+    resolution: {integrity: sha512-UD261c056vFelMwQRoOCkZuXPElf+xDErt3rw04lgWcq/APNGjd7a75ntwAo+KKpveAioJkOpHLmV2EzwpxKbA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [win32]
 
-  '@typescript/typescript-win32-x64@7.1.0-dev.20261119.1':
-    resolution: {integrity: sha512-XoqFWv7TfOOI7MQebplz/sp0VztyVCBsyZlksaTnNKsOqoeR8lcsaW+Vh1g5ixzqJV/ySnilbZ/3elwWEmKODA==}
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261120.1':
+    resolution: {integrity: sha512-GIZbSfFH3SZf34P8lQhBOTUif+j/tHOGXvKI03N4vCpNtzIZqDorfZZct9Vcc36uCW+WtU3X1UkdERVdKX4uhA==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
@@ -7260,8 +7260,8 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  lucide-react@1.76.0:
-    resolution: {integrity: sha512-wRVHt2Xf64GXndB4rQOY9+3Wy9oJ59HDMYv6vwhT0hpSwUxQhG/RM9YijnOmvmIQ+VI/n+1V/FKd6gP4XL2aBQ==}
+  lucide-react@1.77.0:
+    resolution: {integrity: sha512-VS6sOi8ZUH1qm6swBL/tpI4xAhB6pFTdHvw3pfCJD+DaTJwpyynVzfOS6mdyMZ+OCdY/GMSQbqinOMOPbNSrQA==}
     peerDependencies:
       '@types/react': '*'
       react: 19.3.0-canary-e04279e7-20261119
@@ -7815,8 +7815,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  playwright-core@1.66.0-alpha-2026-11-19:
-    resolution: {integrity: sha512-fFV61q9eCqOeCwg8PZQ3kFqJz9xZfQ9Ti417RXgqudJ96ZhOSdv+v6s8KP5CMEjSp6bHqwvzuf1YgB5a2lJlTA==}
+  playwright-core@1.66.0-alpha-2026-11-20:
+    resolution: {integrity: sha512-NLHwLaqQVa6gEr89z3771FGRAF5CBoD4B4O3mnJqUxbGVw+tyffn+Dj74BsTxgQNfGOP0PMfYJInQg2MFxrrIg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -7825,8 +7825,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  playwright@1.66.0-alpha-2026-11-19:
-    resolution: {integrity: sha512-fTmVTWOaaRwwoTGZR19RhqZwNoL+J3+kncji68Y3oEXQIoMFw9MHFpkXXo0R/bcNXV+q5rH8pEKbvr2D2AWU4w==}
+  playwright@1.66.0-alpha-2026-11-20:
+    resolution: {integrity: sha512-DcYy5VMr8cs/L+m3hBUGHvmuph6vezGvcj8YJBpdwFIC6t4CeuiUjrSW/SvAQoMeNVHNsRjVicvObR2iLdPh0A==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -8656,8 +8656,8 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tailwind-merge@3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448:
-    resolution: {integrity: sha512-uSM6tyJhcUPI+m7B0EWSmVBRMLdS1KR4EWilce+PoHR7p4L9RB6Sg5EPjG6+SeEp/FUgFWvsa6LlWkVcbztLIw==}
+  tailwind-merge@3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317:
+    resolution: {integrity: sha512-eBqluC+hSQGEz23HDkg00qUuumY6h+FmxkRenQFs6/b/8chlLNEBellA7Ll//Wv1AQGS3xau3r4GicvaOBYpIQ==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -8827,8 +8827,8 @@ packages:
     resolution: {integrity: sha512-EGjWssW7Tsk4DGfE+5yluuljS1OGYWiI1J6e8puZz9nTMM51Oug8CD5Zo4gWMsOhq5BI+1bF+rWTm4Vbj3ivRA==}
     engines: {node: '>= 18'}
 
-  typescript@7.1.0-dev.20261119.1:
-    resolution: {integrity: sha512-iw3tH6lz4k89Fr80avtrgaT2jF+SKmKam459dsqNCwSyPdHiBrKj8j58Pv84FQu6GABeaY/oSyRivYovERj7zA==}
+  typescript@7.1.0-dev.20261120.1:
+    resolution: {integrity: sha512-pLSqbyHis8BArnjs5ztlMuPVB/nIqCTotDEpQz7d1+mONVHHAHzR4BTxytzB0IXFp5HudPcF2l9On8Twbcu5Vw==}
     engines: {node: '>=16.20.0'}
     hasBin: true
 
@@ -9521,11 +9521,11 @@ snapshots:
     dependencies:
       graphql: 17.1.0
 
-  '@apollo/client-integration-nextjs@0.14.5(@apollo/client@4.4.0-alpha.1(graphql-ws@6.4.2(crossws@0.3.5)(graphql@17.1.0)(ws@8.23.0))(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14))(@types/react@19.3.0)(graphql@17.1.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14)':
+  '@apollo/client-integration-nextjs@0.14.5(@apollo/client@4.4.0-alpha.1(graphql-ws@6.4.2(crossws@0.3.5)(graphql@17.1.0)(ws@8.23.0))(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14))(@types/react@19.3.0)(graphql@17.1.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14)':
     dependencies:
       '@apollo/client': 4.4.0-alpha.1(graphql-ws@6.4.2(crossws@0.3.5)(graphql@17.1.0)(ws@8.23.0))(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14)
       '@apollo/client-react-streaming': 0.14.5(@apollo/client@4.4.0-alpha.1(graphql-ws@6.4.2(crossws@0.3.5)(graphql@17.1.0)(ws@8.23.0))(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14))(@types/react@19.3.0)(graphql@17.1.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(rxjs@8.0.0-alpha.14)
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       react: 19.3.0-canary-e04279e7-20261119
       rxjs: 8.0.0-alpha.14
     transitivePeerDependencies:
@@ -9685,19 +9685,19 @@ snapshots:
       preact: 10.24.3
       preact-render-to-string: 6.5.11(preact@10.24.3)
 
-  '@auth/prisma-adapter@2.11.3(@prisma/client@8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1))(typescript@7.1.0-dev.20261119.1))':
+  '@auth/prisma-adapter@2.11.3(@prisma/client@8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1))(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       '@auth/core': 0.41.3
-      '@prisma/client': 8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1))(typescript@7.1.0-dev.20261119.1)
+      '@prisma/client': 8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1))(typescript@7.1.0-dev.20261120.1)
     transitivePeerDependencies:
       - '@simplewebauthn/browser'
       - '@simplewebauthn/server'
       - nodemailer
 
-  '@axe-core/playwright@4.14.2-018a230.0.sha-018a230(playwright-core@1.66.0-alpha-2026-11-19)':
+  '@axe-core/playwright@4.14.2-018a230.0.sha-018a230(playwright-core@1.66.0-alpha-2026-11-20)':
     dependencies:
       axe-core: 4.14.1
-      playwright-core: 1.66.0-alpha-2026-11-19
+      playwright-core: 1.66.0-alpha-2026-11-20
 
   '@babel/code-frame@7.29.7':
     dependencies:
@@ -10458,7 +10458,7 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-codegen/cli@8.0.0(@parcel/watcher@2.6.0)(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261119.1)':
+  '@graphql-codegen/cli@8.0.0(@parcel/watcher@2.6.0)(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261120.1)':
     dependencies:
       '@babel/generator': 7.29.7
       '@babel/template': 7.29.7
@@ -10479,11 +10479,11 @@ snapshots:
       '@inquirer/prompts': 8.5.2(@types/node@26.6.6)
       '@whatwg-node/fetch': 0.10.13
       chalk: 5.6.2
-      cosmiconfig: 9.0.0(typescript@7.1.0-dev.20261119.1)
+      cosmiconfig: 9.0.0(typescript@7.1.0-dev.20261120.1)
       debounce: 3.0.0
       detect-indent: 7.0.2
       graphql: 17.1.0
-      graphql-config: 6.0.0(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261119.1)
+      graphql-config: 6.0.0(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261120.1)
       is-glob: 4.0.3
       jiti: 2.7.0
       json-to-pretty-yaml: 1.2.2
@@ -11301,9 +11301,9 @@ snapshots:
       fastq: 1.20.1
     optional: true
 
-  '@nosecone/next@1.16.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))':
+  '@nosecone/next@1.16.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))':
     dependencies:
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       nosecone: 1.16.0
 
   '@nuxt/cli@3.36.1(@nuxt/schema@4.3.1)(cac@6.7.14)(magicast@0.5.5)(supports-color@10.2.2)':
@@ -11369,12 +11369,12 @@ snapshots:
       semver: 7.8.5
     optional: true
 
-  '@nuxt/devtools@3.2.4(supports-color@10.2.2)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))':
+  '@nuxt/devtools@3.2.4(supports-color@10.2.2)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       '@nuxt/devtools-kit': 3.2.4(magicast@0.5.5)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
       '@nuxt/devtools-wizard': 3.2.4
       '@nuxt/kit': 4.4.8(magicast@0.5.5)
-      '@vue/devtools-core': 8.1.5(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      '@vue/devtools-core': 8.1.5(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       '@vue/devtools-kit': 8.1.5
       birpc: 4.0.0
       consola: 3.4.2
@@ -11401,7 +11401,7 @@ snapshots:
       tinyglobby: 0.2.17
       vite: 8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
       vite-plugin-inspect: 11.4.1(@nuxt/kit@4.4.8(magicast@0.5.5))(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
-      vite-plugin-vue-tracer: 1.4.0(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      vite-plugin-vue-tracer: 1.4.0(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       which: 6.0.1
       ws: 8.23.0
     transitivePeerDependencies:
@@ -11463,11 +11463,11 @@ snapshots:
       - magicast
     optional: true
 
-  '@nuxt/nitro-server@4.3.1(f6c683ec0aac1ae816325c7f6d1202a8)':
+  '@nuxt/nitro-server@4.3.1(16ae09f167f1edd8c9038802bea24b6c)':
     dependencies:
       '@nuxt/devalue': 2.0.2
       '@nuxt/kit': 4.3.1(magicast@0.5.5)
-      '@unhead/vue': 2.1.15(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      '@unhead/vue': 2.1.15(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       '@vue/shared': 3.5.39
       consola: 3.4.2
       defu: 6.1.7
@@ -11481,7 +11481,7 @@ snapshots:
       klona: 2.0.6
       mocked-exports: 0.1.1
       nitropack: 2.13.4(@electric-sql/pglite@0.4.3)(@upstash/redis@1.41.0)(aws4fetch@1.0.20)(idb-keyval@6.3.0)(mysql2@3.24.4(@types/node@26.6.6))(oxc-parser@0.112.0(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))(rolldown@1.3.2)(supports-color@10.2.2)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))
-      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261119.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
+      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261120.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
       ohash: 2.0.11
       pathe: 2.0.3
       pkg-types: 2.3.1
@@ -11490,7 +11490,7 @@ snapshots:
       ufo: 1.6.4
       unctx: 2.5.0
       unstorage: 1.17.5(@upstash/redis@1.41.0)(aws4fetch@1.0.20)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
       vue-bundle-renderer: 2.3.1
       vue-devtools-stub: 0.1.0
     transitivePeerDependencies:
@@ -11558,12 +11558,12 @@ snapshots:
       std-env: 4.3.0
     optional: true
 
-  '@nuxt/vite-builder@4.3.1(7f153f97369bca55e8bdb6bb51a26aa5)':
+  '@nuxt/vite-builder@4.3.1(5334f1145ae9654b77d28323c839d215)':
     dependencies:
       '@nuxt/kit': 4.3.1(magicast@0.5.5)
       '@rollup/plugin-replace': 6.0.3(rollup@4.62.2)
-      '@vitejs/plugin-vue': 6.0.7(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
-      '@vitejs/plugin-vue-jsx': 5.1.6(supports-color@10.2.2)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      '@vitejs/plugin-vue': 6.0.7(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
+      '@vitejs/plugin-vue-jsx': 5.1.6(supports-color@10.2.2)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       autoprefixer: 10.5.2(postcss@8.5.33)
       consola: 3.4.2
       cssnano: 7.1.9(postcss@8.5.33)
@@ -11577,7 +11577,7 @@ snapshots:
       magic-string: 0.30.21
       mlly: 1.8.2
       mocked-exports: 0.1.1
-      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261119.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
+      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261120.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
       pathe: 2.0.3
       pkg-types: 2.3.1
       postcss: 8.5.33
@@ -11589,8 +11589,8 @@ snapshots:
       unplugin: 2.3.11
       vite: 7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
       vite-node: 5.3.0(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
-      vite-plugin-checker: 0.12.0(@biomejs/biome@2.6.8)(typescript@7.1.0-dev.20261119.1)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vite-plugin-checker: 0.12.0(@biomejs/biome@2.6.8)(typescript@7.1.0-dev.20261120.1)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
       vue-bundle-renderer: 2.3.1
     optionalDependencies:
       rolldown: 1.3.2
@@ -11953,9 +11953,9 @@ snapshots:
       playwright: 1.61.1
     optional: true
 
-  '@playwright/test@1.66.0-alpha-2026-11-19':
+  '@playwright/test@1.66.0-alpha-2026-11-20':
     dependencies:
-      playwright: 1.66.0-alpha-2026-11-19
+      playwright: 1.66.0-alpha-2026-11-20
 
   '@polka/url@1.0.0-next.29':
     optional: true
@@ -11987,12 +11987,12 @@ snapshots:
 
   '@prisma/client-runtime-utils@8.1.0-dev.12': {}
 
-  '@prisma/client@8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1))(typescript@7.1.0-dev.20261119.1)':
+  '@prisma/client@8.1.0-dev.12(prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1))(typescript@7.1.0-dev.20261120.1)':
     dependencies:
       '@prisma/client-runtime-utils': 8.1.0-dev.12
     optionalDependencies:
-      prisma: 8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1)
-      typescript: 7.1.0-dev.20261119.1
+      prisma: 8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1)
+      typescript: 7.1.0-dev.20261120.1
 
   '@prisma/config@8.1.0-dev.12(magicast@0.5.5)':
     dependencies:
@@ -12007,7 +12007,7 @@ snapshots:
 
   '@prisma/debug@8.1.0-dev.12': {}
 
-  '@prisma/dev@0.24.17(typescript@7.1.0-dev.20261119.1)':
+  '@prisma/dev@0.24.17(typescript@7.1.0-dev.20261120.1)':
     dependencies:
       '@electric-sql/pglite': 0.4.3
       '@electric-sql/pglite-socket': 0.1.3(@electric-sql/pglite@0.4.3)
@@ -12022,7 +12022,7 @@ snapshots:
       proper-lockfile: 4.1.2
       remeda: 2.33.4
       std-env: 3.10.0
-      valibot: 1.4.2(typescript@7.1.0-dev.20261119.1)
+      valibot: 1.4.2(typescript@7.1.0-dev.20261120.1)
       zeptomatch: 2.1.0
     transitivePeerDependencies:
       - typescript
@@ -13187,7 +13187,7 @@ snapshots:
     dependencies:
       '@sentry/core': 11.15.0
 
-  '@sentry/nextjs@11.15.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(wrangler@4.165.0(@types/node@26.6.6)(vitest@5.1.1))':
+  '@sentry/nextjs@11.15.0(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(wrangler@4.165.0(@types/node@26.6.6)(vitest@5.1.1))':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@rollup/plugin-commonjs': 28.0.1(rollup@4.62.2)
@@ -13202,7 +13202,7 @@ snapshots:
       '@sentry/server-runtime-injection': 11.15.0
       '@sentry/server-utils': 11.15.0
       '@sentry/vercel-edge': 11.15.0
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       rollup: 4.62.2
       stacktrace-parser: 0.1.11
     transitivePeerDependencies:
@@ -13266,7 +13266,7 @@ snapshots:
       '@sentry/core': 11.15.0
       '@sentry/server-utils': 11.15.0
 
-  '@serwist/build@10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)':
+  '@serwist/build@10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)':
     dependencies:
       '@serwist/utils': 10.0.0-preview.14
       glob: 11.0.3
@@ -13274,21 +13274,21 @@ snapshots:
       source-map: 0.8.0-beta.0
       zod: 4.1.5
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
 
-  '@serwist/next@10.0.0-preview.14(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(typescript@7.1.0-dev.20261119.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))':
+  '@serwist/next@10.0.0-preview.14(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(typescript@7.1.0-dev.20261120.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))':
     dependencies:
-      '@serwist/build': 10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)
+      '@serwist/build': 10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)
       '@serwist/utils': 10.0.0-preview.14
-      '@serwist/webpack-plugin': 10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))
-      '@serwist/window': 10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)
+      '@serwist/webpack-plugin': 10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))
+      '@serwist/window': 10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)
       chalk: 5.6.0
       glob: 11.0.3
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
-      serwist: 10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      serwist: 10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)
       zod: 4.1.5
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
     transitivePeerDependencies:
       - webpack
 
@@ -13297,22 +13297,22 @@ snapshots:
       common-tags: 1.8.2
       kolorist: 1.8.0
 
-  '@serwist/webpack-plugin@10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))':
+  '@serwist/webpack-plugin@10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))':
     dependencies:
-      '@serwist/build': 10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)
+      '@serwist/build': 10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)
       '@serwist/utils': 10.0.0-preview.14
       pretty-bytes: 7.0.1
       zod: 4.1.5
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
       webpack: 5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33)
 
-  '@serwist/window@10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)':
+  '@serwist/window@10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)':
     dependencies:
       '@types/trusted-types': 2.0.7
-      serwist: 10.0.0-preview.14(typescript@7.1.0-dev.20261119.1)
+      serwist: 10.0.0-preview.14(typescript@7.1.0-dev.20261120.1)
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
 
   '@simple-git/args-pathspec@1.0.3':
     optional: true
@@ -13686,32 +13686,32 @@ snapshots:
     dependencies:
       '@types/yargs-parser': 21.0.3
 
-  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261119.1':
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261120.1':
     optional: true
 
-  '@typescript/typescript-darwin-x64@7.1.0-dev.20261119.1':
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261120.1':
     optional: true
 
-  '@typescript/typescript-linux-arm64@7.1.0-dev.20261119.1':
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261120.1':
     optional: true
 
-  '@typescript/typescript-linux-arm@7.1.0-dev.20261119.1':
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261120.1':
     optional: true
 
-  '@typescript/typescript-linux-x64@7.1.0-dev.20261119.1':
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261120.1':
     optional: true
 
-  '@typescript/typescript-win32-arm64@7.1.0-dev.20261119.1':
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261120.1':
     optional: true
 
-  '@typescript/typescript-win32-x64@7.1.0-dev.20261119.1':
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261120.1':
     optional: true
 
-  '@unhead/vue@2.1.15(vue@3.5.39(typescript@7.1.0-dev.20261119.1))':
+  '@unhead/vue@2.1.15(vue@3.5.39(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       hookable: 6.1.1
       unhead: 2.1.15
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     optional: true
 
   '@upstash/core-analytics@0.0.10':
@@ -13727,13 +13727,13 @@ snapshots:
     dependencies:
       uncrypto: 0.1.3
 
-  '@vercel/analytics@2.1.0-canary.5(55eb7b0876434131852fe0eb500b55df)':
+  '@vercel/analytics@2.1.0-canary.5(90702f88bdcad8709dfeda0e195d22e7)':
     optionalDependencies:
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
-      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261119.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261120.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
       react: 19.3.0-canary-e04279e7-20261119
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
-      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
+      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
 
   '@vercel/nft@1.10.2(rollup@4.62.2)(supports-color@10.2.2)':
     dependencies:
@@ -13755,13 +13755,13 @@ snapshots:
       - supports-color
     optional: true
 
-  '@vercel/speed-insights@2.1.0(55eb7b0876434131852fe0eb500b55df)':
+  '@vercel/speed-insights@2.1.0(90702f88bdcad8709dfeda0e195d22e7)':
     optionalDependencies:
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
-      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261119.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      nuxt: 4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261120.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0)
       react: 19.3.0-canary-e04279e7-20261119
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
-      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
+      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
 
   '@visx/curve@4.0.1-alpha.0':
     dependencies:
@@ -13840,7 +13840,7 @@ snapshots:
       d3-time-format: 4.1.0
       internmap: 2.0.3
 
-  '@vitejs/plugin-vue-jsx@5.1.6(supports-color@10.2.2)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))':
+  '@vitejs/plugin-vue-jsx@5.1.6(supports-color@10.2.2)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       '@babel/plugin-syntax-typescript': 7.29.7(@babel/core@7.29.7(supports-color@10.2.2))
@@ -13848,16 +13848,16 @@ snapshots:
       '@rolldown/pluginutils': 1.0.1
       '@vue/babel-plugin-jsx': 2.0.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       vite: 7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     transitivePeerDependencies:
       - supports-color
     optional: true
 
-  '@vitejs/plugin-vue@6.0.7(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))':
+  '@vitejs/plugin-vue@6.0.7(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
       vite: 7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     optional: true
 
   '@vitest/coverage-v8@5.1.1(vitest@5.1.1)':
@@ -13897,7 +13897,7 @@ snapshots:
   '@volar/source-map@2.4.28':
     optional: true
 
-  '@vue-macros/common@3.1.2(vue@3.5.39(typescript@7.1.0-dev.20261119.1))':
+  '@vue-macros/common@3.1.2(vue@3.5.39(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       '@vue/compiler-sfc': 3.5.39
       ast-kit: 2.2.0
@@ -13905,7 +13905,7 @@ snapshots:
       magic-string-ast: 1.0.3
       unplugin-utils: 0.3.1
     optionalDependencies:
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     optional: true
 
   '@vue/babel-helper-vue-transform-on@2.0.1':
@@ -13977,11 +13977,11 @@ snapshots:
   '@vue/devtools-api@6.6.4':
     optional: true
 
-  '@vue/devtools-core@8.1.5(vue@3.5.39(typescript@7.1.0-dev.20261119.1))':
+  '@vue/devtools-core@8.1.5(vue@3.5.39(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       '@vue/devtools-kit': 8.1.5
       '@vue/devtools-shared': 8.1.5
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     optional: true
 
   '@vue/devtools-kit@8.1.5':
@@ -14025,11 +14025,11 @@ snapshots:
       csstype: 3.2.3
     optional: true
 
-  '@vue/server-renderer@3.5.39(vue@3.5.39(typescript@7.1.0-dev.20261119.1))':
+  '@vue/server-renderer@3.5.39(vue@3.5.39(typescript@7.1.0-dev.20261120.1))':
     dependencies:
       '@vue/compiler-ssr': 3.5.39
       '@vue/shared': 3.5.39
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     optional: true
 
   '@vue/shared@3.5.39':
@@ -14715,23 +14715,23 @@ snapshots:
       object-assign: 4.1.1
       vary: 1.1.2
 
-  cosmiconfig@8.3.6(typescript@7.1.0-dev.20261119.1):
+  cosmiconfig@8.3.6(typescript@7.1.0-dev.20261120.1):
     dependencies:
       import-fresh: 3.3.1
       js-yaml: 4.1.0
       parse-json: 5.2.0
       path-type: 4.0.0
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
 
-  cosmiconfig@9.0.0(typescript@7.1.0-dev.20261119.1):
+  cosmiconfig@9.0.0(typescript@7.1.0-dev.20261120.1):
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
       js-yaml: 4.1.0
       parse-json: 5.2.0
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
 
   crc-32@1.2.2:
     optional: true
@@ -15499,7 +15499,7 @@ snapshots:
 
   graphmatch@1.1.1: {}
 
-  graphql-config@6.0.0(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261119.1):
+  graphql-config@6.0.0(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261120.1):
     dependencies:
       '@graphql-tools/graphql-file-loader': 9.1.2(graphql@17.1.0)
       '@graphql-tools/json-file-loader': 9.0.9(graphql@17.1.0)
@@ -15507,7 +15507,7 @@ snapshots:
       '@graphql-tools/merge': 10.0.9(graphql@17.1.0)
       '@graphql-tools/url-loader': 10.0.9(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)
       '@graphql-tools/utils': 13.2.2(graphql@17.1.0)
-      cosmiconfig: 8.3.6(typescript@7.1.0-dev.20261119.1)
+      cosmiconfig: 8.3.6(typescript@7.1.0-dev.20261120.1)
       graphql: 17.1.0
       jiti: 2.7.0
       minimatch: 10.2.5
@@ -16142,7 +16142,7 @@ snapshots:
 
   lru.min@1.1.5: {}
 
-  lucide-react@1.76.0(@types/react@19.3.0)(react@19.3.0-canary-e04279e7-20261119):
+  lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.0-canary-e04279e7-20261119):
     dependencies:
       react: 19.3.0-canary-e04279e7-20261119
     optionalDependencies:
@@ -16367,15 +16367,15 @@ snapshots:
   neo-async@2.6.2:
     optional: true
 
-  next-auth@5.0.0-beta.32(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119):
+  next-auth@5.0.0-beta.32(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119):
     dependencies:
       '@auth/core': 0.41.3
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       react: 19.3.0-canary-e04279e7-20261119
 
   next-intl-swc-plugin-extractor@4.15.1: {}
 
-  next-intl@4.15.3(@swc/helpers@0.5.24)(@types/react@19.3.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119):
+  next-intl@4.15.3(@swc/helpers@0.5.24)(@types/react@19.3.0)(next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119):
     dependencies:
       '@eloqnt/config': 0.1.2
       '@eloqnt/extractor': 0.1.0(@swc/helpers@0.5.24)
@@ -16387,7 +16387,7 @@ snapshots:
       '@swc/core': 1.16.1(@swc/helpers@0.5.24)
       icu-minify: 4.15.2
       negotiator: 1.0.0
-      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
+      next: 16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       next-intl-swc-plugin-extractor: 4.15.1
       react: 19.3.0-canary-e04279e7-20261119
       use-intl: 4.15.1(@types/react@19.3.0)(react@19.3.0-canary-e04279e7-20261119)
@@ -16423,7 +16423,7 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
-  next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-19)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119):
+  next@16.5.0-canary.58(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-20)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119):
     dependencies:
       '@next/env': 16.5.0-canary.58
       '@swc/helpers': 0.5.24
@@ -16443,7 +16443,7 @@ snapshots:
       '@next/swc-win32-arm64-msvc': 16.5.0-canary.58
       '@next/swc-win32-x64-msvc': 16.5.0-canary.58
       '@opentelemetry/api': 1.9.1
-      '@playwright/test': 1.66.0-alpha-2026-11-19
+      '@playwright/test': 1.66.0-alpha-2026-11-20
       babel-plugin-react-compiler: 0.0.0-experimental-a1856f3-20260507
       sharp: 0.35.5(@types/node@26.6.6)
     transitivePeerDependencies:
@@ -16620,17 +16620,17 @@ snapshots:
       boolbase: 1.0.0
     optional: true
 
-  nuxt@4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261119.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0):
+  nuxt@4.3.1(@biomejs/biome@2.6.8)(@electric-sql/pglite@0.4.3)(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@parcel/watcher@2.6.0)(@types/node@26.6.6)(@upstash/redis@1.41.0)(@vue/compiler-sfc@3.5.39)(aws4fetch@1.0.20)(cac@6.7.14)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@26.6.6)))(esbuild@0.28.2)(idb-keyval@6.3.0)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.6))(rolldown@1.3.2)(rollup@4.62.2)(supports-color@10.2.2)(terser@5.48.0)(tsx@4.23.15)(typescript@7.1.0-dev.20261120.1)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))(yaml@2.9.0):
     dependencies:
       '@dxup/nuxt': 0.3.2(magicast@0.5.5)
       '@nuxt/cli': 3.36.1(@nuxt/schema@4.3.1)(cac@6.7.14)(magicast@0.5.5)(supports-color@10.2.2)
-      '@nuxt/devtools': 3.2.4(supports-color@10.2.2)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      '@nuxt/devtools': 3.2.4(supports-color@10.2.2)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       '@nuxt/kit': 4.3.1(magicast@0.5.5)
-      '@nuxt/nitro-server': 4.3.1(f6c683ec0aac1ae816325c7f6d1202a8)
+      '@nuxt/nitro-server': 4.3.1(16ae09f167f1edd8c9038802bea24b6c)
       '@nuxt/schema': 4.3.1
       '@nuxt/telemetry': 2.8.0(@nuxt/kit@4.3.1(magicast@0.5.5))
-      '@nuxt/vite-builder': 4.3.1(7f153f97369bca55e8bdb6bb51a26aa5)
-      '@unhead/vue': 2.1.15(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      '@nuxt/vite-builder': 4.3.1(5334f1145ae9654b77d28323c839d215)
+      '@unhead/vue': 2.1.15(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       '@vue/shared': 3.5.39
       c12: 3.3.4(magicast@0.5.5)
       chokidar: 5.0.0
@@ -16675,10 +16675,10 @@ snapshots:
       unctx: 2.5.0
       unimport: 5.7.0
       unplugin: 3.3.0(esbuild@0.28.2)(rolldown@1.3.2)(rollup@4.62.2)(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.105.3(@swc/core@1.16.1(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.33))
-      unplugin-vue-router: 0.19.2(@vue/compiler-sfc@3.5.39)(vue-router@4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261119.1)))(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      unplugin-vue-router: 0.19.2(@vue/compiler-sfc@3.5.39)(vue-router@4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261120.1)))(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       untyped: 2.0.0
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
-      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
+      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
     optionalDependencies:
       '@parcel/watcher': 2.6.0
       '@types/node': 26.6.6
@@ -17025,7 +17025,7 @@ snapshots:
   playwright-core@1.61.1:
     optional: true
 
-  playwright-core@1.66.0-alpha-2026-11-19: {}
+  playwright-core@1.66.0-alpha-2026-11-20: {}
 
   playwright@1.61.1:
     dependencies:
@@ -17034,9 +17034,9 @@ snapshots:
       fsevents: 2.3.2
     optional: true
 
-  playwright@1.66.0-alpha-2026-11-19:
+  playwright@1.66.0-alpha-2026-11-20:
     dependencies:
-      playwright-core: 1.66.0-alpha-2026-11-19
+      playwright-core: 1.66.0-alpha-2026-11-20
 
   po-parser@2.2.0: {}
 
@@ -17278,16 +17278,16 @@ snapshots:
       react-is-18: react-is@18.3.1
       react-is-19: react-is@19.2.8
 
-  prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261119.1):
+  prisma@8.1.0-dev.12(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(magicast@0.5.5)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)(typescript@7.1.0-dev.20261120.1):
     dependencies:
       '@prisma/config': 8.1.0-dev.12(magicast@0.5.5)
-      '@prisma/dev': 0.24.17(typescript@7.1.0-dev.20261119.1)
+      '@prisma/dev': 0.24.17(typescript@7.1.0-dev.20261120.1)
       '@prisma/engines': 8.1.0-dev.12
       '@prisma/studio-core': 0.33.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119)
       mysql2: 3.24.4(@types/node@26.6.6)
       postgres: 3.4.7
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
     transitivePeerDependencies:
       - '@types/node'
       - '@types/react'
@@ -17708,12 +17708,12 @@ snapshots:
 
   server-only@0.0.1: {}
 
-  serwist@10.0.0-preview.14(typescript@7.1.0-dev.20261119.1):
+  serwist@10.0.0-preview.14(typescript@7.1.0-dev.20261120.1):
     dependencies:
       '@serwist/utils': 10.0.0-preview.14
       idb: 8.0.3
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
 
   set-function-length@1.2.2:
     dependencies:
@@ -18021,7 +18021,7 @@ snapshots:
   tagged-tag@1.0.0:
     optional: true
 
-  tailwind-merge@3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448: {}
+  tailwind-merge@3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317: {}
 
   tailwindcss@4.3.5: {}
 
@@ -18180,15 +18180,15 @@ snapshots:
 
   typed-function@4.2.1: {}
 
-  typescript@7.1.0-dev.20261119.1:
+  typescript@7.1.0-dev.20261120.1:
     optionalDependencies:
-      '@typescript/typescript-darwin-arm64': 7.1.0-dev.20261119.1
-      '@typescript/typescript-darwin-x64': 7.1.0-dev.20261119.1
-      '@typescript/typescript-linux-arm': 7.1.0-dev.20261119.1
-      '@typescript/typescript-linux-arm64': 7.1.0-dev.20261119.1
-      '@typescript/typescript-linux-x64': 7.1.0-dev.20261119.1
-      '@typescript/typescript-win32-arm64': 7.1.0-dev.20261119.1
-      '@typescript/typescript-win32-x64': 7.1.0-dev.20261119.1
+      '@typescript/typescript-darwin-arm64': 7.1.0-dev.20261120.1
+      '@typescript/typescript-darwin-x64': 7.1.0-dev.20261120.1
+      '@typescript/typescript-linux-arm': 7.1.0-dev.20261120.1
+      '@typescript/typescript-linux-arm64': 7.1.0-dev.20261120.1
+      '@typescript/typescript-linux-x64': 7.1.0-dev.20261120.1
+      '@typescript/typescript-win32-arm64': 7.1.0-dev.20261120.1
+      '@typescript/typescript-win32-x64': 7.1.0-dev.20261120.1
 
   ufo@1.6.4:
     optional: true
@@ -18289,10 +18289,10 @@ snapshots:
       picomatch: 4.0.7
     optional: true
 
-  unplugin-vue-router@0.19.2(@vue/compiler-sfc@3.5.39)(vue-router@4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261119.1)))(vue@3.5.39(typescript@7.1.0-dev.20261119.1)):
+  unplugin-vue-router@0.19.2(@vue/compiler-sfc@3.5.39)(vue-router@4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261120.1)))(vue@3.5.39(typescript@7.1.0-dev.20261120.1)):
     dependencies:
       '@babel/generator': 7.29.7
-      '@vue-macros/common': 3.1.2(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      '@vue-macros/common': 3.1.2(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       '@vue/compiler-sfc': 3.5.39
       '@vue/language-core': 3.3.5
       ast-walker-scope: 0.8.3
@@ -18310,7 +18310,7 @@ snapshots:
       unplugin-utils: 0.3.1
       yaml: 2.9.0
     optionalDependencies:
-      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      vue-router: 4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
     transitivePeerDependencies:
       - vue
     optional: true
@@ -18419,9 +18419,9 @@ snapshots:
   util-deprecate@1.0.2:
     optional: true
 
-  valibot@1.4.2(typescript@7.1.0-dev.20261119.1):
+  valibot@1.4.2(typescript@7.1.0-dev.20261120.1):
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
 
   vary@1.1.2: {}
 
@@ -18460,7 +18460,7 @@ snapshots:
       - yaml
     optional: true
 
-  vite-plugin-checker@0.12.0(@biomejs/biome@2.6.8)(typescript@7.1.0-dev.20261119.1)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)):
+  vite-plugin-checker@0.12.0(@biomejs/biome@2.6.8)(typescript@7.1.0-dev.20261120.1)(vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)):
     dependencies:
       '@babel/code-frame': 7.29.7
       chokidar: 4.0.3
@@ -18473,7 +18473,7 @@ snapshots:
       vscode-uri: 3.1.0
     optionalDependencies:
       '@biomejs/biome': 2.6.8
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
     optional: true
 
   vite-plugin-inspect@11.4.1(@nuxt/kit@4.4.8(magicast@0.5.5))(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)):
@@ -18492,7 +18492,7 @@ snapshots:
       '@nuxt/kit': 4.4.8(magicast@0.5.5)
     optional: true
 
-  vite-plugin-vue-tracer@1.4.0(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261119.1)):
+  vite-plugin-vue-tracer@1.4.0(vite@8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.39(typescript@7.1.0-dev.20261120.1)):
     dependencies:
       estree-walker: 3.0.3
       exsolve: 1.1.0
@@ -18500,7 +18500,7 @@ snapshots:
       pathe: 2.0.3
       source-map-js: 1.2.2
       vite: 8.4.0-beta.1(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     optional: true
 
   vite@7.3.8(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0):
@@ -18573,21 +18573,21 @@ snapshots:
   vue-devtools-stub@0.1.0:
     optional: true
 
-  vue-router@4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261119.1)):
+  vue-router@4.6.4(vue@3.5.39(typescript@7.1.0-dev.20261120.1)):
     dependencies:
       '@vue/devtools-api': 6.6.4
-      vue: 3.5.39(typescript@7.1.0-dev.20261119.1)
+      vue: 3.5.39(typescript@7.1.0-dev.20261120.1)
     optional: true
 
-  vue@3.5.39(typescript@7.1.0-dev.20261119.1):
+  vue@3.5.39(typescript@7.1.0-dev.20261120.1):
     dependencies:
       '@vue/compiler-dom': 3.5.39
       '@vue/compiler-sfc': 3.5.39
       '@vue/runtime-dom': 3.5.39
-      '@vue/server-renderer': 3.5.39(vue@3.5.39(typescript@7.1.0-dev.20261119.1))
+      '@vue/server-renderer': 3.5.39(vue@3.5.39(typescript@7.1.0-dev.20261120.1))
       '@vue/shared': 3.5.39
     optionalDependencies:
-      typescript: 7.1.0-dev.20261119.1
+      typescript: 7.1.0-dev.20261120.1
     optional: true
 
   watchpack@2.5.2:
