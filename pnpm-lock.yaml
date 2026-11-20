@@ -353,8 +353,8 @@ importers:
         specifier: 0.0.1
         version: 0.0.1
       tailwind-merge:
-        specifier: 3.7.0-dev.7dff1d005d35f02b8457c69e45b559fc9bdf760b
-        version: 3.7.0-dev.7dff1d005d35f02b8457c69e45b559fc9bdf760b
+        specifier: 3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448
+        version: 3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
@@ -608,8 +608,8 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@apollo/server@5.5.2(graphql@17.1.0)(supports-color@10.2.2))(next@16.5.0-canary.56(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@26.6.6)(react-dom@19.3.0-canary-e04279e7-20261119(react@19.3.0-canary-e04279e7-20261119))(react@19.3.0-canary-e04279e7-20261119))
       '@graphql-tools/schema':
-        specifier: 11.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be
-        version: 11.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be(graphql@17.1.0)
+        specifier: 11.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056
+        version: 11.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056(graphql@17.1.0)
       '@nextcalc/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -1998,8 +1998,8 @@ packages:
     peerDependencies:
       graphql: 17.1.0
 
-  '@graphql-tools/merge@10.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be':
-    resolution: {integrity: sha512-tMhpUcnoCd7O+a4VnVLnYM0Zc9Ioxvd4wVPBw6mZW4U1zbhC1u+wR1N7VW03YXNzqi9in7PU/Z4G+051vGm6pg==}
+  '@graphql-tools/merge@10.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056':
+    resolution: {integrity: sha512-5OdCbF1ew8p59UboUK8/lklBBWkrgul2BMAa1GN36J7WJNGGZMMloG5i8cytW2H3JNA3jbwFTUELDeuwpWQIAA==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: 17.1.0
@@ -2034,8 +2034,8 @@ packages:
     peerDependencies:
       graphql: 17.1.0
 
-  '@graphql-tools/schema@11.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be':
-    resolution: {integrity: sha512-eaHDlIEPulaGJklcVtjTDlYrDToFdnt6ZGsOYAkGvwH+UoxbLx9p2Gt4jcjfUcSUimpQ3yHCLDFF4VNMPZCw1g==}
+  '@graphql-tools/schema@11.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056':
+    resolution: {integrity: sha512-ackrwQAkOG5ZKZDIn/pftMer5yZd0G8aPgJ0I9WjkvYzkiVEVFBRZEdht9njf5MvCYDZNv+jq1HgOXsv8lhz4A==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: 17.1.0
@@ -2076,8 +2076,8 @@ packages:
     peerDependencies:
       graphql: 17.1.0
 
-  '@graphql-tools/utils@13.2.3-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be':
-    resolution: {integrity: sha512-aV3XfffngxW5qDaxNQQ7t1G0sN6wY19kYBXlzIPDTGtltf2M6QV8QG4/SWzVcFVl7KSUlWG4UYwI16Cr/zK6bg==}
+  '@graphql-tools/utils@13.2.3-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056':
+    resolution: {integrity: sha512-CypYF5Rvj84FU4PK1J2nwQpFqOMf0ojfRP7K98MwNCeToUGBpz8O8dyp97PRQftJKUHQOUBAQym51WUIb2iRXQ==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: 17.1.0
@@ -8656,8 +8656,8 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tailwind-merge@3.7.0-dev.7dff1d005d35f02b8457c69e45b559fc9bdf760b:
-    resolution: {integrity: sha512-6P0DAyGuFep87cmHRm1ju6/XWpHp51RT6xQAsfbBg+PMz7BalTWoBWTnbZTvtH21uEwDzIqo9yNHJUc//l7nRg==}
+  tailwind-merge@3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448:
+    resolution: {integrity: sha512-uSM6tyJhcUPI+m7B0EWSmVBRMLdS1KR4EWilce+PoHR7p4L9RB6Sg5EPjG6+SeEp/FUgFWvsa6LlWkVcbztLIw==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -10772,9 +10772,9 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/merge@10.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be(graphql@17.1.0)':
+  '@graphql-tools/merge@10.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/utils': 13.2.3-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be(graphql@17.1.0)
+      '@graphql-tools/utils': 13.2.3-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056(graphql@17.1.0)
       graphql: 17.1.0
       tslib: 2.9.1
 
@@ -10809,10 +10809,10 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/schema@11.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be(graphql@17.1.0)':
+  '@graphql-tools/schema@11.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/merge': 10.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be(graphql@17.1.0)
-      '@graphql-tools/utils': 13.2.3-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be(graphql@17.1.0)
+      '@graphql-tools/merge': 10.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056(graphql@17.1.0)
+      '@graphql-tools/utils': 13.2.3-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056(graphql@17.1.0)
       graphql: 17.1.0
       tslib: 2.9.1
 
@@ -10876,7 +10876,7 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/utils@13.2.3-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be(graphql@17.1.0)':
+  '@graphql-tools/utils@13.2.3-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056(graphql@17.1.0)':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@17.1.0)
       '@whatwg-node/promise-helpers': 2.0.2
@@ -18021,7 +18021,7 @@ snapshots:
   tagged-tag@1.0.0:
     optional: true
 
-  tailwind-merge@3.7.0-dev.7dff1d005d35f02b8457c69e45b559fc9bdf760b: {}
+  tailwind-merge@3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448: {}
 
   tailwindcss@4.3.5: {}
 

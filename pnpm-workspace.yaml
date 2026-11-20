@@ -52,9 +52,9 @@ minimumReleaseAgeExclude:
   - "@cloudflare/workerd-linux-arm64@1.20261118.1"
   - "@cloudflare/workerd-windows-64@1.20261118.1"
   - "@fastify/busboy@3.2.6"
-  - "@graphql-tools/merge@10.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be"
-  - "@graphql-tools/schema@11.0.10-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be"
-  - "@graphql-tools/utils@13.2.3-alpha-20261119101552-abb667a8f67690aa3512413406aea318744fb1be"
+  - "@graphql-tools/merge@10.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056"
+  - "@graphql-tools/schema@11.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056"
+  - "@graphql-tools/utils@13.2.3-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056"
   - "@next/env@16.5.0-canary.56"
   - "@next/swc-darwin-arm64@16.5.0-canary.56"
   - "@next/swc-darwin-x64@16.5.0-canary.56"
@@ -114,7 +114,7 @@ minimumReleaseAgeExclude:
   - "@turbo/linux-arm64@2.11.14-canary.2"
   - "@turbo/windows-64@2.11.14-canary.2"
   - "@turbo/windows-arm64@2.11.14-canary.2"
-  - tailwind-merge@3.7.0-dev.7dff1d005d35f02b8457c69e45b559fc9bdf760b
+  - tailwind-merge@3.7.1-dev.63ac3dd9f81f475b16296ef892181bed69665448
   - turbo@2.11.14-canary.2
   - "@vitest/coverage-v8@5.1.1"
   - "@vitest/mocker@5.1.1"
