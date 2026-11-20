@@ -55,15 +55,15 @@ minimumReleaseAgeExclude:
   - "@graphql-tools/merge@10.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056"
   - "@graphql-tools/schema@11.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056"
   - "@graphql-tools/utils@13.2.3-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056"
-  - "@next/env@16.5.0-canary.57"
-  - "@next/swc-darwin-arm64@16.5.0-canary.57"
-  - "@next/swc-darwin-x64@16.5.0-canary.57"
-  - "@next/swc-linux-arm64-gnu@16.5.0-canary.57"
-  - "@next/swc-linux-arm64-musl@16.5.0-canary.57"
-  - "@next/swc-linux-x64-gnu@16.5.0-canary.57"
-  - "@next/swc-linux-x64-musl@16.5.0-canary.57"
-  - "@next/swc-win32-arm64-msvc@16.5.0-canary.57"
-  - "@next/swc-win32-x64-msvc@16.5.0-canary.57"
+  - "@next/env@16.5.0-canary.58"
+  - "@next/swc-darwin-arm64@16.5.0-canary.58"
+  - "@next/swc-darwin-x64@16.5.0-canary.58"
+  - "@next/swc-linux-arm64-gnu@16.5.0-canary.58"
+  - "@next/swc-linux-arm64-musl@16.5.0-canary.58"
+  - "@next/swc-linux-x64-gnu@16.5.0-canary.58"
+  - "@next/swc-linux-x64-musl@16.5.0-canary.58"
+  - "@next/swc-win32-arm64-msvc@16.5.0-canary.58"
+  - "@next/swc-win32-x64-msvc@16.5.0-canary.58"
   - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-11-19"
   - "@sentry/browser-utils@11.15.0"
@@ -93,7 +93,7 @@ minimumReleaseAgeExclude:
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261118.0-beta
   - minimatch@11.0.9
-  - next@16.5.0-canary.57
+  - next@16.5.0-canary.58
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-11-19
   - playwright@1.66.0-alpha-2026-11-19
