@@ -22,7 +22,7 @@
   "dependencies": {
     "@apollo/server": "5.5.2",
     "@as-integrations/next": "4.1.0",
-    "@graphql-tools/schema": "11.0.10-alpha-20261119212856-7ec9e4a1e634a48227d82590e63514848c5a1056",
+    "@graphql-tools/schema": "11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb",
     "@nextcalc/contracts": "workspace:*",
     "@nextcalc/database": "workspace:*",
     "@upstash/ratelimit": "2.2.1",
