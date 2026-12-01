@@ -73,7 +73,8 @@ describe('loadDatabaseEnv', () => {
   });
 
   it('rethrows an error that is not ENOENT', () => {
-    // A directory is not a readable env file: Node 26.13 on Windows throws ERR_INVALID_ARG_TYPE for it (an error other than ENOENT).
+    // A directory is not a readable env file: Node 26.14.0 on Windows throws EISDIR for it. The
+    // assertion pins only the contract (a code other than ENOENT), not the code a Node version picks.
     const folder = path.join(dir, 'folder.env');
     mkdirSync(folder);
     assert.throws(
