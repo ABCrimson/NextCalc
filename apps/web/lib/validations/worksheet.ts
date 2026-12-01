@@ -9,6 +9,7 @@
  */
 
 import { MAX_WORKSHEET_CELLS, worksheetCellSchema } from '@nextcalc/contracts';
+import '@nextcalc/contracts/zod-config';
 import { z } from 'zod';
 
 export const worksheetDocumentSchema = z.object({

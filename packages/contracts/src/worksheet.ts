@@ -14,6 +14,7 @@
  */
 
 import { z } from 'zod';
+import './zod-config';
 
 /** Upper bound on cells per worksheet; rejects pathological documents. */
 export const MAX_WORKSHEET_CELLS = 1_000;

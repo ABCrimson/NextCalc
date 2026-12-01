@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./zod-config": {
+      "types": "./src/zod-config.ts",
+      "default": "./src/zod-config.ts"
     }
   },
   "scripts": {
