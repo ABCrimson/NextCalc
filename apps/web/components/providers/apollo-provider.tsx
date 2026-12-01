@@ -25,9 +25,18 @@ function UnauthenticatedRedirect() {
   return null;
 }
 
-export function ApolloWrapper({ children }: { children: ReactNode }) {
+export function ApolloWrapper({
+  children,
+  nonce,
+}: {
+  children: ReactNode;
+  nonce?: string | undefined;
+}) {
   return (
-    <ApolloNextAppProvider makeClient={makeClient}>
+    // The SSR data transport's inline scripts run under the enforced CSP
+    // (proxy.ts) only with its per-request nonce; the browser build ignores
+    // extraScriptProps.
+    <ApolloNextAppProvider makeClient={makeClient} extraScriptProps={{ nonce }}>
       <UnauthenticatedRedirect />
       {children}
     </ApolloNextAppProvider>

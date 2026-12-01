@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -67,6 +68,9 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
   const t = await getTranslations('accessibility');
   const jsonLd = getJsonLd(locale);
+  // The enforced CSP only runs inline scripts that carry its per-request nonce;
+  // ApolloWrapper hands it to the SSR data transport's scripts.
+  const nonce = /'nonce-([^']+)'/.exec((await headers()).get('content-security-policy') ?? '')?.[1];
 
   // No `messages` prop: in next-intl v4 NextIntlClientProvider rendered by a
   // Server Component auto-inherits messages/locale/formats from i18n/request.ts.
@@ -85,7 +89,7 @@ export default async function LocaleLayout({
         {t('skipToContent')}
       </a>
       <MotionProvider>
-        <ApolloWrapper>
+        <ApolloWrapper nonce={nonce}>
           <AuthSessionProvider>
             <Navigation />
             <main id="main-content">{children}</main>
