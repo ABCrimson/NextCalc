@@ -9,12 +9,12 @@
  * - Maximum Flow (Ford-Fulkerson)
  * - Traveling Salesman Problem
  * - Cycle Detection
- * - Edge cases and work done on large graphs (edge-read counts)
+ * - Edge cases and work done on large graphs (edge-read, visit and heap sift-up counts)
  *
  * @module graph-theory/algorithms.test
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
 import {
   type Graph,
@@ -708,8 +708,9 @@ describe('Work done on large graphs', () => {
     const edges = seededSparseGraph(vertices, 2000);
     const e = edges.length;
     const log2E = Math.ceil(Math.log2(e));
-    // Expected: validation destructures every edge (E), the sort compares at most E·⌈log2 E⌉
-    // times (two weight reads each), the greedy loop destructures at most E edges. Twice that.
+    // Expected at most 4E + 2E·⌈log2 E⌉ reads: validation and the greedy loop each destructure at
+    // most E edges (one weight read each), and the sort compares at most E·⌈log2 E⌉ times (two
+    // weight reads each). The budget 2·(2E + 2E·⌈log2 E⌉) sits above that, far below a re-sort per edge.
     const { counter, watched } = countEdgeReads(edges, 2 * (2 * e + 2 * e * log2E));
     const mst = kruskal({ vertices, edges: watched });
 
@@ -733,7 +734,7 @@ describe('Work done on large graphs', () => {
     expect(comparisons).toBeLessThanOrEqual(e * log2E);
   });
 
-  it('topological sort of a 5000-vertex chain reads the edge list in two linear passes and orders every edge', () => {
+  it('topological sort of a 5000-vertex chain reads the edge list in two linear passes, visits each vertex and edge a constant number of times and orders every edge', () => {
     const vertices = 5000;
     const edges: Edge[] = [];
     for (let i = 0; i < vertices - 1; i++) edges.push([i, i + 1, 1]);
@@ -742,7 +743,14 @@ describe('Work done on large graphs', () => {
     // destructurings and 2E weight reads. The DFS then walks the adjacency list built from it and
     // never re-reads the edge list. Twice the total as the budget.
     const { counter, watched } = countEdgeReads(edges, 2 * 4 * e);
+    // DFS work: visited.has per start vertex (V) plus onStack.has and visited.has per edge (2E);
+    // Map.get per edge in the build (E) plus one per DFS step, deg + 1 per vertex (E + V).
+    // Both are V + 2E = 14998, read before the assertions below use Maps of their own.
+    using setHas = vi.spyOn(Set.prototype, 'has');
+    using mapGet = vi.spyOn(Map.prototype, 'get');
     const order = topologicalSort({ vertices, edges: watched, directed: true });
+    const setHasCalls = setHas.mock.calls.length;
+    const mapGetCalls = mapGet.mock.calls.length;
 
     expect(order).toEqual(Array.from({ length: vertices }, (_, i) => i));
     // `order` holds every vertex (checked above), so each endpoint has a position (hence the `!`).
@@ -751,6 +759,8 @@ describe('Work done on large graphs', () => {
 
     expect(counter.destructurings).toBe(2 * e);
     expect(counter.weightReads).toBe(2 * e);
+    expect(setHasCalls).toBe(vertices + 2 * e);
+    expect(mapGetCalls).toBe(vertices + 2 * e);
   });
 
   it('Prim on a 200-vertex band graph reads the edge list in two linear passes and finds the minimum tree', () => {
@@ -768,7 +778,16 @@ describe('Work done on large graphs', () => {
     // Expected: validation and the adjacency build destructure each edge once (2E = 7220); the
     // heap then works on the adjacency list. Twice the total as the budget.
     const { counter, watched } = countEdgeReads(edges, 2 * 4 * e);
+    // Prim's own work: Map.get per endpoint in the build (2E), for the start and per added vertex
+    // (V); Set.has per extracted entry and per neighbour of an added vertex (7642); Math.floor per
+    // heap sift-up step (8920). A linear-scan queue makes no sift-ups; an array for visited no Set.has.
+    using mapGet = vi.spyOn(Map.prototype, 'get');
+    using setHas = vi.spyOn(Set.prototype, 'has');
+    using floor = vi.spyOn(Math, 'floor');
     const mst = prim({ vertices, edges: watched });
+    const mapGetCalls = mapGet.mock.calls.length;
+    const setHasCalls = setHas.mock.calls.length;
+    const siftUpSteps = floor.mock.calls.length;
 
     expect(mst.edges).toHaveLength(vertices - 1);
     expect(mst.isConnected).toBe(true);
@@ -776,6 +795,9 @@ describe('Work done on large graphs', () => {
 
     expect(counter.destructurings).toBe(2 * e);
     expect(counter.weightReads).toBe(2 * e);
+    expect(mapGetCalls).toBe(2 * e + vertices);
+    expect(setHasCalls).toBe(7642);
+    expect(siftUpSteps).toBe(8920);
   });
 });
 
