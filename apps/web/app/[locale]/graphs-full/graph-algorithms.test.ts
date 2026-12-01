@@ -245,6 +245,52 @@ describe('bellmanFord', () => {
     expect(r.hasNegativeCycle).toBe(true);
     expect(r.path).toEqual([]);
   });
+
+  describe('passes over the edge list', () => {
+    const n = 50;
+    const ids = Array.from({ length: n }, (_, i) => `c${i}`);
+    const chain: GraphEdge[] = ids.slice(1).map((to, i) => ({
+      from: ids[i] ?? '',
+      to,
+      weight: 1,
+      directed: true,
+    }));
+
+    /** `edges` plus a count of the `for...of` passes `bellmanFord` makes over it. */
+    function countPasses(edges: GraphEdge[]) {
+      const counter = { passes: 0 };
+      const watched = new Proxy(edges, {
+        get(target, key, receiver) {
+          if (key === Symbol.iterator) counter.passes++;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      return { counter, watched };
+    }
+
+    it('stops once a pass changes nothing, not after all V-1 passes', () => {
+      // The edges are listed in path order, so one pass settles every distance and a
+      // second one finds nothing to improve; V-1 = 49 passes would be wasted work.
+      const { counter, watched } = countPasses(chain);
+      const nodes = ids.map((id) => ({ id, x: 0, y: 0 }));
+      const result = bellmanFord(buildAdjacency(nodes, chain), ids, watched, 'c0', `c${n - 1}`);
+      expect(result.distance).toBe(n - 1);
+      expect(result.path).toEqual(ids);
+      expect(result.hasNegativeCycle).toBe(false);
+      expect(counter.passes).toBe(2);
+    });
+
+    it('still runs every pass a reversed edge order needs', () => {
+      // Listed against the path, each pass settles one more node: all V-1 passes are needed.
+      const reversed = [...chain].reverse();
+      const { counter, watched } = countPasses(reversed);
+      const nodes = ids.map((id) => ({ id, x: 0, y: 0 }));
+      const result = bellmanFord(buildAdjacency(nodes, reversed), ids, watched, 'c0', `c${n - 1}`);
+      expect(result.distance).toBe(n - 1);
+      expect(result.path).toEqual(ids);
+      expect(counter.passes).toBe(n - 1);
+    });
+  });
 });
 
 describe('dijkstra (binary heap)', () => {

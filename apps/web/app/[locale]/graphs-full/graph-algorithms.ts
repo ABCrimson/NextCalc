@@ -351,19 +351,24 @@ export function bellmanFord(
     return df !== Infinity && df + w < (distances.get(to) ?? Infinity);
   };
 
-  // Relax every edge V-1 times; an undirected edge relaxes both ways.
+  // Relax every edge up to V-1 times; an undirected edge relaxes both ways. A
+  // pass that improves nothing leaves every distance final, so the loop ends early.
   for (let i = 0; i < nodeIds.length - 1; i++) {
+    let changed = false;
     for (const edge of edges) {
       const { from: u, to: v, weight: w } = edge;
       if (improves(u, v, w)) {
         distances.set(v, (distances.get(u) ?? Infinity) + w);
         previous.set(v, u);
+        changed = true;
       }
       if (!edge.directed && improves(v, u, w)) {
         distances.set(u, (distances.get(v) ?? Infinity) + w);
         previous.set(u, v);
+        changed = true;
       }
     }
+    if (!changed) break;
   }
 
   // A further improvement in either relaxed direction means a negative cycle.
