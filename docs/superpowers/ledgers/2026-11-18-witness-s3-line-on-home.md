@@ -653,3 +653,12 @@ Rulings 89 to 127 were made while the plan was written and scanned (four judged 
 - **Push, PR and merge of `modernize/2026-11-16`**: nothing was pushed; the owner's explicit "land it" gates the ship.
 
 The implementer STOPS here. The coordinator owns: the PR · the whole-branch review · the owner's explicit 'land it' · tag · the post-tag tail.
+
+## Owner ratification, 2026-12-01
+
+On 2026-12-01 the owner answered a four-item list from the orchestrator: "All of this is approved except that I want to see the screenshots." Later the same day, after opening the screenshot gallery, the owner wrote: "I saw the screenshots, everything approved."
+
+- Rulings 89 to 261 (the S3 plan and its execution, the Cache Components spec and plan): ratified.
+- The screenshot baselines (ruling 67: the 31 page and element baselines and the 90 maths parity baselines at `e6f6f6a`) and Ink & Light: approved, after the owner had seen the screenshots.
+- The Cache Components plan (`docs/superpowers/plans/2026-11-19-cache-components.md`): approved for execution once the 2026-12-01 dependency wave is green, with K9 repeated first because `next` moved from 16.5.0-canary.58 to 16.5.0-rc.1.
+- The backup push of `modernize/2026-11-16` to origin, with no pull request: approved; pushed at `e6f6f6a` on 2026-12-01. The owner's explicit "land it" still gates any pull request, merge, tag or deploy.
