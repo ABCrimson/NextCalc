@@ -111,7 +111,7 @@ minimumReleaseAgeExclude:
   - "@turbo/linux-arm64@2.11.14-canary.5"
   - "@turbo/windows-64@2.11.14-canary.5"
   - "@turbo/windows-arm64@2.11.14-canary.5"
-  - tailwind-merge@3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317
+  - tailwind-merge@3.7.2-dev.97fc68f55f6204f4081d420006bce04c975def78
   - turbo@2.11.14-canary.5
   - "@vitest/coverage-v8@5.2.0-beta.1"
   - "@vitest/mocker@5.2.0-beta.1"

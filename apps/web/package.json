@@ -60,7 +60,7 @@
     "react-dom": "catalog:",
     "rxjs": "catalog:",
     "server-only": "0.0.1",
-    "tailwind-merge": "3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317",
+    "tailwind-merge": "3.7.2-dev.97fc68f55f6204f4081d420006bce04c975def78",
     "tailwindcss": "4.3.5",
     "three": "catalog:",
     "zod": "catalog:",
