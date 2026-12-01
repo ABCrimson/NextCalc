@@ -4,8 +4,9 @@ import { extendTailwindMerge } from 'tailwind-merge';
 /**
  * tailwind-merge with the Tailwind CSS v4 line-height rule.
  *
- * The default config of tailwind-merge 3.7.2-dev.9ddd74c keeps a `font-size` -> `leading` entry in
- * `conflictingClassGroups` "for compatibility although Tailwind CSS v4 doesn't need it": a later
+ * The default config of tailwind-merge 3.7.2-dev.1a08784 (src/lib/default-config.ts:2543-2544) keeps a
+ * `font-size` -> `leading` entry in `conflictingClassGroups` "for compatibility although Tailwind CSS
+ * v4 doesn't need it": a later
  * `text-sm` drops an earlier `leading-none`. Upstream notes that in Tailwind v4 a font size without a
  * line-height modifier does not override an earlier `leading-*`, and that overriding the entry with
  * an empty array opts into that behavior. This app is on Tailwind v4, and CardTitle, AlertTitle,

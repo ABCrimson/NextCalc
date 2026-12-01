@@ -87,7 +87,7 @@ minimumReleaseAgeExclude:
   - lucide-react@1.85.0
   - scheduler@0.28.0-canary-f732f2ad-20261201
   - "@turbo/windows-64@2.11.14-canary.5"
-  - tailwind-merge@3.7.2-dev.9ddd74c85c22d2e23c2fb33df7bd43206c3a14f9
+  - tailwind-merge@3.7.2-dev.1a087841b2de9921e615a7368c01f824cc34f75e
   - "@cloudflare/workers-utils@0.60.0"
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
