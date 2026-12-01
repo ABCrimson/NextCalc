@@ -3110,7 +3110,7 @@ which `cc/spike5-new-files/apps/web/e2e/zz-spike5.spec.ts:140` and `:146` drove 
 imported the way `e2e/smoke.spec.ts:2-4` imports them (`@/...` or a relative path). Each spec file opens with a doc
 comment that names the spec rows it realises. Playwright API used (`@playwright/test` 1.66.0-alpha-2026-11-20,
 `apps/web/package.json:74`; the playwright-core `types.d.ts` lines below are the same as in alpha-2026-11-19): `Locator.visible()` for visible-only matching
-(`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-11-20/node_modules/playwright-core/types/types.d.ts:17416`;
+(`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:17416`;
 the `visible` option of `Locator.filter` at `:15694-15699` reads "Prefer the locator.visible() shortcut when matching
 only visible elements", so no spec of this plan writes `filter({ visible: true })`), `page.addInitScript`, `page.goto` returning the main document's `Response`,
 `await response.headerValue('content-security-policy')` (`Response.headerValue(name: string): Promise<null|string>`,
@@ -3678,7 +3678,7 @@ Spec 7's "Request-time line" row and item 4: the CI smoke job, the Line job and 
 `Next.js encountered` or `unstable value` line. Under `CI` the Playwright `webServer` runs `pnpm start --port 3005`
 (`apps/web/playwright.config.ts:100` at `a363840`, `:106` after Task 1's six `globalTimeout` lines) and pipes its
 stderr by default (`stderr` defaults to `"pipe"`,
-`node_modules/.pnpm/playwright@1.66.0-alpha-2026-11-20/node_modules/playwright/types/test.d.ts:11639-11642`,
+`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts:11639-11642`,
 `:11636-11639` in alpha-2026-11-19; the
 `webServer` block, `playwright.config.ts:99-104` at `a363840` and `:105-110` after Task 1, sets none, and no task
 sets it), so Next's `console.error` lines reach the step's
@@ -3702,7 +3702,7 @@ option the CI check cannot see a missing `io()`; it stays because it costs nothi
 option goes (K9), the header comment says so, and each milestone walk's default-form run (section B, Gates) reads
 the same two patterns on a build without the option. Playwright treats each argument
 as a regular expression matched against the absolute test file paths
-(`node_modules/.pnpm/playwright@1.66.0-alpha-2026-11-20/node_modules/playwright/lib/program.js:62-63`, the file
+(`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/lib/program.js:62-63`, the file
 the same as in alpha-2026-11-19), the form
 the existing step uses for one file (`ci.yml:185`); no other file under `apps/web/e2e` matches the three paths, so
 they select exactly the three files. The two files add 110 chromium cases to the smoke job (E6: 106 and 4);
@@ -4993,7 +4993,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   replaced; `shell: bash` on every Playwright step that pipes through `tee`, ruling 179; the smoke step that runs
   `e2e/smoke.spec.ts`, `e2e/csp.spec.ts` and `e2e/request-time.spec.ts`, ruling 190); Playwright's file arguments
   as regular expressions over the absolute test file paths (E8;
-  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-11-20/node_modules/playwright/lib/program.js:62-63`, the same
+  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/lib/program.js:62-63`, the same
   file as in alpha-2026-11-19); the
   Playwright `webServer` default `stderr: "pipe"` (E8; `playwright.config.ts:105-110` after Task 1, `:99-104` at `a363840`, sets none and stays so).
 - **Produces:** the smoke step `Run the smoke, CSP and request-time specs`, which runs the three files (ruling 190:
@@ -8613,7 +8613,7 @@ git status --short
 
 API truth (section B), read in the installed `@playwright/test` (`apps/web/package.json:74`; read in 1.66.0-alpha-2026-11-19
 on 2026-11-19, every line below the same in 1.66.0-alpha-2026-11-20 on 2026-11-20), in
-`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-11-20/node_modules/playwright-core/types/types.d.ts`:
+`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts`:
 `Page.addInitScript<Arg>(script: PageFunction<Arg, any> | { path?: string, content?: string }, arg?: Arg, ...): Promise<Disposable>`
 (`:327`, inside `interface Page` at `:84`); `Page.evaluate<R, Arg>(pageFunction, arg, ...): Promise<R>` (`:137`);
 `Page.goto(url, ...)` returns `Promise<null|Response>` (`:3543-3581`); `Page.waitForLoadState(state?:
@@ -9677,7 +9677,7 @@ git log --oneline -3
   CI's smoke job runs it too (ruling 190, E8). No exported symbol.
 
 API truth (section B): `Page.goto` returns `Promise<null|Response>` and `Response.status(): number`, in
-`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-11-20/node_modules/playwright-core/types/types.d.ts:3543-3581`
+`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:3543-3581`
 and `:23211` (the installed `@playwright/test` 1.66.0-alpha-2026-11-20, `apps/web/package.json:74`; the same lines
 as in alpha-2026-11-19).
 
@@ -14160,7 +14160,7 @@ and `?? apps/web/test/contracts/forbidden-patterns.ts` (any other line is a stop
     arguments to filter test files. Each argument is treated as a regular expression. Matching is performed against
     the absolute file paths."
   - The `webServer` `stderr` option defaults to `"pipe"`: installed
-    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-11-20/node_modules/playwright/types/test.d.ts:11639-11642`
+    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts:11639-11642`
     (`:11636-11639` in alpha-2026-11-19),
     "Whether to pipe the stderr of the command to the process stderr or ignore it. Defaults to `"pipe"`."
     `apps/web/playwright.config.ts:105-110` (`webServer: {`, ``command: isCI ? `pnpm start --port ${PORT}` : 'pnpm dev',``,
@@ -17357,7 +17357,7 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
   (`toEqual` treats an `undefined` property as absent). `test.describe.configure({ timeout })` at the top level
   configures the whole file (`configure: (options: { mode?: ..., retries?: number, timeout?: number, lock?:
   string | string[] }) => void;` at
-  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-11-20/node_modules/playwright/types/test.d.ts:4580`; its doc at
+  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts:4580`; its doc at
   `:4503`, "Can be executed either on the top level or inside a describe", and `:4546-4547` (`:4577`, `:4500` and `:4543-4544` in alpha-2026-11-19), "Each test in the file
   will be retried twice and have a timeout of 20 seconds"); the project sets no per-test timeout of its own
   (after Task 1, `apps/web/playwright.config.ts:58` is `globalTimeout`, which bounds the whole run, and `:109` is the
