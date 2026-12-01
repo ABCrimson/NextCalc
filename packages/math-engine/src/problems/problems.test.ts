@@ -389,28 +389,39 @@ describe('template engine (property)', () => {
   const engine = new TemplateEngine();
   engine.registerMany(allTemplates);
 
+  /** A generated instance is complete, free of placeholders, and the same on a second generate. */
+  function expectCompleteDeterministicInstance(templateId: string, seed: string): void {
+    const instance = engine.generate(templateId, seed);
+    expect(instance.statement.length).toBeGreaterThan(0);
+    expect(instance.solution.answer.length).toBeGreaterThan(0);
+    const text = [
+      instance.statement,
+      instance.solution.answer,
+      ...instance.solution.steps.map((step) => step.expression),
+      ...instance.hints,
+    ];
+    for (const fragment of text) {
+      expect(fragment).not.toContain('{{');
+      expect(fragment).not.toMatch(/\bNaN\b|\bundefined\b/);
+    }
+    expect(engine.generate(templateId, seed)).toEqual(instance);
+  }
+
   it('every template generates a complete, deterministic instance for any seed', async () => {
     for (const template of allTemplates) {
       await fc.assert(
         fc.property(fc.string({ minLength: 1, maxLength: 12 }), (seed) => {
-          const instance = engine.generate(template.id, seed);
-          expect(instance.statement.length).toBeGreaterThan(0);
-          expect(instance.solution.answer.length).toBeGreaterThan(0);
-          const text = [
-            instance.statement,
-            instance.solution.answer,
-            ...instance.solution.steps.map((step) => step.expression),
-            ...instance.hints,
-          ];
-          for (const fragment of text) {
-            expect(fragment).not.toContain('{{');
-            expect(fragment).not.toMatch(/\bNaN\b|\bundefined\b/);
-          }
-          expect(engine.generate(template.id, seed)).toEqual(instance);
+          expectCompleteDeterministicInstance(template.id, seed);
         }),
         { numRuns: 40 },
       );
     }
+  });
+
+  // Found by the property above on a gate run: parameter c of this template accepts only the few
+  // values that complete a factor pair for b, and 100 uniform draws all missed them for this seed.
+  it('polynomial-factorization generates c for the seed that once exhausted its draws', () => {
+    expectCompleteDeterministicInstance('polynomial-factorization', '#6{d^,tn%?');
   });
 });
 

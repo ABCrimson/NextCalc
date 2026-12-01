@@ -24,7 +24,10 @@ export type ParameterValue = number | string | { numerator: number; denominator:
  */
 export type TemplateParams = Record<string, ParameterValue>;
 
-/** Draws per constrained parameter before generation gives up. */
+/**
+ * Random draws per constrained parameter before generation falls back to scanning the whole
+ * integer range (see {@link TemplateEngine.scanIntegerRange}).
+ */
 const MAX_PARAMETER_ATTEMPTS = 100;
 
 /**
@@ -59,6 +62,10 @@ export interface ParameterSpec {
    * params resolved so far. Valid on `integer` and `real` specs only: a
    * constraint on a spec whose values are not numbers is a template error
    * and makes generation throw a `TypeError`.
+   *
+   * Generation draws up to 100 random values; an `integer` spec then scans
+   * its whole range, so it throws only when no integer in range satisfies
+   * the constraint. A `real` spec throws after the 100 draws.
    */
   constraint?: (value: number, params: Record<string, number>) => boolean;
   /** Description */
@@ -491,6 +498,11 @@ export class TemplateEngine {
         if (constraint(value, numericParams)) accepted = value;
       }
 
+      // The draws can all miss a small valid set; a scan of the range cannot.
+      if (accepted === undefined && spec.type === 'integer') {
+        accepted = this.scanIntegerRange(spec, rng, constraint, numericParams);
+      }
+
       if (accepted === undefined) {
         throw new Error(`Could not generate valid value for parameter ${spec.name}`);
       }
@@ -499,6 +511,29 @@ export class TemplateEngine {
     }
 
     return params;
+  }
+
+  /**
+   * Find an integer in the spec's range that satisfies the constraint, or
+   * `undefined` when none does. The scan starts at a random offset (one
+   * draw from the seeded stream) and wraps, so the result is deterministic
+   * per seed and not always the smallest valid value.
+   */
+  private scanIntegerRange(
+    spec: ParameterSpec,
+    rng: () => number,
+    constraint: (value: number, params: Record<string, number>) => boolean,
+    numericParams: Record<string, number>,
+  ): number | undefined {
+    const min = spec.min ?? 0;
+    const max = spec.max ?? 100;
+    const size = max - min + 1;
+    const start = Math.floor(rng() * size);
+    for (let step = 0; step < size; step++) {
+      const value = min + ((start + step) % size);
+      if (constraint(value, numericParams)) return value;
+    }
+    return undefined;
   }
 
   /**
