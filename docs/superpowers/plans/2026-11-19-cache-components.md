@@ -14584,7 +14584,9 @@ git show --stat --oneline HEAD
 
 Expected: before the add, `git status --short` prints exactly ` M .github/workflows/ci.yml` and
 ` M .github/workflows/e2e-nightly.yml` (any other line is a stop); the commit succeeds; `git show --stat` names
-exactly the two files. Nothing is pushed (section B): the steps first run on the owner's push.
+exactly the two files. No task pushes (section B), and a backup push of this branch starts no workflow
+(`ci.yml` runs on a push to `main` and on a pull request into it): the steps first run when the owner lands
+the branch.
 
 **Hazards:**
 - Step names, commands, `env` and the upload steps stay as they are; only `shell`, the `2>&1 | tee -a
