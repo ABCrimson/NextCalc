@@ -12,6 +12,7 @@ catalog:
   "@types/node": 26.6.11
   "@types/three": 0.187.0
   "@webgpu/types": 0.1.74
+  axe-core: 4.14.1-canary.32d9bd5
   fast-check: 5.0.0-beta
   graphql: 17.1.0
   happy-dom: 21.0.4
@@ -45,7 +46,6 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - fast-check@5.0.0-beta
   - next-intl@4.15.3
-  - "@axe-core/playwright@4.14.2-018a230.0.sha-018a230"
   - "@fastify/busboy@3.2.6"
   - "@graphql-tools/merge@10.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
   - "@graphql-tools/schema@11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
@@ -60,7 +60,7 @@ minimumReleaseAgeExclude:
   - "@next/swc-win32-arm64-msvc@16.5.0-canary.58"
   - "@next/swc-win32-x64-msvc@16.5.0-canary.58"
   - "@nosecone/next@1.16.0"
-  - "@playwright/test@1.66.0-alpha-2026-11-20"
+  - "@playwright/test@1.66.0-alpha-2026-12-01"
   - "@sentry/browser-utils@11.15.0"
   - "@sentry/browser@11.15.0"
   - "@sentry/bundler-plugins@11.15.0"
@@ -85,13 +85,12 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-linux-x64@7.1.0-dev.20261201.1"
   - "@typescript/typescript-win32-arm64@7.1.0-dev.20261201.1"
   - "@typescript/typescript-win32-x64@7.1.0-dev.20261201.1"
-  - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261129.0-beta
   - minimatch@11.0.9
   - next@16.5.0-canary.58
   - nosecone@1.16.0
-  - playwright-core@1.66.0-alpha-2026-11-20
-  - playwright@1.66.0-alpha-2026-11-20
+  - playwright-core@1.66.0-alpha-2026-12-01
+  - playwright@1.66.0-alpha-2026-12-01
   - react-dom@19.3.0-canary-e04279e7-20261119
   - react@19.3.0-canary-e04279e7-20261119
   - sql-escaper@1.7.0
@@ -133,6 +132,12 @@ overrides:
   # graphql-ws, graphql-sse, graphql-scalars and @graphql-tools/* already accept 17. Apollo's
   # code uses graphql's public API, which is 17-compatible (no @defer in this app).
   graphql: "catalog:"
+  # axe-core: the canary pinned in `catalog:` must be the engine the a11y suites run. Both consumers
+  # pin their own copy otherwise: @axe-core/playwright depends on axe-core ~4.14.1 (no canary
+  # satisfies it, so it injected stable 4.14.1 in the e2e suites) and jest-axe 11.0.0 on exactly
+  # 4.12.1 (the vitest a11y suites). @types/jest-axe (types only) keeps its own 3.5.6.
+  "@axe-core/playwright>axe-core": "catalog:"
+  "jest-axe>axe-core": "catalog:"
 
 # Silence peer-range warnings that strict semver raises for prerelease pins.
 peerDependencyRules:

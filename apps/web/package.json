@@ -67,11 +67,11 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.2-018a230.0.sha-018a230",
+    "@axe-core/playwright": "4.14.2-ff3a772.0.sha-ff3a772",
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-typed-document-node/core": "3.2.0",
     "@nextcalc/tsconfig": "workspace:*",
-    "@playwright/test": "1.66.0-alpha-2026-11-20",
+    "@playwright/test": "1.66.0-alpha-2026-12-01",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
@@ -82,7 +82,7 @@
     "@types/react-dom": "19.3.0",
     "@types/three": "catalog:",
     "@webgpu/types": "catalog:",
-    "axe-core": "4.14.1-canary.e80f6b7",
+    "axe-core": "catalog:",
     "babel-plugin-react-compiler": "0.0.0-experimental-a1856f3-20260507",
     "gray-matter": "4.0.3",
     "happy-dom": "catalog:",
