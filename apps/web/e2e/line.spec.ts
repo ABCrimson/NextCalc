@@ -163,10 +163,17 @@ test.describe('the Line on home (spec 6.3)', () => {
         if (text !== '' && text !== heard.at(-1)) heard.push(text);
       }).observe(region, { childList: true, characterData: true, subtree: true });
     });
+    // Hold the clock while typing, so the 80 ms trailing debounce (LINE_DEBOUNCE_MS) cannot fire between two keys
+    // however slowly the browser receives them: the six characters make exactly one run.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
     await page.locator('#line-input').pressSequentially('x^2+2x', { delay: 15 });
+    await page.clock.resume();
     const line = page.getByTestId('line');
     await expect(line).toHaveAttribute('data-example', 'false');
     await expect(line).toHaveAttribute('data-line-status', 'settled', RUN_TIMEOUT);
+    // The announcement is a later commit than `settled` (an effect, then a timer): WebKit lands it about 60 ms and
+    // Firefox about 130 ms after the attribute, so wait for it before reading.
+    await expect(page.locator('#line-status')).not.toBeEmpty();
     // LINE_ANNOUNCE_MIN_INTERVAL_MS is 1000 (E12): fire any announcement the throttle still holds.
     await page.clock.runFor(1_500);
     const heard = await page.evaluate(() => Reflect.get(window, '__lineHeard') as string[]);
