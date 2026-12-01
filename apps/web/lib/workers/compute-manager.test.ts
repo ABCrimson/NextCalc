@@ -1,6 +1,6 @@
 import type { Classification, ViewResult, ViewSpec } from '@nextcalc/math-engine/intent';
 import type { Receipt } from '@nextcalc/math-engine/verify';
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ComputeManager } from './compute-manager';
 import { type LineEvent, VERIFY_TIMEOUT_MS } from './line-protocol';
 
@@ -77,6 +77,16 @@ class FakeWorker {
 }
 
 const lastWorker = (): FakeWorker => FakeWorker.instances[FakeWorker.instances.length - 1]!;
+
+// The main-thread fallback loads the engine with dynamic imports: runOnMainThread imports
+// '@nextcalc/math-engine' and the Line and verify fallbacks import './line-handlers'. The first
+// load transforms the whole mathjs/math-engine graph: the file's first case paid 2.5 s for it in a
+// lone run and passed its 10 s case timeout (11.3 s) in a gate under load. Loading both here, after the hoisted vi.mock of
+// '@nextcalc/math-engine/intent' is registered, puts that one-time cost under this hook's own
+// 60 s timeout, so each case's timeout bounds the case alone and the fallback still sees the mock.
+beforeAll(async () => {
+  await Promise.all([import('@nextcalc/math-engine'), import('./line-handlers')]);
+}, 60_000);
 
 describe('ComputeManager', () => {
   beforeEach(() => {

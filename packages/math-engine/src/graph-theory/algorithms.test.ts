@@ -9,12 +9,13 @@
  * - Maximum Flow (Ford-Fulkerson)
  * - Traveling Salesman Problem
  * - Cycle Detection
- * - Edge cases and performance
+ * - Edge cases and work done on large graphs (edge-read counts)
  *
  * @module graph-theory/algorithms.test
  */
 
 import { describe, expect, it } from 'vitest';
+import { createSeededRandom } from '../problems/templates/seeded-rng';
 import {
   type Graph,
   graphColoring,
@@ -648,76 +649,133 @@ describe('Cycle Detection', () => {
 });
 
 // ============================================================================
-// PERFORMANCE TESTS
+// WORK DONE ON LARGE GRAPHS
 // ============================================================================
 
-describe('Performance Tests', () => {
-  it('should handle large graph efficiently - Kruskal', () => {
+type Edge = readonly [number, number, number];
+
+/**
+ * `edges` with each tuple behind a Proxy that counts destructurings (`const [u, v, w] = edge`
+ * gets the tuple's Symbol.iterator once) and weight reads (gets of index 2: one per
+ * destructuring, two per comparison of a sort comparator). Once the two counts together pass
+ * `budget` it throws, so a quadratic regression fails at once with its count instead of running
+ * for minutes. The wall-clock timings of these algorithms live in
+ * benchmarks/graph-theory.bench.ts, outside the gate.
+ */
+function countEdgeReads(edges: readonly Edge[], budget: number) {
+  const counter = { destructurings: 0, weightReads: 0 };
+  const charge = () => {
+    if (counter.destructurings + counter.weightReads > budget) {
+      throw new Error(
+        `edge-read budget ${budget} exceeded: ${counter.destructurings} destructurings, ${counter.weightReads} weight reads`,
+      );
+    }
+  };
+  const watched = edges.map(
+    (edge) =>
+      new Proxy(edge, {
+        get(target, key, receiver) {
+          if (key === Symbol.iterator) {
+            counter.destructurings++;
+            charge();
+          } else if (key === '2') {
+            counter.weightReads++;
+            charge();
+          }
+          return Reflect.get(target, key, receiver);
+        },
+      }),
+  );
+  return { counter, watched };
+}
+
+/** A connected undirected graph: the path 0-1-...-(V-1) plus `extra` seeded random edges. */
+function seededSparseGraph(vertices: number, extra: number): Edge[] {
+  const random = createSeededRandom('algorithms-test-kruskal');
+  const edges: Edge[] = [];
+  for (let i = 0; i < vertices - 1; i++) edges.push([i, i + 1, random()]);
+  for (let i = 0; i < extra; i++) {
+    const u = Math.floor(random() * vertices);
+    const v = Math.floor(random() * vertices);
+    if (u !== v) edges.push([u, v, random()]);
+  }
+  return edges;
+}
+
+describe('Work done on large graphs', () => {
+  it('Kruskal sorts once (at most E·⌈log2 E⌉ comparisons) and stops at the edge that completes the tree', () => {
     const vertices = 1000;
-    const edges: Array<readonly [number, number, number]> = [];
+    const edges = seededSparseGraph(vertices, 2000);
+    const e = edges.length;
+    const log2E = Math.ceil(Math.log2(e));
+    // Expected: validation destructures every edge (E), the sort compares at most E·⌈log2 E⌉
+    // times (two weight reads each), the greedy loop destructures at most E edges. Twice that.
+    const { counter, watched } = countEdgeReads(edges, 2 * (2 * e + 2 * e * log2E));
+    const mst = kruskal({ vertices, edges: watched });
 
-    // Generate random connected graph
-    for (let i = 0; i < vertices - 1; i++) {
-      edges.push([i, i + 1, Math.random()]);
-    }
+    expect(mst.edges).toHaveLength(vertices - 1);
+    expect(mst.isConnected).toBe(true);
+    // Every minimum spanning tree has the same weight, so Prim, by a different route, must agree.
+    expect(mst.totalWeight).toBeCloseTo(prim({ vertices, edges }).totalWeight, 10);
 
-    // Add extra edges
-    for (let i = 0; i < 2000; i++) {
-      const u = Math.floor(Math.random() * vertices);
-      const v = Math.floor(Math.random() * vertices);
-      if (u !== v) {
-        edges.push([u, v, Math.random()]);
-      }
-    }
+    // The greedy loop examines edges in sorted order up to and including the one that
+    // completes the tree, then stops: k = 1 + that edge's position in the sorted list (the
+    // same stable sort with the same comparator gives the same order). The tree has V - 1 > 0
+    // edges and each is one of `watched`, so both lookups below find an edge (hence the `!`).
+    const lastMstEdge = edges[watched.indexOf(mst.edges.at(-1)!)];
+    const k = 1 + [...edges].sort((a, b) => a[2] - b[2]).indexOf(lastMstEdge!);
+    expect(k).toBeLessThan(e);
+    expect(counter.destructurings).toBe(e + k);
 
-    const graph: Graph = { vertices, edges };
-
-    const start = performance.now();
-    const mst = kruskal(graph);
-    const duration = performance.now() - start;
-
-    expect(mst.edges.length).toBe(vertices - 1);
-    expect(duration).toBeLessThan(500); // Should complete in <500ms
+    // Each destructuring reads the weight once; the rest are the comparator's, two per comparison.
+    const comparisons = (counter.weightReads - counter.destructurings) / 2;
+    expect(comparisons).toBeGreaterThan(0);
+    expect(comparisons).toBeLessThanOrEqual(e * log2E);
   });
 
-  it('should handle large DAG efficiently - Topological Sort', () => {
+  it('topological sort of a 5000-vertex chain reads the edge list in two linear passes and orders every edge', () => {
     const vertices = 5000;
-    const edges: Array<readonly [number, number, number]> = [];
+    const edges: Edge[] = [];
+    for (let i = 0; i < vertices - 1; i++) edges.push([i, i + 1, 1]);
+    const e = edges.length;
+    // Expected: validation and the adjacency build destructure each edge once: 2E = 9998
+    // destructurings and 2E weight reads. The DFS then walks the adjacency list built from it and
+    // never re-reads the edge list. Twice the total as the budget.
+    const { counter, watched } = countEdgeReads(edges, 2 * 4 * e);
+    const order = topologicalSort({ vertices, edges: watched, directed: true });
 
-    // Create linear DAG
-    for (let i = 0; i < vertices - 1; i++) {
-      edges.push([i, i + 1, 1]);
-    }
+    expect(order).toEqual(Array.from({ length: vertices }, (_, i) => i));
+    // `order` holds every vertex (checked above), so each endpoint has a position (hence the `!`).
+    const position = new Map(order.map((v, i) => [v, i]));
+    for (const [u, v] of edges) expect(position.get(u)!).toBeLessThan(position.get(v)!);
 
-    const graph: Graph = { vertices, edges, directed: true };
-
-    const start = performance.now();
-    const order = topologicalSort(graph);
-    const duration = performance.now() - start;
-
-    expect(order.length).toBe(vertices);
-    expect(duration).toBeLessThan(100);
+    expect(counter.destructurings).toBe(2 * e);
+    expect(counter.weightReads).toBe(2 * e);
   });
 
-  it('should handle dense graph efficiently - Prim', () => {
+  it('Prim on a 200-vertex band graph reads the edge list in two linear passes and finds the minimum tree', () => {
     const vertices = 200;
-    const edges: Array<readonly [number, number, number]> = [];
-
-    // Create near-complete graph
+    const random = createSeededRandom('algorithms-test-prim');
+    const edges: Edge[] = [];
+    // Each vertex joins the next 19: E = 19·200 - (1 + 2 + ... + 19) = 3800 - 190 = 3610.
     for (let i = 0; i < vertices; i++) {
       for (let j = i + 1; j < Math.min(i + 20, vertices); j++) {
-        edges.push([i, j, Math.random()]);
+        edges.push([i, j, random()]);
       }
     }
+    const e = edges.length;
+    expect(e).toBe(3610);
+    // Expected: validation and the adjacency build destructure each edge once (2E = 7220); the
+    // heap then works on the adjacency list. Twice the total as the budget.
+    const { counter, watched } = countEdgeReads(edges, 2 * 4 * e);
+    const mst = prim({ vertices, edges: watched });
 
-    const graph: Graph = { vertices, edges };
+    expect(mst.edges).toHaveLength(vertices - 1);
+    expect(mst.isConnected).toBe(true);
+    expect(mst.totalWeight).toBeCloseTo(kruskal({ vertices, edges }).totalWeight, 10);
 
-    const start = performance.now();
-    const mst = prim(graph);
-    const duration = performance.now() - start;
-
-    expect(mst.edges.length).toBeGreaterThan(0);
-    expect(duration).toBeLessThan(200);
+    expect(counter.destructurings).toBe(2 * e);
+    expect(counter.weightReads).toBe(2 * e);
   });
 });
 

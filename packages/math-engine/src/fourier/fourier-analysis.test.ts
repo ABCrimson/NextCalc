@@ -2,7 +2,7 @@
  * Comprehensive Tests for Fourier Analysis Module
  *
  * Test Coverage:
- * - FFT correctness and performance
+ * - FFT correctness and work done (butterfly and multiply counts)
  * - Inverse FFT (reconstruction)
  * - DFT verification
  * - Fourier series expansion
@@ -13,7 +13,7 @@
  */
 
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyWindow,
   autocorrelation,
@@ -592,39 +592,88 @@ describe('Utility Functions', () => {
 });
 
 // ============================================================================
-// PERFORMANCE TESTS
+// WORK DONE ON LARGE SIGNALS
 // ============================================================================
 
-describe('Performance Tests', () => {
-  it('should handle large signals efficiently', () => {
-    const signal = new Array(8192).fill(0).map(() => Math.random());
+/**
+ * Runs `run` with every `new Float64Array(n)` it makes replaced by a Proxy that counts element
+ * reads (gets of an integer index). fft's radix-2 kernel keeps its working data in such arrays,
+ * so the count is the work it does; other gets pass through, with methods bound to the real array.
+ * The wall-clock timings of fft and dft live in benchmarks/fourier.bench.ts, outside the gate.
+ */
+function countFloat64Reads<T>(run: () => T): { result: T; reads: number } {
+  const NativeFloat64Array = Float64Array;
+  let reads = 0;
+  const handler: ProxyHandler<Float64Array> = {
+    get(target, key) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+    set: (target, key, value) => Reflect.set(target, key, value),
+  };
+  vi.stubGlobal('Float64Array', function CountingFloat64Array(length: number) {
+    return new Proxy(new NativeFloat64Array(length), handler);
+  });
+  try {
+    const result = run();
+    return { result, reads };
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
 
-    const startTime = performance.now();
-    const result = fft(signal);
-    const endTime = performance.now();
+describe('Work done on large signals', () => {
+  it('an 8192-sample FFT does (N/2)·log2 N butterflies and returns an exact spectrum', () => {
+    const n = 8192;
+    const signal = Array.from({ length: n }, (_, i) => Math.sin(i * 0.37) + (i % 5) * 0.1);
+    // The first call builds and caches the length-8192 plan (bit reversal and twiddle tables)
+    // with uncounted arrays, so the counted call reads only its two working arrays.
+    fft(signal);
+    const { result, reads } = countFloat64Reads(() => fft(signal));
 
-    const duration = endTime - startTime;
+    // Radix-2 Cooley-Tukey: log2 8192 = 13 stages of N/2 = 4096 butterflies, 53248 in all.
+    // The bit-reversal copy reads each input array once (2N = 16384 reads); each butterfly reads
+    // re and im at its even and odd index twice each (8 reads): 16384 + 8 · 53248 = 442368.
+    // A quadratic transform (a direct DFT reads at least 2N² = 134217728) or any extra pass changes it.
+    const butterflies = (n / 2) * Math.log2(n);
+    expect(butterflies).toBe(53248);
+    expect(reads).toBe(2 * n + 8 * butterflies);
 
-    expect(result.magnitude.length).toBeGreaterThan(0);
-    expect(duration).toBeLessThan(100); // Should complete in <100ms
+    // Correctness on the large input, without an O(N²) reference: Parseval's theorem
+    // (Σ|X_k|² = N · Σ x²), the DC bin equal to the sum, and the conjugate symmetry of a real input.
+    expect(result.real).toHaveLength(n);
+    const energy = signal.reduce((sum, x) => sum + x * x, 0);
+    const spectralEnergy = result.magnitude.reduce((sum, m) => sum + m * m, 0);
+    expect(spectralEnergy / n).toBeCloseTo(energy, 6);
+    expect(result.real[0]).toBeCloseTo(
+      signal.reduce((sum, x) => sum + x, 0),
+      6,
+    );
+    // Every k below is in [1, N), so result.real[k] and result.imag[k] exist (hence the `!`).
+    for (const k of [1, 17, 1000, 4095]) {
+      expect(result.real[n - k]).toBeCloseTo(result.real[k]!, 8);
+      expect(result.imag[n - k]).toBeCloseTo(-result.imag[k]!, 8);
+    }
   });
 
-  it('should be faster than DFT for large signals', () => {
-    const signal = new Array(256).fill(0).map(() => Math.random());
+  it('a 256-sample FFT does (N/2)·log2 N = 1024 complex multiplies where the direct DFT does N² = 65536', () => {
+    const n = 256;
+    const signal = Array.from({ length: n }, (_, i) => Math.cos(i * 0.21) - (i % 3) * 0.2);
+    fft(signal); // builds and caches the length-256 plan outside the count, as above
+    const { reads } = countFloat64Reads(() => fft(signal));
+    // 2N bit-reversal reads plus 8 reads per butterfly; one twiddle multiply per butterfly.
+    const fftMultiplies = (reads - 2 * n) / 8;
+    expect(fftMultiplies).toBe((n / 2) * Math.log2(n));
 
-    // The timings compare steady-state speed, so the first-call JIT and coverage instrumentation cost is paid outside the stopwatch.
-    fft(signal);
+    // The direct DFT evaluates one twiddle e^(-2πikt/N) per (k, t) term: N² cosines.
+    const cos = vi.spyOn(Math, 'cos');
     dft(signal);
+    const dftMultiplies = cos.mock.calls.length;
+    expect(dftMultiplies).toBe(n * n);
 
-    const fftStart = performance.now();
-    fft(signal);
-    const fftTime = performance.now() - fftStart;
-
-    const dftStart = performance.now();
-    dft(signal);
-    const dftTime = performance.now() - dftStart;
-
-    expect(fftTime).toBeLessThan(dftTime);
+    expect(fftMultiplies).toBe(1024);
+    expect(fftMultiplies).toBeLessThan(dftMultiplies);
   });
 });
 
