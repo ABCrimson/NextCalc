@@ -1,0 +1,108 @@
+diff --git a/apps/web/app/[locale]/layout.tsx b/apps/web/app/[locale]/layout.tsx
+index a8b94fc..a54003b 100644
+--- a/apps/web/app/[locale]/layout.tsx
++++ b/apps/web/app/[locale]/layout.tsx
+@@ -1,7 +1,7 @@
+ import type { Metadata } from 'next';
+ import { notFound } from 'next/navigation';
+ import { hasLocale, NextIntlClientProvider } from 'next-intl';
+-import { getTranslations, setRequestLocale } from 'next-intl/server';
++import { getNow, getTranslations, setRequestLocale } from 'next-intl/server';
+ import type { ReactNode } from 'react';
+ import { Navigation } from '@/components/layout/navigation';
+ import { ApolloWrapper } from '@/components/providers/apollo-provider';
+@@ -70,8 +70,13 @@ export default async function LocaleLayout({
+ 
+   // No `messages` prop: in next-intl v4 NextIntlClientProvider rendered by a
+   // Server Component auto-inherits messages/locale/formats from i18n/request.ts.
++  // `now` is one server-side reference time per request (getNow() returns the
++  // same cached stamp server formatters use), so `useFormatter().relativeTime`
++  // resolves to the same baseline on the server and during hydration. It is
++  // read here, under the root layout's cookies(), so it runs at request time.
++  const now = await getNow();
+   return (
+-    <NextIntlClientProvider>
++    <NextIntlClientProvider now={now}>
+       {/* JSON-LD structured data for search engines */}
+       <script
+         type="application/ld+json"
+diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
+index 0684170..32f3b08 100644
+--- a/apps/web/app/layout.tsx
++++ b/apps/web/app/layout.tsx
+@@ -15,6 +15,13 @@ import { fontVariableClasses } from '@/styles/fonts';
+ import { APP_URL, TITLE_TEMPLATE } from './[locale]/seo';
+ import './globals.css';
+ 
++// Cache Components: this layout reads the theme cookie and the CSP nonce header
++// for <html> and the inline <head> scripts, so no route has a static shell.
++// `instant = false` marks it allowed to block; on the root layout it turns off
++// static-shell validation for the whole app (installed
++// next/dist/docs/01-app/03-api-reference/03-file-conventions/02-route-segment-config/instant.md).
++export const instant = false;
++
+ // Version strings come from STACK_VERSIONS (derived from package.json at build time).
+ // They are user-facing via search results and social cards, so a hardcoded literal here
+ // goes stale invisibly — this metadata claimed a Next.js version two minors behind what shipped.
+diff --git a/apps/web/i18n/request.ts b/apps/web/i18n/request.ts
+index 4db880f..4031dff 100644
+--- a/apps/web/i18n/request.ts
++++ b/apps/web/i18n/request.ts
+@@ -31,11 +31,9 @@ export default getRequestConfig(async ({ requestLocale }) => {
+     // Format dates in one fixed zone so server rendering does not depend on
+     // the host's local zone; the same value reaches the client provider.
+     timeZone: 'UTC',
+-    // Stamp a single server-side reference time per request. next-intl forwards
+-    // this to the client provider so `useFormatter().relativeTime(...)` resolves
+-    // to the same baseline on the server and during hydration (no mismatch, no
+-    // dev "now wasn't provided" warning). Relative times are frozen at page
+-    // load, matching the prior hand-rolled behaviour.
+-    now: new Date(),
++    // No `now` here: this config is also evaluated while Cache Components
++    // prerenders metadata, where `new Date()` fails the build. Server
++    // formatters fall back to next-intl's per-request `getDefaultNow()`, and
++    // app/[locale]/layout.tsx passes that same stamp to the client provider.
+   };
+ });
+diff --git a/apps/web/next.config.ts b/apps/web/next.config.ts
+index 4e8f52a..b2dbdc1 100644
+--- a/apps/web/next.config.ts
++++ b/apps/web/next.config.ts
+@@ -12,7 +12,7 @@ import { stackEnv } from './lib/stack-env';
+  *
+  * Key Features:
+  * - React Compiler (automatic memoization at build time)
+- * - The `use cache` directive (via `experimental.useCache`, deprecated but still read; see below)
++ * - Cache Components (`cacheComponents`: the `use cache` directive, static shells) with Partial Prefetching
+  * - Turbopack dev (filesystem cache on by default); webpack production builds, because
+  *   @serwist/next injects the service worker through a webpack plugin
+  *
+@@ -45,19 +45,17 @@ const nextConfig: NextConfig = {
+     minimumCacheTTL: 14400, // 4 hours
+   },
+ 
++  // Cache Components: the 'use cache' directive, prerendered static shells and
++  // instant-navigation validation (replaces the deprecated
++  // `experimental.useCache`). The installed cacheComponents.md asks for
++  // `partialPrefetching` to be set explicitly next to it; unset it behaves like
++  // `false` and logs a warning. See
++  // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md.
++  cacheComponents: true,
++  partialPrefetching: true,
++
+   // Experimental features
+   experimental: {
+-    // Enables the 'use cache' directive for per-function caching. Next 16 marks
+-    // the flag `@deprecated` in favour of top-level `cacheComponents` and logs
+-    // "`experimental.useCache` is deprecated" when it loads this config, but
+-    // still honours it (next/dist/server/config.js); the version-16 upgrade
+-    // guide lists it as removed. No route segment config (`dynamic`,
+-    // `revalidate`, `fetchCache`) remains to block the switch, but
+-    // `cacheComponents` also turns on instant-navigation validation for every
+-    // route, so it is its own migration (see the installed
+-    // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md).
+-    useCache: true,
+-
+     // Optimize package imports (expanded for better bundle size)
+     optimizePackageImports: [
+       'lucide-react',

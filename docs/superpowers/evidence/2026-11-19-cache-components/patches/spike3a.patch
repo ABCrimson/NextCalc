@@ -1,0 +1,272 @@
+diff --git a/apps/web/app/[locale]/forum/[id]/page.tsx b/apps/web/app/[locale]/forum/[id]/page.tsx
+index d7adb23..fa204db 100644
+--- a/apps/web/app/[locale]/forum/[id]/page.tsx
++++ b/apps/web/app/[locale]/forum/[id]/page.tsx
+@@ -1,5 +1,6 @@
+ import { prisma } from '@nextcalc/database';
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { notFound } from 'next/navigation';
+ import { getTranslations } from 'next-intl/server';
+ import { cache } from 'react';
+@@ -10,6 +11,8 @@ import { PostDetailClient } from './post-detail-client';
+  * result. Returns null for a missing or soft-deleted post.
+  */
+ const getPost = cache(async (id: string) => {
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const post = await prisma.forumPost.findUnique({
+     where: { id },
+     select: { title: true, content: true, deletedAt: true },
+diff --git a/apps/web/app/[locale]/forum/new/page.tsx b/apps/web/app/[locale]/forum/new/page.tsx
+index 7aa8f9b..0204d1e 100644
+--- a/apps/web/app/[locale]/forum/new/page.tsx
++++ b/apps/web/app/[locale]/forum/new/page.tsx
+@@ -1,4 +1,5 @@
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { getTranslations } from 'next-intl/server';
+ import { localeFromParams } from '@/app/[locale]/locale-params';
+ import { auth } from '@/auth';
+@@ -29,6 +30,8 @@ export async function generateMetadata({
+  */
+ export default async function NewPostPage({ params }: { params: Promise<{ locale: string }> }) {
+   const locale = await localeFromParams(params);
++  // io() first: auth() may mint a random CSRF token (next io.md:86-88).
++  await io();
+   const session = await auth();
+   if (!session?.user) {
+     redirect({
+diff --git a/apps/web/app/[locale]/forum/user/[id]/page.tsx b/apps/web/app/[locale]/forum/user/[id]/page.tsx
+index 37d6326..985c64b 100644
+--- a/apps/web/app/[locale]/forum/user/[id]/page.tsx
++++ b/apps/web/app/[locale]/forum/user/[id]/page.tsx
+@@ -1,5 +1,6 @@
+ import { prisma } from '@nextcalc/database';
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { notFound } from 'next/navigation';
+ import { getTranslations } from 'next-intl/server';
+ import { UserProfileClient } from './user-profile-client';
+@@ -24,6 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
+  */
+ export default async function UserProfilePage({ params }: { params: Promise<{ id: string }> }) {
+   const { id } = await params;
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const user = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+   if (!user) {
+     notFound();
+diff --git a/apps/web/app/[locale]/layout.tsx b/apps/web/app/[locale]/layout.tsx
+index a8b94fc..538851c 100644
+--- a/apps/web/app/[locale]/layout.tsx
++++ b/apps/web/app/[locale]/layout.tsx
+@@ -1,7 +1,8 @@
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { notFound } from 'next/navigation';
+ import { hasLocale, NextIntlClientProvider } from 'next-intl';
+-import { getTranslations, setRequestLocale } from 'next-intl/server';
++import { getNow, getTranslations, setRequestLocale } from 'next-intl/server';
+ import type { ReactNode } from 'react';
+ import { Navigation } from '@/components/layout/navigation';
+ import { ApolloWrapper } from '@/components/providers/apollo-provider';
+@@ -70,8 +71,15 @@ export default async function LocaleLayout({
+ 
+   // No `messages` prop: in next-intl v4 NextIntlClientProvider rendered by a
+   // Server Component auto-inherits messages/locale/formats from i18n/request.ts.
++  // `now` is one server-side reference time per request (getNow() returns the
++  // same cached stamp server formatters use), so `useFormatter().relativeTime`
++  // resolves to the same baseline on the server and during hydration.
++  // io() first: getNow() reads the clock, and with Partial Prefetching the
++  // runtime prerender gets past the root layout's cookies() (next io.md:86-88).
++  await io();
++  const now = await getNow();
+   return (
+-    <NextIntlClientProvider>
++    <NextIntlClientProvider now={now}>
+       {/* JSON-LD structured data for search engines */}
+       <script
+         type="application/ld+json"
+diff --git a/apps/web/app/[locale]/learn/[topic]/page.tsx b/apps/web/app/[locale]/learn/[topic]/page.tsx
+index 404da9b..b6b56f1 100644
+--- a/apps/web/app/[locale]/learn/[topic]/page.tsx
++++ b/apps/web/app/[locale]/learn/[topic]/page.tsx
+@@ -3,6 +3,7 @@ import { type Definition, getDefinitionsByTopic, MathTopic } from '@nextcalc/mat
+ import { getProblemsByTopic, type Problem } from '@nextcalc/math-engine/problems';
+ import { ArrowLeft, BookOpen, Code, Puzzle } from 'lucide-react';
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { notFound } from 'next/navigation';
+ import { getTranslations, setRequestLocale } from 'next-intl/server';
+ import { localeFromParams } from '@/app/[locale]/locale-params';
+@@ -98,6 +99,8 @@ export default async function TopicPage({
+ 
+   // Fetch user's bookmarked definition IDs
+   let bookmarkedIds: string[] = [];
++  // io() first: auth() may mint a random CSRF token and Prisma may open a database socket (next io.md:86-88).
++  await io();
+   const session = await auth();
+   if (session?.user?.id) {
+     const userProgress = await prisma.userProgress.findUnique({
+diff --git a/apps/web/app/[locale]/problems/[id]/resolve-problem.ts b/apps/web/app/[locale]/problems/[id]/resolve-problem.ts
+index 0c710fa..2ca29cb 100644
+--- a/apps/web/app/[locale]/problems/[id]/resolve-problem.ts
++++ b/apps/web/app/[locale]/problems/[id]/resolve-problem.ts
+@@ -15,6 +15,7 @@ import {
+   type Problem,
+   ProblemType,
+ } from '@nextcalc/math-engine/problems';
++import { io } from 'next/cache';
+ import { cache } from 'react';
+ import { ProblemManager } from '@/lib/cms/problem-manager';
+ 
+@@ -118,6 +119,8 @@ export function toSolverProblem(row: DbProblemRow): Problem {
+  * the result through React `cache`.
+  */
+ export const resolveProblem = cache(async (param: string): Promise<ResolvedProblem | null> => {
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const row =
+     (await ProblemManager.getProblemBySlug(param)) ?? (await ProblemManager.getProblemById(param));
+   if (row) {
+diff --git a/apps/web/app/[locale]/problems/page.tsx b/apps/web/app/[locale]/problems/page.tsx
+index f6f6213..9bbc1b5 100644
+--- a/apps/web/app/[locale]/problems/page.tsx
++++ b/apps/web/app/[locale]/problems/page.tsx
+@@ -14,6 +14,7 @@
+  * ProblemBrowser with appropriate fallbacks.
+  */
+ 
++import { io } from 'next/cache';
+ import { getTranslations } from 'next-intl/server';
+ import type { DifficultyLevel } from '@/components/ui/difficulty-badge';
+ import type { MathTopic } from '@/components/ui/topic-tag';
+@@ -147,6 +148,8 @@ export default async function ProblemsPage({
+   const page = parsePage(params['page']);
+   const filters = parseProblemsFilters(params);
+ 
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const [result, stats, t, tCommon] = await Promise.all([
+     fetchProblemsPage(filters, page),
+     ProblemManager.getCatalogueStats(),
+diff --git a/apps/web/app/[locale]/worksheets/page.tsx b/apps/web/app/[locale]/worksheets/page.tsx
+index 8a64d20..3d5d7df 100644
+--- a/apps/web/app/[locale]/worksheets/page.tsx
++++ b/apps/web/app/[locale]/worksheets/page.tsx
+@@ -1,4 +1,5 @@
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { auth } from '@/auth';
+ import { listWorksheets } from '@/lib/worksheets/list-worksheets';
+ import { type WorksheetSummary, WorksheetsPageClient } from './worksheets-page-client';
+@@ -17,6 +18,8 @@ export const metadata: Metadata = {
+  * eliminating the client-side fetch waterfall.
+  */
+ export default async function WorksheetsPage() {
++  // io() first: auth() may mint a random CSRF token and Prisma may open a database socket (next io.md:86-88).
++  await io();
+   const session = await auth();
+   const userId = session?.user?.id;
+ 
+diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
+index 0684170..32f3b08 100644
+--- a/apps/web/app/layout.tsx
++++ b/apps/web/app/layout.tsx
+@@ -15,6 +15,13 @@ import { fontVariableClasses } from '@/styles/fonts';
+ import { APP_URL, TITLE_TEMPLATE } from './[locale]/seo';
+ import './globals.css';
+ 
++// Cache Components: this layout reads the theme cookie and the CSP nonce header
++// for <html> and the inline <head> scripts, so no route has a static shell.
++// `instant = false` marks it allowed to block; on the root layout it turns off
++// static-shell validation for the whole app (installed
++// next/dist/docs/01-app/03-api-reference/03-file-conventions/02-route-segment-config/instant.md).
++export const instant = false;
++
+ // Version strings come from STACK_VERSIONS (derived from package.json at build time).
+ // They are user-facing via search results and social cards, so a hardcoded literal here
+ // goes stale invisibly — this metadata claimed a Next.js version two minors behind what shipped.
+diff --git a/apps/web/i18n/request.ts b/apps/web/i18n/request.ts
+index 4db880f..4031dff 100644
+--- a/apps/web/i18n/request.ts
++++ b/apps/web/i18n/request.ts
+@@ -31,11 +31,9 @@ export default getRequestConfig(async ({ requestLocale }) => {
+     // Format dates in one fixed zone so server rendering does not depend on
+     // the host's local zone; the same value reaches the client provider.
+     timeZone: 'UTC',
+-    // Stamp a single server-side reference time per request. next-intl forwards
+-    // this to the client provider so `useFormatter().relativeTime(...)` resolves
+-    // to the same baseline on the server and during hydration (no mismatch, no
+-    // dev "now wasn't provided" warning). Relative times are frozen at page
+-    // load, matching the prior hand-rolled behaviour.
+-    now: new Date(),
++    // No `now` here: this config is also evaluated while Cache Components
++    // prerenders metadata, where `new Date()` fails the build. Server
++    // formatters fall back to next-intl's per-request `getDefaultNow()`, and
++    // app/[locale]/layout.tsx passes that same stamp to the client provider.
+   };
+ });
+diff --git a/apps/web/lib/graphql/rsc-client.ts b/apps/web/lib/graphql/rsc-client.ts
+index 6246a20..bac1d32 100644
+--- a/apps/web/lib/graphql/rsc-client.ts
++++ b/apps/web/lib/graphql/rsc-client.ts
+@@ -31,12 +31,15 @@ import {
+ } from '@apollo/client-integration-nextjs';
+ import { prisma } from '@nextcalc/database';
+ import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/graphql/server';
++import { io } from 'next/cache';
+ import { auth } from '@/auth';
+ import { loadSessionUser } from './session-user';
+ 
+ export const { getClient, query, PreloadQuery } = registerApolloClient(async () => {
+   // Resolve the NextAuth session once per request-scoped client so resolvers
+   // see the signed-in user (cookie-based auth, previously forwarded over HTTP).
++  // io() first: auth() may mint a random CSRF token and the queries may open a database socket (next io.md:86-88).
++  await io();
+   const session = await auth();
+ 
+   let user: GraphQLContext['user'] = null;
+diff --git a/apps/web/next.config.ts b/apps/web/next.config.ts
+index 4e8f52a..b2dbdc1 100644
+--- a/apps/web/next.config.ts
++++ b/apps/web/next.config.ts
+@@ -12,7 +12,7 @@ import { stackEnv } from './lib/stack-env';
+  *
+  * Key Features:
+  * - React Compiler (automatic memoization at build time)
+- * - The `use cache` directive (via `experimental.useCache`, deprecated but still read; see below)
++ * - Cache Components (`cacheComponents`: the `use cache` directive, static shells) with Partial Prefetching
+  * - Turbopack dev (filesystem cache on by default); webpack production builds, because
+  *   @serwist/next injects the service worker through a webpack plugin
+  *
+@@ -45,19 +45,17 @@ const nextConfig: NextConfig = {
+     minimumCacheTTL: 14400, // 4 hours
+   },
+ 
++  // Cache Components: the 'use cache' directive, prerendered static shells and
++  // instant-navigation validation (replaces the deprecated
++  // `experimental.useCache`). The installed cacheComponents.md asks for
++  // `partialPrefetching` to be set explicitly next to it; unset it behaves like
++  // `false` and logs a warning. See
++  // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md.
++  cacheComponents: true,
++  partialPrefetching: true,
++
+   // Experimental features
+   experimental: {
+-    // Enables the 'use cache' directive for per-function caching. Next 16 marks
+-    // the flag `@deprecated` in favour of top-level `cacheComponents` and logs
+-    // "`experimental.useCache` is deprecated" when it loads this config, but
+-    // still honours it (next/dist/server/config.js); the version-16 upgrade
+-    // guide lists it as removed. No route segment config (`dynamic`,
+-    // `revalidate`, `fetchCache`) remains to block the switch, but
+-    // `cacheComponents` also turns on instant-navigation validation for every
+-    // route, so it is its own migration (see the installed
+-    // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md).
+-    useCache: true,
+-
+     // Optimize package imports (expanded for better bundle size)
+     optimizePackageImports: [
+       'lucide-react',

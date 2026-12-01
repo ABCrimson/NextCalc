@@ -1,0 +1,97 @@
+
+   • turbo 2.11.14-canary.2
+   • Packages in scope: @nextcalc/contracts, @nextcalc/database, @nextcalc/graphql, @nextcalc/math-engine, @nextcalc/plot-engine, @nextcalc/tsconfig, @nextcalc/web
+   • Running build in 7 packages
+   • Remote caching disabled
+
+@nextcalc/web:typecheck: cache miss, executing 366f1e9d8da56250
+@nextcalc/web:typecheck: $ next typegen && tsc --noEmit
+@nextcalc/web:typecheck: [@serwist/next] WARNING: You are using '@serwist/next' with `next dev --turbopack`, but Serwist doesn't support Turbopack at the moment. It is recommended that you set `disable` to `process.env.NODE_ENV !== "production"`. Follow https://github.com/serwist/serwist/issues/54 for progress on Serwist + Turbopack. You can also suppress this warning by setting SERWIST_SUPPRESS_TURBOPACK_WARNING=1.
+@nextcalc/web:typecheck: Generating route types...
+@nextcalc/web:typecheck: ✓ Types generated successfully
+@nextcalc/web:build: cache miss, executing abd860dd367790b6
+@nextcalc/web:build: $ next build --webpack
+@nextcalc/web:build: ▲ Next.js 16.5.0-canary.56 (webpack)
+@nextcalc/web:build: - Environments: .env.local
+@nextcalc/web:build: ⚠ `cacheComponents` is enabled without a corresponding `partialPrefetching` option. Set `partialPrefetching` to either `true` or `false`.
+@nextcalc/web:build: 
+@nextcalc/web:build: The only reason to set `partialPrefetching` to `false` is if you're migrating an older Cache Components app. The initial release of Cache Components did not include Partial Prefetching. New projects should enable both Cache Components and Partial Prefetching.
+@nextcalc/web:build: 
+@nextcalc/web:build: Both Cache Components and Partial Prefetching will be enabled everywhere in the next major release, and the old configurations will be removed.
+@nextcalc/web:build: 
+@nextcalc/web:build: Learn more: https://nextjs.org/docs/app/guides/adopting-partial-prefetching
+@nextcalc/web:build: ✓ Running next.config.ts took 251ms
+@nextcalc/web:build: - Cache Components enabled
+@nextcalc/web:build: - Experiments (use with caution):
+@nextcalc/web:build:   · clientTraceMetadata
+@nextcalc/web:build:   · optimizePackageImports
+@nextcalc/web:build: 
+@nextcalc/web:build:   Creating an optimized production build ...
+@nextcalc/web:build:  ✓ (serwist) Bundling the service worker script with the URL '/sw.js' and the scope '/'...
+@nextcalc/web:build: ✓ Compiled successfully in 63s
+@nextcalc/web:build:   Running TypeScript ...
+@nextcalc/web:build:   Finished TypeScript in 1586ms ...
+@nextcalc/web:build:   Collecting page data using 23 workers ...
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:37:31.389Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:37:31.408Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:37:31.583Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:37:31.608Z","service":"nextcalc-api"}
+@nextcalc/web:build:   Generating static pages using 23 workers (0/553) ...
+@nextcalc/web:build: Error: Route "/[locale]/algorithms/mst": Next.js encountered the unstable value `new Date()` while prerendering.
+@nextcalc/web:build: 
+@nextcalc/web:build: This value can change between renders, so it must be either prerendered or computed later.
+@nextcalc/web:build: 
+@nextcalc/web:build: Ways to fix this:
+@nextcalc/web:build:   - [dynamic] Render at request time by adding a dynamic data access (e.g. `await connection()`) before this call
+@nextcalc/web:build:   - [cache] Prerender and cache the value with `"use cache"`
+@nextcalc/web:build:   - [client] Render the value on the client with `"use client"`
+@nextcalc/web:build:   - [measure] If the value is for telemetry, use a timing API such as `performance.now()`
+@nextcalc/web:build: 
+@nextcalc/web:build: Learn more: https://nextjs.org/docs/messages/blocking-prerender-current-time
+@nextcalc/web:build:     at <unknown> (webpack://nextcalc/web/i18n/request.ts:39:10)
+@nextcalc/web:build:   37 |     // dev "now wasn't provided" warning). Relative times are frozen at page
+@nextcalc/web:build:   38 |     // load, matching the prior hand-rolled behaviour.
+@nextcalc/web:build: > 39 |     now: new Date(),
+@nextcalc/web:build:      |          ^
+@nextcalc/web:build:   40 |   };
+@nextcalc/web:build:   41 | });
+@nextcalc/web:build:   42 |
+@nextcalc/web:build: To get a more detailed stack trace and pinpoint the issue, try one of the following:
+@nextcalc/web:build:   - Start the app in development mode by running `next dev`, then open "/[locale]/algorithms/mst" in your browser to investigate the error.
+@nextcalc/web:build:   - Rerun the production build with `next build --debug-prerender` to generate better stack traces.
+@nextcalc/web:build: Error occurred prerendering page "/en/algorithms/mst". Read more: https://nextjs.org/docs/messages/prerender-error
+@nextcalc/web:build: Export encountered an error on /[locale]/algorithms/mst/page: /en/algorithms/mst, exiting the build.
+@nextcalc/web:build: Error: Route "/[locale]/algorithms/quantum": Next.js encountered the unstable value `new Date()` while prerendering.
+@nextcalc/web:build: 
+@nextcalc/web:build: This value can change between renders, so it must be either prerendered or computed later.
+@nextcalc/web:build: 
+@nextcalc/web:build: Ways to fix this:
+@nextcalc/web:build:   - [dynamic] Render at request time by adding a dynamic data access (e.g. `await connection()`) before this call
+@nextcalc/web:build:   - [cache] Prerender and cache the value with `"use cache"`
+@nextcalc/web:build:   - [client] Render the value on the client with `"use client"`
+@nextcalc/web:build:   - [measure] If the value is for telemetry, use a timing API such as `performance.now()`
+@nextcalc/web:build: 
+@nextcalc/web:build: Learn more: https://nextjs.org/docs/messages/blocking-prerender-current-time
+@nextcalc/web:build:     at <unknown> (webpack://nextcalc/web/i18n/request.ts:39:10)
+@nextcalc/web:build:   37 |     // dev "now wasn't provided" warning). Relative times are frozen at page
+@nextcalc/web:build:   38 |     // load, matching the prior hand-rolled behaviour.
+@nextcalc/web:build: > 39 |     now: new Date(),
+@nextcalc/web:build:      |          ^
+@nextcalc/web:build:   40 |   };
+@nextcalc/web:build:   41 | });
+@nextcalc/web:build:   42 |
+@nextcalc/web:build: To get a more detailed stack trace and pinpoint the issue, try one of the following:
+@nextcalc/web:build:   - Start the app in development mode by running `next dev`, then open "/[locale]/algorithms/quantum" in your browser to investigate the error.
+@nextcalc/web:build:   - Rerun the production build with `next build --debug-prerender` to generate better stack traces.
+@nextcalc/web:build: Error occurred prerendering page "/uk/algorithms/quantum". Read more: https://nextjs.org/docs/messages/prerender-error
+@nextcalc/web:build: Export encountered an error on /[locale]/algorithms/quantum/page: /uk/algorithms/quantum, exiting the build.
+@nextcalc/web:build: ⨯ Next.js build worker exited with code: 1 and signal: null
+@nextcalc/web:build: [ELIFECYCLE] Command failed with exit code 1.
+@nextcalc/web#build:  ERROR  command (apps\web) <pnpm home>\package-manager-store\v11\links\@\pnpm\12.22.0\45b58419e9af97f6b63c4235ece5dd1e14ce36ea2f10b38d52d4111bba7662d2\node_modules\pnpm\pnpm.exe run build exited (1)
+
+ Tasks:    1 successful, 2 total
+Cached:    0 cached, 2 total
+  Time:    1m12.266s 
+Failed:    @nextcalc/web#build
+
+ ERROR  run failed: command  exited (1)

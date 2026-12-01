@@ -1,0 +1,192 @@
+/**
+ * SPIKE 5 (temporary, untracked). A: what an ordinary client navigation alone keeps in the
+ * document when app/[locale]/layout.tsx owns <html>. B: the locale switch as a document
+ * navigation (window.location.assign). Reports values through console.log and annotations;
+ * asserts only that the URL changed.
+ */
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { en, mainNav, toolsMenuItem } from './nav-locators';
+
+type Snapshot = {
+  url: string;
+  lang: string | null;
+  htmlCount: number;
+  mainContentCount: number;
+  mainCount: number;
+  mainDisplayNone: number;
+  mainHiddenSubtree: number;
+  dataTheme: string | null;
+  headScriptCount: number;
+  headInlineThemeScripts: number;
+  headThemeInit: number;
+  headThemeColorSync: number;
+  densityCount: number;
+  densityVisible: number;
+  duplicateIds: Array<[string, number]>;
+  windowMarker: unknown;
+  violations: unknown[];
+};
+
+async function snapshot(page: Page): Promise<Snapshot> {
+  return page.evaluate(() => {
+    const isHidden = (el: Element): boolean => {
+      for (let n: Element | null = el; n !== null; n = n.parentElement) {
+        if (n.hasAttribute('hidden')) return true;
+        if (getComputedStyle(n).display === 'none') return true;
+      }
+      return false;
+    };
+    const mains = Array.from(document.querySelectorAll('main'));
+    const head = document.head;
+    const headScripts = head === null ? [] : Array.from(head.querySelectorAll('script'));
+    const inline = headScripts.filter((s) => !s.src);
+    const text = (s: Element) => s.textContent ?? '';
+    const density = Array.from(document.querySelectorAll('[data-density]'));
+    const idCounts = new Map<string, number>();
+    for (const el of Array.from(document.querySelectorAll('[id]'))) {
+      idCounts.set(el.id, (idCounts.get(el.id) ?? 0) + 1);
+    }
+    const duplicateIds = Array.from(idCounts.entries())
+      .filter(([, n]) => n > 1)
+      .slice(0, 30);
+    const w: Record<string, unknown> = Object(window);
+    return {
+      url: location.pathname,
+      lang: document.documentElement.getAttribute('lang'),
+      htmlCount: document.querySelectorAll('html').length,
+      mainContentCount: document.querySelectorAll('#main-content').length,
+      mainCount: mains.length,
+      mainDisplayNone: mains.filter((m) => getComputedStyle(m).display === 'none').length,
+      mainHiddenSubtree: mains.filter(isHidden).length,
+      dataTheme: document.documentElement.getAttribute('data-theme'),
+      headScriptCount: headScripts.length,
+      headInlineThemeScripts: inline.filter((s) => text(s).includes('data-theme')).length,
+      headThemeInit: inline.filter((s) => text(s).includes('document.cookie')).length,
+      headThemeColorSync: inline.filter((s) => text(s).includes('meta[name="theme-color"]'))
+        .length,
+      densityCount: density.length,
+      densityVisible: density.filter((d) => d.checkVisibility()).length,
+      duplicateIds,
+      windowMarker: w['__spike5Marker'],
+      violations: Array.isArray(w['__spike5Csp']) ? w['__spike5Csp'] : [],
+    };
+  });
+}
+
+function report(label: string, value: unknown): void {
+  const text = JSON.stringify(value);
+  console.log(`SPIKE5 ${label} ${text}`);
+  test.info().annotations.push({ type: label, description: text });
+}
+
+type Collected = { pageErrors: string[]; consoleErrors: string[] };
+
+async function instrument(page: Page): Promise<Collected> {
+  await page.addInitScript(() => {
+    const w: Record<string, unknown> = Object(window);
+    const list: unknown[] = [];
+    w['__spike5Csp'] = list;
+    document.addEventListener('securitypolicyviolation', (e) => {
+      list.push({
+        directive: e.violatedDirective,
+        blocked: e.blockedURI,
+        sample: e.sample,
+        source: e.sourceFile,
+      });
+    });
+  });
+  const collected: Collected = { pageErrors: [], consoleErrors: [] };
+  page.on('pageerror', (err) => collected.pageErrors.push(String(err.message).slice(0, 400)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') collected.consoleErrors.push(msg.text().slice(0, 400));
+  });
+  return collected;
+}
+
+async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(1_000);
+}
+
+async function setMarker(page: Page, value: string): Promise<void> {
+  await page.evaluate((v) => {
+    const w: Record<string, unknown> = Object(window);
+    w['__spike5Marker'] = v;
+  }, value);
+}
+
+async function pickLocale(page: Page, from: string, to: string, url: RegExp): Promise<void> {
+  const trigger = page.getByRole('button', { name: new RegExp(`^Language: ${from}$`) });
+  await expect(async () => {
+    await trigger.click();
+    await expect(page.getByRole('menuitem', { name: to })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByRole('menuitem', { name: to }).click();
+  await page.waitForURL(url);
+  await settle(page);
+}
+
+test('spike5 A: ordinary client navigation alone', async ({ page }) => {
+  test.setTimeout(120_000);
+  const collected = await instrument(page);
+
+  await page.goto('/en/matrix');
+  await expect(page.locator('#main-content')).toBeVisible();
+  await settle(page);
+  report('A-matrix-load', await snapshot(page));
+
+  await setMarker(page, 'soft-1');
+  await expect(mainNav(page)).toBeVisible();
+  await (await toolsMenuItem(page, en.nav.solver)).click();
+  await page.waitForURL(/\/en\/solver$/);
+  await settle(page);
+  report('A-solver', await snapshot(page));
+  expect(new URL(page.url()).pathname).toBe('/en/solver');
+
+  await (await toolsMenuItem(page, en.nav.plot)).click();
+  await page.waitForURL(/\/en\/plot$/);
+  await settle(page);
+  report('A-plot', await snapshot(page));
+  expect(new URL(page.url()).pathname).toBe('/en/plot');
+
+  await page.goBack();
+  await page.waitForURL(/\/en\/solver$/);
+  await settle(page);
+  report('A-back', await snapshot(page));
+  report('A-errors', collected);
+  expect(new URL(page.url()).pathname).toBe('/en/solver');
+});
+
+async function localeRound(page: Page, prefix: string): Promise<void> {
+  const collected = await instrument(page);
+  await page.goto('/en/matrix');
+  await expect(page.locator('#main-content')).toBeVisible();
+  await settle(page);
+  report(`${prefix}-before`, await snapshot(page));
+
+  await setMarker(page, 'kept');
+  await pickLocale(page, 'English', 'Deutsch', /\/de\/matrix$/);
+  report(`${prefix}-after-de`, await snapshot(page));
+  report(`${prefix}-errors-after-de`, structuredClone(collected));
+  expect(new URL(page.url()).pathname).toBe('/de/matrix');
+
+  await setMarker(page, 'kept-2');
+  await pickLocale(page, 'Deutsch', 'English', /\/en\/matrix$/);
+  report(`${prefix}-after-en`, await snapshot(page));
+  report(`${prefix}-errors-final`, collected);
+  expect(new URL(page.url()).pathname).toBe('/en/matrix');
+}
+
+test('spike5 B: locale switch as a document navigation', async ({ page, browser, baseURL }) => {
+  test.setTimeout(180_000);
+  await localeRound(page, 'B');
+
+  const origin = baseURL ?? 'http://localhost:3005';
+  const dark: BrowserContext = await browser.newContext({ baseURL: origin });
+  try {
+    await dark.addCookies([{ name: 'theme', value: 'dark', url: origin }]);
+    await localeRound(await dark.newPage(), 'Bdark');
+  } finally {
+    await dark.close();
+  }
+});

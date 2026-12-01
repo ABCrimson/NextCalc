@@ -1,0 +1,28 @@
+// Counts route-table markers per route pattern in a next build log.
+// A top-level line carries its own marker; a group header (no marker) takes the marker of its first child line.
+import { readFileSync } from 'node:fs';
+
+const lines = readFileSync(process.argv[2], 'utf8').split(/\r?\n/).map((l) => l.replace(/^@nextcalc\/web:build: /, ''));
+const start = lines.findIndex((l) => l.startsWith('Route (app)'));
+const counts = {};
+const patterns = [];
+let pendingGroup = null;
+for (let i = start + 1; i < lines.length; i++) {
+  const l = lines[i];
+  if (l.trim() === '' && patterns.length > 0) break;
+  const top = l.match(/^[┌├└] (.) (\/\S*)/);
+  const group = l.match(/^[┌├└]\s{3}(\/\S*)/);
+  const child = l.match(/^│ [├└] (.) /);
+  if (group) {
+    pendingGroup = group[1];
+  } else if (top) {
+    patterns.push([top[2], top[1]]);
+    counts[top[1]] = (counts[top[1]] ?? 0) + 1;
+  } else if (child && pendingGroup) {
+    patterns.push([pendingGroup, child[1]]);
+    counts[child[1]] = (counts[child[1]] ?? 0) + 1;
+    pendingGroup = null;
+  }
+}
+console.log('patterns', patterns.length, JSON.stringify(counts));
+if (process.argv[3]) for (const [p, m] of patterns) if (m !== 'ƒ') console.log(m, p);

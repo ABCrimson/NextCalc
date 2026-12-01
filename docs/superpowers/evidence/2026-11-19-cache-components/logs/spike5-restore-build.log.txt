@@ -1,0 +1,115 @@
+
+   • turbo 2.11.14-canary.2
+   • Packages in scope: @nextcalc/contracts, @nextcalc/database, @nextcalc/graphql, @nextcalc/math-engine, @nextcalc/plot-engine, @nextcalc/tsconfig, @nextcalc/web
+   • Running build in 7 packages
+   • Remote caching disabled
+
+@nextcalc/web:typecheck: cache bypass, force executing fcfebcc4c270d760
+@nextcalc/web:typecheck: $ next typegen && tsc --noEmit
+@nextcalc/web:typecheck: [@serwist/next] WARNING: You are using '@serwist/next' with `next dev --turbopack`, but Serwist doesn't support Turbopack at the moment. It is recommended that you set `disable` to `process.env.NODE_ENV !== "production"`. Follow https://github.com/serwist/serwist/issues/54 for progress on Serwist + Turbopack. You can also suppress this warning by setting SERWIST_SUPPRESS_TURBOPACK_WARNING=1.
+@nextcalc/web:typecheck: Generating route types...
+@nextcalc/web:typecheck: ✓ Types generated successfully
+@nextcalc/web:build: cache bypass, force executing 1ad977b8eda7c298
+@nextcalc/web:build: $ next build --webpack
+@nextcalc/web:build: ▲ Next.js 16.5.0-canary.56 (webpack)
+@nextcalc/web:build: - Environments: .env.local
+@nextcalc/web:build: ⚠ `experimental.useCache` is deprecated. Please use the top-level `cacheComponents` option instead in next.config.ts.
+@nextcalc/web:build: ✓ Running next.config.ts took 243ms
+@nextcalc/web:build: - Experiments (use with caution):
+@nextcalc/web:build:   · clientTraceMetadata
+@nextcalc/web:build:   · optimizePackageImports
+@nextcalc/web:build:   ✓ useCache
+@nextcalc/web:build: 
+@nextcalc/web:build:   Creating an optimized production build ...
+@nextcalc/web:build:  ✓ (serwist) Bundling the service worker script with the URL '/sw.js' and the scope '/'...
+@nextcalc/web:build: ✓ Compiled successfully in 62s
+@nextcalc/web:build:   Running TypeScript ...
+@nextcalc/web:build:   Finished TypeScript in 1494ms ...
+@nextcalc/web:build:   Collecting page data using 23 workers ...
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T20:59:54.149Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T20:59:54.178Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T20:59:54.370Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T20:59:54.390Z","service":"nextcalc-api"}
+@nextcalc/web:build:   Generating static pages using 23 workers (0/457) ...
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T20:59:54.821Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T20:59:54.856Z","service":"nextcalc-api"}
+@nextcalc/web:build:   Generating static pages using 23 workers (114/457) 
+@nextcalc/web:build:   Generating static pages using 23 workers (228/457) 
+@nextcalc/web:build:   Generating static pages using 23 workers (342/457) 
+@nextcalc/web:build: ✓ Generating static pages using 23 workers (457/457) in 6.6s
+@nextcalc/web:build:   Finalizing page optimization ...
+@nextcalc/web:build:   Collecting build traces ...
+@nextcalc/web:build: 
+@nextcalc/web:build: Route (app)
+@nextcalc/web:build: ┌ ƒ /_not-found
+@nextcalc/web:build: ├ ƒ /[locale]
+@nextcalc/web:build: ├ ƒ /[locale]/[...rest]
+@nextcalc/web:build: ├ ƒ /[locale]/~offline
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/astar
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/dijkstra
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/graph-traversal
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/meta-learning
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/mst
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/pagerank
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/quantum
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/transformers
+@nextcalc/web:build: ├ ƒ /[locale]/algorithms/zero-knowledge
+@nextcalc/web:build: ├ ƒ /[locale]/auth/signin
+@nextcalc/web:build: ├ ƒ /[locale]/chaos
+@nextcalc/web:build: ├ ƒ /[locale]/complex
+@nextcalc/web:build: ├ ƒ /[locale]/formulas
+@nextcalc/web:build: ├ ƒ /[locale]/forum
+@nextcalc/web:build: ├ ƒ /[locale]/forum/[id]
+@nextcalc/web:build: ├ ƒ /[locale]/forum/new
+@nextcalc/web:build: ├ ƒ /[locale]/forum/user/[id]
+@nextcalc/web:build: ├ ƒ /[locale]/fourier
+@nextcalc/web:build: ├ ƒ /[locale]/game-theory
+@nextcalc/web:build: ├ ƒ /[locale]/gpu-lab
+@nextcalc/web:build: ├ ƒ /[locale]/graphs-full
+@nextcalc/web:build: ├ ƒ /[locale]/learn
+@nextcalc/web:build: ├ ƒ /[locale]/learn/[topic]
+@nextcalc/web:build: ├ ƒ /[locale]/matrix
+@nextcalc/web:build: ├ ƒ /[locale]/ml-algorithms
+@nextcalc/web:build: ├ ● /[locale]/opengraph-image/[__metadata_id__]
+@nextcalc/web:build: ├ ƒ /[locale]/pde
+@nextcalc/web:build: ├ ƒ /[locale]/pde/3d
+@nextcalc/web:build: ├ ƒ /[locale]/plot
+@nextcalc/web:build: ├ ƒ /[locale]/practice
+@nextcalc/web:build: ├ ƒ /[locale]/problems
+@nextcalc/web:build: ├ ƒ /[locale]/problems/[id]
+@nextcalc/web:build: ├ ƒ /[locale]/problems/number-theory
+@nextcalc/web:build: ├ ƒ /[locale]/profile
+@nextcalc/web:build: ├ ƒ /[locale]/settings
+@nextcalc/web:build: ├ ƒ /[locale]/share/[code]
+@nextcalc/web:build: ├ ƒ /[locale]/solver
+@nextcalc/web:build: ├ ƒ /[locale]/solver/ode
+@nextcalc/web:build: ├ ƒ /[locale]/stats
+@nextcalc/web:build: ├ ƒ /[locale]/symbolic
+@nextcalc/web:build: ├ ƒ /[locale]/symbolic/taylor
+@nextcalc/web:build: ├ ƒ /[locale]/templates
+@nextcalc/web:build: ├ ƒ /[locale]/units
+@nextcalc/web:build: ├ ƒ /[locale]/worksheet
+@nextcalc/web:build: ├ ƒ /[locale]/worksheets
+@nextcalc/web:build: ├ ƒ /api/auth/[...nextauth]
+@nextcalc/web:build: ├ ƒ /api/graphql
+@nextcalc/web:build: ├ ƒ /api/graphql/stream
+@nextcalc/web:build: ├ ƒ /api/health
+@nextcalc/web:build: ├ ƒ /api/worksheets
+@nextcalc/web:build: ├ ƒ /api/worksheets/[id]
+@nextcalc/web:build: ├ ○ /manifest.webmanifest
+@nextcalc/web:build: ├ ○ /robots.txt
+@nextcalc/web:build: └ ○ /sitemap.xml
+@nextcalc/web:build: 
+@nextcalc/web:build: 
+@nextcalc/web:build: ƒ Proxy (Middleware)
+@nextcalc/web:build: 
+@nextcalc/web:build: ○  (Static)   prerendered as static content
+@nextcalc/web:build: ●  (SSG)      prerendered as static HTML (uses generateStaticParams)
+@nextcalc/web:build: ƒ  (Dynamic)  server-rendered on demand
+@nextcalc/web:build: 
+
+ Tasks:    2 successful, 2 total
+Cached:    0 cached, 2 total
+  Time:    1m18.601s 
+

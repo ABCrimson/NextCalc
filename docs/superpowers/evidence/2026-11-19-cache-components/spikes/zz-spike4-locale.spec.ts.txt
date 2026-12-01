@@ -1,0 +1,133 @@
+/**
+ * SPIKE 4 (temporary, untracked; removed by the restore). Measures the soft locale switch when the
+ * segment that owns <html> is app/[locale]/layout.tsx, then one ordinary client navigation.
+ * Reports values through console.log and annotations; asserts only that the URL changed.
+ */
+import { expect, type Page, test } from '@playwright/test';
+import { en, mainNav, toolsMenuItem } from './nav-locators';
+
+type Snapshot = {
+  url: string;
+  lang: string | null;
+  htmlCount: number;
+  mainContentCount: number;
+  mainCount: number;
+  hiddenMainSubtrees: number;
+  mainContentDisplays: string[];
+  dataTheme: string | null;
+  headScriptCount: number;
+  headInlineScripts: string[];
+  windowMarker: unknown;
+  violations: unknown[];
+};
+
+async function snapshot(page: Page): Promise<Snapshot> {
+  return page.evaluate(() => {
+    const isHidden = (el: Element): boolean => {
+      for (let n: Element | null = el; n !== null; n = n.parentElement) {
+        if (n.hasAttribute('hidden')) return true;
+        if (getComputedStyle(n).display === 'none') return true;
+      }
+      return false;
+    };
+    const mains = Array.from(document.querySelectorAll('main'));
+    const head = document.head;
+    const headScripts = head === null ? [] : Array.from(head.querySelectorAll('script'));
+    const w: Record<string, unknown> = Object(window);
+    return {
+      url: location.pathname,
+      lang: document.documentElement.getAttribute('lang'),
+      htmlCount: document.querySelectorAll('html').length,
+      mainContentCount: document.querySelectorAll('#main-content').length,
+      mainCount: mains.length,
+      hiddenMainSubtrees: mains.filter(isHidden).length,
+      mainContentDisplays: Array.from(document.querySelectorAll('main#main-content')).map(
+        (m) => `${getComputedStyle(m).display}${isHidden(m) ? ' (hidden subtree)' : ''}`,
+      ),
+      dataTheme: document.documentElement.getAttribute('data-theme'),
+      headScriptCount: headScripts.length,
+      headInlineScripts: headScripts
+        .filter((s) => !s.src)
+        .map((s) => `${s.type || 'js'}:${(s.textContent ?? '').slice(0, 50)}`),
+      windowMarker: w['__spike4Marker'],
+      violations: Array.isArray(w['__spike4Csp']) ? w['__spike4Csp'] : [],
+    };
+  });
+}
+
+function report(label: string, value: unknown): void {
+  const text = JSON.stringify(value);
+  console.log(`SPIKE4 ${label} ${text}`);
+  test.info().annotations.push({ type: label, description: text });
+}
+
+test('spike4: soft locale switch and client navigation', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const w: Record<string, unknown> = Object(window);
+    const list: unknown[] = [];
+    w['__spike4Csp'] = list;
+    document.addEventListener('securitypolicyviolation', (e) => {
+      list.push({
+        directive: e.violatedDirective,
+        blocked: e.blockedURI,
+        sample: e.sample,
+        source: e.sourceFile,
+      });
+    });
+  });
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(String(err.message).slice(0, 300)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 300));
+  });
+
+  await page.goto('/en/matrix');
+  await expect(page.locator('#main-content')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => {
+    const w: Record<string, unknown> = Object(window);
+    w['__spike4Marker'] = 'kept';
+  });
+  report('before-de', await snapshot(page));
+
+  const trigger = page.getByRole('button', { name: /^Language: English$/ });
+  await expect(async () => {
+    await trigger.click();
+    await expect(page.getByRole('menuitem', { name: 'Deutsch' })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByRole('menuitem', { name: 'Deutsch' }).click();
+  await page.waitForURL(/\/de\/matrix$/);
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(1_000);
+  report('after-de', await snapshot(page));
+  report('errors-after-de', { pageErrors: [...pageErrors], consoleErrors: [...consoleErrors] });
+  expect(new URL(page.url()).pathname).toBe('/de/matrix');
+
+  const triggerDe = page.getByRole('button', { name: /^Language: Deutsch$/ });
+  await expect(async () => {
+    await triggerDe.click();
+    await expect(page.getByRole('menuitem', { name: 'English' })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByRole('menuitem', { name: 'English' }).click();
+  await page.waitForURL(/\/en\/matrix$/);
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(1_000);
+  report('after-en', await snapshot(page));
+  expect(new URL(page.url()).pathname).toBe('/en/matrix');
+
+  await page.evaluate(() => {
+    const w: Record<string, unknown> = Object(window);
+    w['__spike4Marker'] = 'kept-2';
+  });
+  await expect(mainNav(page)).toBeVisible();
+  const solver = await toolsMenuItem(page, en.nav.solver);
+  await solver.click();
+  await page.waitForURL(/\/en\/solver$/);
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(1_000);
+  report('after-solver', await snapshot(page));
+  report('errors-final', { pageErrors, consoleErrors });
+  expect(new URL(page.url()).pathname).toBe('/en/solver');
+});

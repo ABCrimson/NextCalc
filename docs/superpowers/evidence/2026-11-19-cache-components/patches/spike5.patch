@@ -1,0 +1,999 @@
+diff --git a/apps/web/app/[locale]/complex/page.tsx b/apps/web/app/[locale]/complex/page.tsx
+index 8a8e468..d3d593e 100644
+--- a/apps/web/app/[locale]/complex/page.tsx
++++ b/apps/web/app/[locale]/complex/page.tsx
+@@ -1,5 +1,5 @@
+ import type { Metadata } from 'next';
+-import { getTranslations, setRequestLocale } from 'next-intl/server';
++import { getTranslations } from 'next-intl/server';
+ import { localeFromParams } from '@/app/[locale]/locale-params';
+ import { ComplexPanel } from '@/components/calculator/complex-panel';
+ 
+@@ -15,8 +15,8 @@ export async function generateMetadata({
+ }
+ 
+ export default async function ComplexPage({ params }: { params: Promise<{ locale: string }> }) {
+-  const locale = await localeFromParams(params);
+-  setRequestLocale(locale);
++  // An unknown locale segment 404s (the root layout and i18n/request.ts check it too).
++  await localeFromParams(params);
+   const t = await getTranslations('complex');
+   return (
+     <div className="relative min-h-screen">
+diff --git a/apps/web/app/[locale]/forum/[id]/page.tsx b/apps/web/app/[locale]/forum/[id]/page.tsx
+index d7adb23..fa204db 100644
+--- a/apps/web/app/[locale]/forum/[id]/page.tsx
++++ b/apps/web/app/[locale]/forum/[id]/page.tsx
+@@ -1,5 +1,6 @@
+ import { prisma } from '@nextcalc/database';
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { notFound } from 'next/navigation';
+ import { getTranslations } from 'next-intl/server';
+ import { cache } from 'react';
+@@ -10,6 +11,8 @@ import { PostDetailClient } from './post-detail-client';
+  * result. Returns null for a missing or soft-deleted post.
+  */
+ const getPost = cache(async (id: string) => {
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const post = await prisma.forumPost.findUnique({
+     where: { id },
+     select: { title: true, content: true, deletedAt: true },
+diff --git a/apps/web/app/[locale]/forum/new/page.tsx b/apps/web/app/[locale]/forum/new/page.tsx
+index 7aa8f9b..0204d1e 100644
+--- a/apps/web/app/[locale]/forum/new/page.tsx
++++ b/apps/web/app/[locale]/forum/new/page.tsx
+@@ -1,4 +1,5 @@
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { getTranslations } from 'next-intl/server';
+ import { localeFromParams } from '@/app/[locale]/locale-params';
+ import { auth } from '@/auth';
+@@ -29,6 +30,8 @@ export async function generateMetadata({
+  */
+ export default async function NewPostPage({ params }: { params: Promise<{ locale: string }> }) {
+   const locale = await localeFromParams(params);
++  // io() first: auth() may mint a random CSRF token (next io.md:86-88).
++  await io();
+   const session = await auth();
+   if (!session?.user) {
+     redirect({
+diff --git a/apps/web/app/[locale]/forum/user/[id]/page.tsx b/apps/web/app/[locale]/forum/user/[id]/page.tsx
+index 37d6326..985c64b 100644
+--- a/apps/web/app/[locale]/forum/user/[id]/page.tsx
++++ b/apps/web/app/[locale]/forum/user/[id]/page.tsx
+@@ -1,5 +1,6 @@
+ import { prisma } from '@nextcalc/database';
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { notFound } from 'next/navigation';
+ import { getTranslations } from 'next-intl/server';
+ import { UserProfileClient } from './user-profile-client';
+@@ -24,6 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
+  */
+ export default async function UserProfilePage({ params }: { params: Promise<{ id: string }> }) {
+   const { id } = await params;
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const user = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+   if (!user) {
+     notFound();
+diff --git a/apps/web/app/[locale]/layout.tsx b/apps/web/app/[locale]/layout.tsx
+index a8b94fc..7f42879 100644
+--- a/apps/web/app/[locale]/layout.tsx
++++ b/apps/web/app/[locale]/layout.tsx
+@@ -1,17 +1,110 @@
+-import type { Metadata } from 'next';
++import { Analytics } from '@vercel/analytics/next';
++import { SpeedInsights } from '@vercel/speed-insights/next';
++import type { Metadata, Viewport } from 'next';
++import { io } from 'next/cache';
++import { cookies, headers } from 'next/headers';
+ import { notFound } from 'next/navigation';
+ import { hasLocale, NextIntlClientProvider } from 'next-intl';
+-import { getTranslations, setRequestLocale } from 'next-intl/server';
++import { getNow, getTranslations } from 'next-intl/server';
+ import type { ReactNode } from 'react';
+ import { Navigation } from '@/components/layout/navigation';
+ import { ApolloWrapper } from '@/components/providers/apollo-provider';
+ import { MotionProvider } from '@/components/providers/motion-provider';
+ import { AuthSessionProvider } from '@/components/providers/session-provider';
+ import { type Locale, routing } from '@/i18n/routing';
+-import { APP_URL, getJsonLd, OG_LOCALES } from './seo';
++import { STACK_VERSIONS } from '@/lib/stack-versions';
++import {
++  THEME_COLOR,
++  THEME_COOKIE,
++  themeColorSyncScript,
++  themeInitScript,
++} from '@/lib/theme-constants';
++import { fontVariableClasses } from '@/styles/fonts';
++import { APP_URL, getJsonLd, OG_LOCALES, TITLE_TEMPLATE } from './seo';
++import '../globals.css';
++
++// This is the root layout: there is no app/layout.tsx, so `[locale]` is a root
++// parameter and next-intl reads it from `next/root-params` in i18n/request.ts
++// (installed next/dist/docs/01-app/03-api-reference/04-functions/next-root-params.md).
++// Cache Components: this layout reads the theme cookie and the CSP nonce header
++// for <html> and the inline <head> scripts, so no route has a static shell.
++// `instant = false` marks it allowed to block; on the root layout it turns off
++// static-shell validation for the whole app (installed
++// next/dist/docs/01-app/03-api-reference/03-file-conventions/02-route-segment-config/instant.md).
++export const instant = false;
++export const ensureStatic = false;
++
++// Version strings come from STACK_VERSIONS (derived from package.json at build time).
++// They are user-facing via search results and social cards, so a hardcoded literal here
++// goes stale invisibly — this metadata claimed a Next.js version two minors behind what shipped.
++const REACT_LABEL = `React ${STACK_VERSIONS.react}`;
++const NEXT_LABEL = `Next.js ${STACK_VERSIONS.next}`;
++
++// Enhanced Metadata API with comprehensive SEO + PWA. `openGraph` is replaced per
++// locale in generateMetadata below, as the former nested [locale] layout did
++// (segment metadata merges shallowly, so its openGraph replaced this one).
++const BASE_METADATA: Metadata = {
++  metadataBase: new URL(APP_URL),
++  title: {
++    template: TITLE_TEMPLATE,
++    default: 'NextCalc Pro - Modern Scientific Calculator',
++  },
++  description: `Advanced scientific calculator powered by ${REACT_LABEL}, ${NEXT_LABEL}, with symbolic math, WASM-powered precision, and real-time calculations`,
++  keywords: [
++    'calculator',
++    'scientific calculator',
++    'math calculator',
++    'online calculator',
++    'WASM calculator',
++    'symbolic math',
++    'LaTeX',
++    'graphing calculator',
++    REACT_LABEL,
++    NEXT_LABEL,
++    'PWA',
++    'offline calculator',
++  ],
++  authors: [{ name: 'NextCalc Team' }],
++  creator: 'NextCalc Pro',
++  publisher: 'NextCalc Pro',
++  formatDetection: {
++    email: false,
++    address: false,
++    telephone: false,
++  },
++  twitter: {
++    card: 'summary_large_image',
++    title: 'NextCalc Pro - Modern Scientific Calculator',
++    description: `Advanced scientific calculator powered by ${REACT_LABEL} and ${NEXT_LABEL}`,
++  },
++  robots: {
++    index: true,
++    follow: true,
++    googleBot: {
++      index: true,
++      follow: true,
++      'max-video-preview': -1,
++      'max-image-preview': 'large',
++      'max-snippet': -1,
++    },
++  },
++  icons: {
++    icon: [
++      { url: '/favicon.ico', sizes: '16x16 32x32', type: 'image/x-icon' },
++      { url: '/icon.svg', type: 'image/svg+xml' },
++    ],
++    apple: '/apple-touch-icon.png',
++  },
++  appleWebApp: {
++    capable: true,
++    statusBarStyle: 'default',
++    title: 'NextCalc Pro',
++  },
++  applicationName: 'NextCalc Pro',
++};
+ 
+ /**
+- * Generate locale-specific metadata: og:locale and its alternates.
++ * Site metadata plus the locale-specific og:locale and its alternates.
+  */
+ export async function generateMetadata({
+   params,
+@@ -23,6 +116,7 @@ export async function generateMetadata({
+   const alternateLocale = routing.locales.filter((l) => l !== locale).map((l) => OG_LOCALES[l]);
+ 
+   return {
++    ...BASE_METADATA,
+     openGraph: {
+       locale: ogLocale,
+       alternateLocale,
+@@ -33,23 +127,53 @@ export async function generateMetadata({
+ }
+ 
+ /**
+- * Generate static params for all supported locales.
+- * This enables static rendering for each locale at build time.
++ * Viewport configuration. `themeColor` follows the in-app theme from the `theme`
++ * cookie; a `system` preference (no cookie) gets the OS-scheme pair until the
++ * inline script below resolves the theme and keeps the tags in step afterwards.
++ */
++export async function generateViewport(): Promise<Viewport> {
++  const cookieTheme = (await cookies()).get(THEME_COOKIE)?.value;
++  return {
++    width: 'device-width',
++    initialScale: 1,
++    maximumScale: 5,
++    userScalable: true,
++    themeColor:
++      cookieTheme === 'light' || cookieTheme === 'dark'
++        ? THEME_COLOR[cookieTheme]
++        : [
++            { media: '(prefers-color-scheme: light)', color: THEME_COLOR.light },
++            { media: '(prefers-color-scheme: dark)', color: THEME_COLOR.dark },
++          ],
++  };
++}
++
++/**
++ * Generate static params for all supported locales. With Cache Components every
++ * root parameter needs at least one value here or the build fails
++ * (next-root-params.md, "Root parameters and generateStaticParams").
+  */
+ export function generateStaticParams() {
+   return routing.locales.map((locale) => ({ locale }));
+ }
+ 
+ /**
+- * Locale-aware layout that wraps all pages under /[locale]/...
++ * Root layout for every page under /[locale]/...
+  *
+  * Responsibilities:
+- * - Resolves the locale from the URL segment
+- * - Loads translated messages for the current locale
++ * - Renders <html>, <head> and <body>
++ * - Rejects an unknown locale segment with a 404
+  * - Provides NextIntlClientProvider so useTranslations() works in client components
+  * - Wraps children with ApolloWrapper for GraphQL support
+  * - Renders the shared Navigation component
+  * - Injects JSON-LD structured data (see ./seo.ts) for SEO
++ *
++ * Reads the `theme` cookie server-side to set the initial `data-theme` and
++ * `color-scheme` on <html>, preventing a flash of the wrong theme. A `system`
++ * preference (the cookie is absent or `system`) is resolved by the inline
++ * theme-init script from `prefers-color-scheme` before first paint. The web
++ * app manifest link comes from `app/manifest.ts`. Every next/font variable class goes on <html>
++ * (spec 5.3), so the --font-* tokens resolve at :root; the CJK class is added only for ja or zh.
+  */
+ export default async function LocaleLayout({
+   children,
+@@ -64,34 +188,76 @@ export default async function LocaleLayout({
+   if (!hasLocale(routing.locales, locale)) {
+     notFound();
+   }
+-  setRequestLocale(locale);
++  const cookieStore = await cookies();
++  const themeCookie = cookieStore.get(THEME_COOKIE)?.value;
++  // 'system' and unknown values leave the theme to the inline script.
++  const serverTheme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : undefined;
++  // The enforced CSP only runs inline scripts that carry its per-request nonce.
++  const nonce = /'nonce-([^']+)'/.exec((await headers()).get('content-security-policy') ?? '')?.[1];
+   const t = await getTranslations('accessibility');
+   const jsonLd = getJsonLd(locale);
+ 
+   // No `messages` prop: in next-intl v4 NextIntlClientProvider rendered by a
+   // Server Component auto-inherits messages/locale/formats from i18n/request.ts.
++  // `now` is one server-side reference time per request (getNow() returns the
++  // same cached stamp server formatters use), so `useFormatter().relativeTime`
++  // resolves to the same baseline on the server and during hydration.
++  // io() first: getNow() reads the clock, and with Partial Prefetching the
++  // runtime prerender gets past this layout's cookies() (next io.md:86-88).
++  await io();
++  const now = await getNow();
+   return (
+-    <NextIntlClientProvider>
+-      {/* JSON-LD structured data for search engines */}
+-      <script
+-        type="application/ld+json"
+-        // biome-ignore lint/security/noDangerouslySetInnerHtml: static JSON-LD; server-generated typed object, never user input
+-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+-      />
+-      <a
+-        href="#main-content"
+-        className="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:top-4 focus-visible:left-4 focus-visible:z-[100] focus-visible:rounded-lg focus-visible:bg-primary focus-visible:px-4 focus-visible:py-2 focus-visible:text-primary-foreground focus-visible:shadow-overlay"
+-      >
+-        {t('skipToContent')}
+-      </a>
+-      <MotionProvider>
+-        <ApolloWrapper>
+-          <AuthSessionProvider>
+-            <Navigation />
+-            <main id="main-content">{children}</main>
+-          </AuthSessionProvider>
+-        </ApolloWrapper>
+-      </MotionProvider>
+-    </NextIntlClientProvider>
++    // <html lang> is the active locale: required for screen readers,
++    // hyphenation, translation tooling, and SEO.
++    <html
++      lang={locale}
++      className={fontVariableClasses(locale)}
++      suppressHydrationWarning
++      {...(serverTheme ? { 'data-theme': serverTheme, style: { colorScheme: serverTheme } } : {})}
++    >
++      <head>
++        {/* Theme initialization: paints the cookie's theme, or the OS scheme for a
++            `system` preference, before first render (see themeInitScript).
++            suppressHydrationWarning avoids browser-extension-induced mismatch. */}
++        <script
++          nonce={nonce}
++          suppressHydrationWarning
++          // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-init IIFE built from constants; no user input involved
++          dangerouslySetInnerHTML={{ __html: themeInitScript() }}
++        />
++        <script
++          nonce={nonce}
++          suppressHydrationWarning
++          // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-colour sync IIFE built from constants; no user input involved
++          dangerouslySetInnerHTML={{ __html: themeColorSyncScript() }}
++        />
++      </head>
++      <body className="antialiased" suppressHydrationWarning>
++        <NextIntlClientProvider now={now}>
++          {/* JSON-LD structured data for search engines */}
++          <script
++            type="application/ld+json"
++            // biome-ignore lint/security/noDangerouslySetInnerHtml: static JSON-LD; server-generated typed object, never user input
++            dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
++          />
++          <a
++            href="#main-content"
++            className="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:top-4 focus-visible:left-4 focus-visible:z-[100] focus-visible:rounded-lg focus-visible:bg-primary focus-visible:px-4 focus-visible:py-2 focus-visible:text-primary-foreground focus-visible:shadow-overlay"
++          >
++            {t('skipToContent')}
++          </a>
++          <MotionProvider>
++            <ApolloWrapper>
++              <AuthSessionProvider>
++                <Navigation />
++                <main id="main-content">{children}</main>
++              </AuthSessionProvider>
++            </ApolloWrapper>
++          </MotionProvider>
++        </NextIntlClientProvider>
++        <Analytics />
++        <SpeedInsights />
++      </body>
++    </html>
+   );
+ }
+diff --git a/apps/web/app/[locale]/learn/[topic]/page.tsx b/apps/web/app/[locale]/learn/[topic]/page.tsx
+index 404da9b..bd08f44 100644
+--- a/apps/web/app/[locale]/learn/[topic]/page.tsx
++++ b/apps/web/app/[locale]/learn/[topic]/page.tsx
+@@ -3,8 +3,9 @@ import { type Definition, getDefinitionsByTopic, MathTopic } from '@nextcalc/mat
+ import { getProblemsByTopic, type Problem } from '@nextcalc/math-engine/problems';
+ import { ArrowLeft, BookOpen, Code, Puzzle } from 'lucide-react';
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { notFound } from 'next/navigation';
+-import { getTranslations, setRequestLocale } from 'next-intl/server';
++import { getTranslations } from 'next-intl/server';
+ import { localeFromParams } from '@/app/[locale]/locale-params';
+ import { auth } from '@/auth';
+ import { Badge } from '@/components/ui/badge';
+@@ -85,8 +86,6 @@ export default async function TopicPage({
+   params: Promise<{ locale: string; topic: string }>;
+ }) {
+   const { topic: topicSlug } = await params;
+-  const locale = await localeFromParams(params);
+-  setRequestLocale(locale);
+   const t = await getTranslations('learn');
+   const topic = getTopicBySlug(topicSlug)?.topic;
+ 
+@@ -98,6 +97,8 @@ export default async function TopicPage({
+ 
+   // Fetch user's bookmarked definition IDs
+   let bookmarkedIds: string[] = [];
++  // io() first: auth() may mint a random CSRF token and Prisma may open a database socket (next io.md:86-88).
++  await io();
+   const session = await auth();
+   if (session?.user?.id) {
+     const userProgress = await prisma.userProgress.findUnique({
+diff --git a/apps/web/app/[locale]/learn/page.tsx b/apps/web/app/[locale]/learn/page.tsx
+index bb2cbf3..867f585 100644
+--- a/apps/web/app/[locale]/learn/page.tsx
++++ b/apps/web/app/[locale]/learn/page.tsx
+@@ -1,6 +1,6 @@
+ import { getAllTopics, getDefinitionCountByTopic } from '@nextcalc/math-engine/knowledge';
+ import type { Metadata } from 'next';
+-import { getTranslations, setRequestLocale } from 'next-intl/server';
++import { getTranslations } from 'next-intl/server';
+ import { localeFromParams } from '@/app/[locale]/locale-params';
+ import { LearnContent } from './learn-content';
+ 
+@@ -53,14 +53,12 @@ async function getLearnPageData() {
+ /**
+  * LearnPage — thin server component.
+  *
+- * Pins the request locale so the route stays statically renderable.
+- *
+  * Delegates data fetching to a cached helper, then passes the serialized
+  * data to the client component.
+  */
+ export default async function LearnPage({ params }: { params: Promise<{ locale: string }> }) {
+-  const locale = await localeFromParams(params);
+-  setRequestLocale(locale);
++  // An unknown locale segment 404s (the root layout and i18n/request.ts check it too).
++  await localeFromParams(params);
+   const { topics, definitionCounts } = await getLearnPageData();
+   return <LearnContent topics={topics} definitionCounts={definitionCounts} />;
+ }
+diff --git a/apps/web/app/[locale]/page.tsx b/apps/web/app/[locale]/page.tsx
+index 3b1a255..7263c28 100644
+--- a/apps/web/app/[locale]/page.tsx
++++ b/apps/web/app/[locale]/page.tsx
+@@ -1,5 +1,5 @@
+ import type { Metadata } from 'next';
+-import { getTranslations, setRequestLocale } from 'next-intl/server';
++import { getTranslations } from 'next-intl/server';
+ import type { CSSProperties } from 'react';
+ import { Link } from '@/i18n/navigation';
+ import { type NavHref, navRoute } from '@/lib/nav/routes';
+@@ -106,8 +106,8 @@ export async function generateMetadata({
+ }
+ 
+ export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
+-  const locale = await localeFromParams(params);
+-  setRequestLocale(locale);
++  // An unknown locale segment 404s (the root layout and i18n/request.ts check it too).
++  await localeFromParams(params);
+   const [t, tf] = await Promise.all([getTranslations(), getTranslations('home.feature')]);
+ 
+   return (
+diff --git a/apps/web/app/[locale]/problems/[id]/resolve-problem.ts b/apps/web/app/[locale]/problems/[id]/resolve-problem.ts
+index 0c710fa..2ca29cb 100644
+--- a/apps/web/app/[locale]/problems/[id]/resolve-problem.ts
++++ b/apps/web/app/[locale]/problems/[id]/resolve-problem.ts
+@@ -15,6 +15,7 @@ import {
+   type Problem,
+   ProblemType,
+ } from '@nextcalc/math-engine/problems';
++import { io } from 'next/cache';
+ import { cache } from 'react';
+ import { ProblemManager } from '@/lib/cms/problem-manager';
+ 
+@@ -118,6 +119,8 @@ export function toSolverProblem(row: DbProblemRow): Problem {
+  * the result through React `cache`.
+  */
+ export const resolveProblem = cache(async (param: string): Promise<ResolvedProblem | null> => {
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const row =
+     (await ProblemManager.getProblemBySlug(param)) ?? (await ProblemManager.getProblemById(param));
+   if (row) {
+diff --git a/apps/web/app/[locale]/problems/page.tsx b/apps/web/app/[locale]/problems/page.tsx
+index f6f6213..9bbc1b5 100644
+--- a/apps/web/app/[locale]/problems/page.tsx
++++ b/apps/web/app/[locale]/problems/page.tsx
+@@ -14,6 +14,7 @@
+  * ProblemBrowser with appropriate fallbacks.
+  */
+ 
++import { io } from 'next/cache';
+ import { getTranslations } from 'next-intl/server';
+ import type { DifficultyLevel } from '@/components/ui/difficulty-badge';
+ import type { MathTopic } from '@/components/ui/topic-tag';
+@@ -147,6 +148,8 @@ export default async function ProblemsPage({
+   const page = parsePage(params['page']);
+   const filters = parseProblemsFilters(params);
+ 
++  // io() first: the first query may open a database socket with a random key (next io.md:86-88).
++  await io();
+   const [result, stats, t, tCommon] = await Promise.all([
+     fetchProblemsPage(filters, page),
+     ProblemManager.getCatalogueStats(),
+diff --git a/apps/web/app/[locale]/worksheets/page.tsx b/apps/web/app/[locale]/worksheets/page.tsx
+index 8a64d20..3d5d7df 100644
+--- a/apps/web/app/[locale]/worksheets/page.tsx
++++ b/apps/web/app/[locale]/worksheets/page.tsx
+@@ -1,4 +1,5 @@
+ import type { Metadata } from 'next';
++import { io } from 'next/cache';
+ import { auth } from '@/auth';
+ import { listWorksheets } from '@/lib/worksheets/list-worksheets';
+ import { type WorksheetSummary, WorksheetsPageClient } from './worksheets-page-client';
+@@ -17,6 +18,8 @@ export const metadata: Metadata = {
+  * eliminating the client-side fetch waterfall.
+  */
+ export default async function WorksheetsPage() {
++  // io() first: auth() may mint a random CSRF token and Prisma may open a database socket (next io.md:86-88).
++  await io();
+   const session = await auth();
+   const userId = session?.user?.id;
+ 
+diff --git a/apps/web/app/layout.test.ts b/apps/web/app/layout.test.ts
+deleted file mode 100644
+index 366eab5..0000000
+--- a/apps/web/app/layout.test.ts
++++ /dev/null
+@@ -1,117 +0,0 @@
+-import { readFileSync } from 'node:fs';
+-import { join } from 'node:path';
+-import { renderToStaticMarkup } from 'react-dom/server';
+-import { beforeEach, describe, expect, it, vi } from 'vitest';
+-import { THEME_COLOR } from '@/lib/theme-constants';
+-import { APP_URL } from './[locale]/seo';
+-
+-const cookieValue = vi.hoisted(() => ({ theme: undefined as string | undefined }));
+-const cspValue = vi.hoisted(() => ({ csp: "script-src 'self' 'nonce-abc'" }));
+-const localeValue = vi.hoisted(() => ({ locale: 'en' }));
+-
+-vi.mock('next/headers', () => ({
+-  headers: async () => new Headers({ 'content-security-policy': cspValue.csp }),
+-  cookies: async () => ({
+-    get: (name: string) =>
+-      name === 'theme' && cookieValue.theme ? { value: cookieValue.theme } : undefined,
+-  }),
+-}));
+-vi.mock('next-intl/server', () => ({ getLocale: async () => localeValue.locale }));
+-vi.mock('@vercel/analytics/next', () => ({ Analytics: () => null }));
+-vi.mock('@vercel/speed-insights/next', () => ({ SpeedInsights: () => null }));
+-
+-import { fontVariableClasses } from '@/styles/fonts';
+-import RootLayout, { generateViewport, metadata } from './layout';
+-
+-describe('generateViewport', () => {
+-  beforeEach(() => {
+-    cookieValue.theme = undefined;
+-  });
+-
+-  it.each(['light', 'dark'] as const)(
+-    'uses the %s theme colour from the theme cookie',
+-    async (t) => {
+-      cookieValue.theme = t;
+-      expect((await generateViewport()).themeColor).toBe(THEME_COLOR[t]);
+-    },
+-  );
+-
+-  it('falls back to the OS-scheme pair without a valid cookie', async () => {
+-    cookieValue.theme = 'sepia';
+-    expect((await generateViewport()).themeColor).toEqual([
+-      { media: '(prefers-color-scheme: light)', color: THEME_COLOR.light },
+-      { media: '(prefers-color-scheme: dark)', color: THEME_COLOR.dark },
+-    ]);
+-  });
+-});
+-
+-describe('root layout head', () => {
+-  const source = readFileSync(join(__dirname, 'layout.tsx'), 'utf8');
+-
+-  it('leaves apple-touch-icon and apple web app tags to the metadata API', () => {
+-    expect(source).not.toMatch(/<link rel="apple-touch-icon"/);
+-    expect(source).not.toMatch(/<meta name="(apple-)?mobile-web-app/);
+-    expect(source).not.toMatch(/<meta name="apple-mobile-web-app/);
+-    expect(source).toMatch(/appleWebApp:\s*\{/);
+-  });
+-});
+-
+-describe('root layout inline scripts', () => {
+-  it('stamps the CSP nonce on both inline scripts', async () => {
+-    const html = renderToStaticMarkup(await RootLayout({ children: null }));
+-    expect(html.match(/<script nonce="abc"/g)).toHaveLength(2);
+-  });
+-});
+-
+-describe('root layout theme', () => {
+-  beforeEach(() => {
+-    cookieValue.theme = undefined;
+-  });
+-
+-  it.each(['light', 'dark'] as const)(
+-    'paints the %s cookie on <html> with its color-scheme',
+-    async (t) => {
+-      cookieValue.theme = t;
+-      const html = renderToStaticMarkup(await RootLayout({ children: null }));
+-      expect(html).toMatch(new RegExp(`<html[^>]*data-theme="${t}"`));
+-      expect(html).toMatch(new RegExp(`<html[^>]*style="color-scheme:${t}"`));
+-    },
+-  );
+-
+-  it('leaves a system preference to the inline script', async () => {
+-    cookieValue.theme = 'system';
+-    const html = renderToStaticMarkup(await RootLayout({ children: null }));
+-    expect(html).not.toMatch(/<html[^>]*data-theme=/);
+-    // The init script reads the cookie and nothing else; localStorage is not a theme source.
+-    expect(html).not.toContain('localStorage');
+-  });
+-});
+-
+-describe('root layout metadata', () => {
+-  it('takes metadataBase from the single APP_URL', () => {
+-    expect(metadata.metadataBase).toBeInstanceOf(URL);
+-    expect(new URL(String(metadata.metadataBase)).origin).toBe(new URL(APP_URL).origin);
+-  });
+-
+-  it('leaves the manifest link to app/manifest.ts', () => {
+-    expect(metadata.manifest).toBeUndefined();
+-    expect(readFileSync(join(__dirname, 'layout.tsx'), 'utf8')).not.toContain('/manifest.json');
+-  });
+-});
+-
+-describe('root layout fonts (spec 5.3)', () => {
+-  beforeEach(() => {
+-    cookieValue.theme = undefined;
+-    localeValue.locale = 'en';
+-  });
+-
+-  it.each(['en', 'ja', 'zh', 'de'])(
+-    'puts every next/font variable class on <html> and none on <body> (%s)',
+-    async (locale) => {
+-      localeValue.locale = locale;
+-      const html = renderToStaticMarkup(await RootLayout({ children: null }));
+-      expect(html).toMatch(new RegExp(`<html[^>]*class="${fontVariableClasses(locale)}"`));
+-      expect(html).toContain('<body class="antialiased">');
+-    },
+-  );
+-});
+diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
+deleted file mode 100644
+index 0684170..0000000
+--- a/apps/web/app/layout.tsx
++++ /dev/null
+@@ -1,174 +0,0 @@
+-import { Analytics } from '@vercel/analytics/next';
+-import { SpeedInsights } from '@vercel/speed-insights/next';
+-import type { Metadata, Viewport } from 'next';
+-import { cookies, headers } from 'next/headers';
+-import { getLocale } from 'next-intl/server';
+-import type { ReactNode } from 'react';
+-import { STACK_VERSIONS } from '@/lib/stack-versions';
+-import {
+-  THEME_COLOR,
+-  THEME_COOKIE,
+-  themeColorSyncScript,
+-  themeInitScript,
+-} from '@/lib/theme-constants';
+-import { fontVariableClasses } from '@/styles/fonts';
+-import { APP_URL, TITLE_TEMPLATE } from './[locale]/seo';
+-import './globals.css';
+-
+-// Version strings come from STACK_VERSIONS (derived from package.json at build time).
+-// They are user-facing via search results and social cards, so a hardcoded literal here
+-// goes stale invisibly — this metadata claimed a Next.js version two minors behind what shipped.
+-const REACT_LABEL = `React ${STACK_VERSIONS.react}`;
+-const NEXT_LABEL = `Next.js ${STACK_VERSIONS.next}`;
+-
+-// Enhanced Metadata API with comprehensive SEO + PWA
+-export const metadata: Metadata = {
+-  metadataBase: new URL(APP_URL),
+-  title: {
+-    template: TITLE_TEMPLATE,
+-    default: 'NextCalc Pro - Modern Scientific Calculator',
+-  },
+-  description: `Advanced scientific calculator powered by ${REACT_LABEL}, ${NEXT_LABEL}, with symbolic math, WASM-powered precision, and real-time calculations`,
+-  keywords: [
+-    'calculator',
+-    'scientific calculator',
+-    'math calculator',
+-    'online calculator',
+-    'WASM calculator',
+-    'symbolic math',
+-    'LaTeX',
+-    'graphing calculator',
+-    REACT_LABEL,
+-    NEXT_LABEL,
+-    'PWA',
+-    'offline calculator',
+-  ],
+-  authors: [{ name: 'NextCalc Team' }],
+-  creator: 'NextCalc Pro',
+-  publisher: 'NextCalc Pro',
+-  formatDetection: {
+-    email: false,
+-    address: false,
+-    telephone: false,
+-  },
+-  openGraph: {
+-    title: 'NextCalc Pro - Modern Scientific Calculator',
+-    description:
+-      'Advanced scientific calculator with symbolic math, plotting, and WASM-powered precision',
+-    type: 'website',
+-    locale: 'en_US',
+-    siteName: 'NextCalc Pro',
+-  },
+-  twitter: {
+-    card: 'summary_large_image',
+-    title: 'NextCalc Pro - Modern Scientific Calculator',
+-    description: `Advanced scientific calculator powered by ${REACT_LABEL} and ${NEXT_LABEL}`,
+-  },
+-  robots: {
+-    index: true,
+-    follow: true,
+-    googleBot: {
+-      index: true,
+-      follow: true,
+-      'max-video-preview': -1,
+-      'max-image-preview': 'large',
+-      'max-snippet': -1,
+-    },
+-  },
+-  icons: {
+-    icon: [
+-      { url: '/favicon.ico', sizes: '16x16 32x32', type: 'image/x-icon' },
+-      { url: '/icon.svg', type: 'image/svg+xml' },
+-    ],
+-    apple: '/apple-touch-icon.png',
+-  },
+-  appleWebApp: {
+-    capable: true,
+-    statusBarStyle: 'default',
+-    title: 'NextCalc Pro',
+-  },
+-  applicationName: 'NextCalc Pro',
+-};
+-
+-/**
+- * Viewport configuration. `themeColor` follows the in-app theme from the `theme`
+- * cookie; a `system` preference (no cookie) gets the OS-scheme pair until the
+- * inline script below resolves the theme and keeps the tags in step afterwards.
+- */
+-export async function generateViewport(): Promise<Viewport> {
+-  const cookieTheme = (await cookies()).get(THEME_COOKIE)?.value;
+-  return {
+-    width: 'device-width',
+-    initialScale: 1,
+-    maximumScale: 5,
+-    userScalable: true,
+-    themeColor:
+-      cookieTheme === 'light' || cookieTheme === 'dark'
+-        ? THEME_COLOR[cookieTheme]
+-        : [
+-            { media: '(prefers-color-scheme: light)', color: THEME_COLOR.light },
+-            { media: '(prefers-color-scheme: dark)', color: THEME_COLOR.dark },
+-          ],
+-  };
+-}
+-
+-/**
+- * Root layout — thin shell for <html>, <head>, and <body>.
+- *
+- * All providers (Apollo, next-intl, etc.) and the Navigation component
+- * live in the [locale] layout so they have access to the current locale.
+- *
+- * Reads the `theme` cookie server-side to set the initial `data-theme` and
+- * `color-scheme` on <html>, preventing a flash of the wrong theme. A `system`
+- * preference (the cookie is absent or `system`) is resolved by the inline
+- * theme-init script from `prefers-color-scheme` before first paint. The web
+- * app manifest link comes from `app/manifest.ts`. Every next/font variable class goes on <html>
+- * (spec 5.3), so the --font-* tokens resolve at :root; the CJK class is added only for ja or zh.
+- */
+-export default async function RootLayout({
+-  children,
+-}: Readonly<{
+-  children: ReactNode;
+-}>) {
+-  const cookieStore = await cookies();
+-  const themeCookie = cookieStore.get(THEME_COOKIE)?.value;
+-  // 'system' and unknown values leave the theme to the inline script.
+-  const serverTheme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : undefined;
+-  // Active locale → <html lang>. next-intl resolves it from the request;
+-  // required for screen readers, hyphenation, translation tooling, and SEO.
+-  const locale = await getLocale();
+-  // The enforced CSP only runs inline scripts that carry its per-request nonce.
+-  const nonce = /'nonce-([^']+)'/.exec((await headers()).get('content-security-policy') ?? '')?.[1];
+-
+-  return (
+-    <html
+-      lang={locale}
+-      className={fontVariableClasses(locale)}
+-      suppressHydrationWarning
+-      {...(serverTheme ? { 'data-theme': serverTheme, style: { colorScheme: serverTheme } } : {})}
+-    >
+-      <head>
+-        {/* Theme initialization: paints the cookie's theme, or the OS scheme for a
+-            `system` preference, before first render (see themeInitScript).
+-            suppressHydrationWarning avoids browser-extension-induced mismatch. */}
+-        <script
+-          nonce={nonce}
+-          suppressHydrationWarning
+-          // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-init IIFE built from constants; no user input involved
+-          dangerouslySetInnerHTML={{ __html: themeInitScript() }}
+-        />
+-        <script
+-          nonce={nonce}
+-          suppressHydrationWarning
+-          // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-colour sync IIFE built from constants; no user input involved
+-          dangerouslySetInnerHTML={{ __html: themeColorSyncScript() }}
+-        />
+-      </head>
+-      <body className="antialiased" suppressHydrationWarning>
+-        {children}
+-        <Analytics />
+-        <SpeedInsights />
+-      </body>
+-    </html>
+-  );
+-}
+diff --git a/apps/web/app/sitemap.ts b/apps/web/app/sitemap.ts
+index 4dfa573..30b002a 100644
+--- a/apps/web/app/sitemap.ts
++++ b/apps/web/app/sitemap.ts
+@@ -130,7 +130,7 @@ const dynamicContentPaths = new Set(['', '/forum']);
+ 
+ export default function sitemap(): MetadataRoute.Sitemap {
+   const entries: MetadataRoute.Sitemap = [];
+-  const now = new Date();
++  const now = new Date(process.env['BUILD_DATE'] ?? 0);
+ 
+   const routes: RouteConfig[] = [
+     ...staticRoutes,
+diff --git a/apps/web/components/layout/navigation.tsx b/apps/web/components/layout/navigation.tsx
+index 7758fca..fb8f973 100644
+--- a/apps/web/components/layout/navigation.tsx
++++ b/apps/web/components/layout/navigation.tsx
+@@ -12,7 +12,7 @@ import {
+   DropdownMenuSeparator,
+   DropdownMenuTrigger,
+ } from '@/components/ui/dropdown-menu';
+-import { Link, usePathname, useRouter } from '@/i18n/navigation';
++import { getPathname, Link, usePathname } from '@/i18n/navigation';
+ import type { Locale } from '@/i18n/routing';
+ import { signIn, signOut, useSession } from '@/lib/auth/hooks';
+ import { findActiveHref, routesIn } from '@/lib/nav/routes';
+@@ -108,13 +108,12 @@ function UserAvatar({ name, image }: { name?: string; image?: string }) {
+ 
+ function LanguageSwitcher() {
+   const locale = useLocale() as Locale;
+-  const router = useRouter();
+   const pathname = usePathname();
+ 
+   const locales = Object.keys(LOCALE_NAMES) as Locale[];
+ 
+   const handleLocaleChange = (newLocale: Locale) => {
+-    router.replace(pathname, { locale: newLocale });
++    window.location.assign(getPathname({ href: pathname, locale: newLocale }));
+   };
+ 
+   return (
+diff --git a/apps/web/i18n/request.ts b/apps/web/i18n/request.ts
+index 4db880f..e58c53b 100644
+--- a/apps/web/i18n/request.ts
++++ b/apps/web/i18n/request.ts
+@@ -1,3 +1,5 @@
++import { notFound } from 'next/navigation';
++import { locale as rootLocale } from 'next/root-params';
+ import { hasLocale } from 'next-intl';
+ import { getRequestConfig } from 'next-intl/server';
+ import { mergeMessages } from './merge-messages';
+@@ -14,10 +16,17 @@ const messageImports = {
+   zh: () => import('../messages/zh.json'),
+ } as const;
+ 
+-export default getRequestConfig(async ({ requestLocale }) => {
+-  const requested = await requestLocale;
++export default getRequestConfig(async ({ locale: explicitLocale }) => {
++  // An explicit locale (getTranslations({ locale }) and the other server
++  // functions) wins; otherwise the `[locale]` root parameter of the current
++  // route (app/[locale]/layout.tsx is the root layout). next/root-params throws
++  // in Route Handlers and Server Actions, so code there passes a locale.
++  const requested = explicitLocale ?? (await rootLocale());
+   // hasLocale() narrows to the Locale union without a cast (v4 type guard).
+-  const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
++  if (!hasLocale(routing.locales, requested)) {
++    notFound();
++  }
++  const locale = requested;
+ 
+   // English is the baseline: a key missing from a locale file renders in
+   // English instead of surfacing a missing-message error.
+@@ -31,11 +40,9 @@ export default getRequestConfig(async ({ requestLocale }) => {
+     // Format dates in one fixed zone so server rendering does not depend on
+     // the host's local zone; the same value reaches the client provider.
+     timeZone: 'UTC',
+-    // Stamp a single server-side reference time per request. next-intl forwards
+-    // this to the client provider so `useFormatter().relativeTime(...)` resolves
+-    // to the same baseline on the server and during hydration (no mismatch, no
+-    // dev "now wasn't provided" warning). Relative times are frozen at page
+-    // load, matching the prior hand-rolled behaviour.
+-    now: new Date(),
++    // No `now` here: this config is also evaluated while Cache Components
++    // prerenders metadata, where `new Date()` fails the build. Server
++    // formatters fall back to next-intl's per-request `getDefaultNow()`, and
++    // app/[locale]/layout.tsx passes that same stamp to the client provider.
+   };
+ });
+diff --git a/apps/web/lib/graphql/rsc-client.ts b/apps/web/lib/graphql/rsc-client.ts
+index 6246a20..bac1d32 100644
+--- a/apps/web/lib/graphql/rsc-client.ts
++++ b/apps/web/lib/graphql/rsc-client.ts
+@@ -31,12 +31,15 @@ import {
+ } from '@apollo/client-integration-nextjs';
+ import { prisma } from '@nextcalc/database';
+ import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/graphql/server';
++import { io } from 'next/cache';
+ import { auth } from '@/auth';
+ import { loadSessionUser } from './session-user';
+ 
+ export const { getClient, query, PreloadQuery } = registerApolloClient(async () => {
+   // Resolve the NextAuth session once per request-scoped client so resolvers
+   // see the signed-in user (cookie-based auth, previously forwarded over HTTP).
++  // io() first: auth() may mint a random CSRF token and the queries may open a database socket (next io.md:86-88).
++  await io();
+   const session = await auth();
+ 
+   let user: GraphQLContext['user'] = null;
+diff --git a/apps/web/lib/stack-env.ts b/apps/web/lib/stack-env.ts
+index 40e4d0a..e33ff33 100644
+--- a/apps/web/lib/stack-env.ts
++++ b/apps/web/lib/stack-env.ts
+@@ -46,3 +46,12 @@ export const stackEnv = {
+   NEXT_PUBLIC_STACK_REACT: installedVersion('react'),
+   NEXT_PUBLIC_STACK_NEXT: installedVersion('next'),
+ } as const;
++
++/**
++ * Build-time `env` map with the build's own timestamp. next.config.ts spreads
++ * it into `env` beside `stackEnv`, so `process.env['BUILD_DATE']` is inlined as
++ * a literal and app/sitemap.ts stays free of a request-time `new Date()`.
++ */
++export const buildEnv = {
++  BUILD_DATE: new Date().toISOString(),
++} as const;
+diff --git a/apps/web/next.config.ts b/apps/web/next.config.ts
+index 4e8f52a..f51232d 100644
+--- a/apps/web/next.config.ts
++++ b/apps/web/next.config.ts
+@@ -5,14 +5,14 @@ import type { NextConfig } from 'next';
+ import createNextIntlPlugin from 'next-intl/plugin';
+ import { offlinePrecacheEntries } from './app/sw-offline';
+ import { legacyRedirects } from './lib/legacy-redirects';
+-import { stackEnv } from './lib/stack-env';
++import { buildEnv, stackEnv } from './lib/stack-env';
+ 
+ /**
+  * Next.js Configuration
+  *
+  * Key Features:
+  * - React Compiler (automatic memoization at build time)
+- * - The `use cache` directive (via `experimental.useCache`, deprecated but still read; see below)
++ * - Cache Components (`cacheComponents`: the `use cache` directive, static shells) with Partial Prefetching
+  * - Turbopack dev (filesystem cache on by default); webpack production builds, because
+  *   @serwist/next injects the service worker through a webpack plugin
+  *
+@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
+   // Build-time constants inlined as string literals (see lib/stack-env.ts):
+   // the installed versions of typescript, tailwindcss, react and next, read from
+   // their own package.json; formatted for display by lib/stack-versions.ts.
+-  env: { ...stackEnv },
++  env: { ...stackEnv, ...buildEnv },
+ 
+   // React Compiler — automatic memoization (stable top-level option in 16.3).
+   // Manual useMemo/useCallback/memo remain valid but are no longer required
+@@ -45,19 +45,17 @@ const nextConfig: NextConfig = {
+     minimumCacheTTL: 14400, // 4 hours
+   },
+ 
++  // Cache Components: the 'use cache' directive, prerendered static shells and
++  // instant-navigation validation (replaces the deprecated
++  // `experimental.useCache`). The installed cacheComponents.md asks for
++  // `partialPrefetching` to be set explicitly next to it; unset it behaves like
++  // `false` and logs a warning. See
++  // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md.
++  cacheComponents: true,
++  partialPrefetching: true,
++
+   // Experimental features
+   experimental: {
+-    // Enables the 'use cache' directive for per-function caching. Next 16 marks
+-    // the flag `@deprecated` in favour of top-level `cacheComponents` and logs
+-    // "`experimental.useCache` is deprecated" when it loads this config, but
+-    // still honours it (next/dist/server/config.js); the version-16 upgrade
+-    // guide lists it as removed. No route segment config (`dynamic`,
+-    // `revalidate`, `fetchCache`) remains to block the switch, but
+-    // `cacheComponents` also turns on instant-navigation validation for every
+-    // route, so it is its own migration (see the installed
+-    // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md).
+-    useCache: true,
+-
+     // Optimize package imports (expanded for better bundle size)
+     optimizePackageImports: [
+       'lucide-react',

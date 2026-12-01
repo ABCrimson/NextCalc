@@ -1,0 +1,311 @@
+
+   • turbo 2.11.14-canary.2
+   • Packages in scope: @nextcalc/contracts, @nextcalc/database, @nextcalc/graphql, @nextcalc/math-engine, @nextcalc/plot-engine, @nextcalc/tsconfig, @nextcalc/web
+   • Running build in 7 packages
+   • Remote caching disabled
+
+@nextcalc/web:typecheck: cache miss, executing 6f7b1bc14076bbb8
+@nextcalc/web:typecheck: $ next typegen && tsc --noEmit
+@nextcalc/web:typecheck: [@serwist/next] WARNING: You are using '@serwist/next' with `next dev --turbopack`, but Serwist doesn't support Turbopack at the moment. It is recommended that you set `disable` to `process.env.NODE_ENV !== "production"`. Follow https://github.com/serwist/serwist/issues/54 for progress on Serwist + Turbopack. You can also suppress this warning by setting SERWIST_SUPPRESS_TURBOPACK_WARNING=1.
+@nextcalc/web:typecheck: Generating route types...
+@nextcalc/web:typecheck: ✓ Types generated successfully
+@nextcalc/web:build: cache miss, executing 99b72678ece71c09
+@nextcalc/web:build: $ next build --webpack
+@nextcalc/web:build: ▲ Next.js 16.5.0-canary.56 (webpack)
+@nextcalc/web:build: - Environments: .env.local
+@nextcalc/web:build: ✓ Running next.config.ts took 239ms
+@nextcalc/web:build: - Cache Components enabled
+@nextcalc/web:build: - Partial Prefetching enabled
+@nextcalc/web:build: - Experiments (use with caution):
+@nextcalc/web:build:   · clientTraceMetadata
+@nextcalc/web:build:   · optimizePackageImports
+@nextcalc/web:build: 
+@nextcalc/web:build:   Creating an optimized production build ...
+@nextcalc/web:build:  ✓ (serwist) Bundling the service worker script with the URL '/sw.js' and the scope '/'...
+@nextcalc/web:build: ✓ Compiled successfully in 62s
+@nextcalc/web:build:   Running TypeScript ...
+@nextcalc/web:build:   Finished TypeScript in 1864ms ...
+@nextcalc/web:build:   Collecting page data using 23 workers ...
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:50.729Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:50.751Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:50.952Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:50.951Z","service":"nextcalc-api"}
+@nextcalc/web:build:   Generating static pages using 23 workers (0/553) ...
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:51.683Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:52.064Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:52.104Z","service":"nextcalc-api"}
+@nextcalc/web:build:   Generating static pages using 23 workers (138/553) 
+@nextcalc/web:build:   Generating static pages using 23 workers (276/553) 
+@nextcalc/web:build:   Generating static pages using 23 workers (414/553) 
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:58.921Z","service":"nextcalc-api"}
+@nextcalc/web:build: {"missingVars":["UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"],"level":"warn","message":"Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled","timestamp":"2026-11-19T19:46:59.238Z","service":"nextcalc-api"}
+@nextcalc/web:build: ✓ Generating static pages using 23 workers (553/553) in 8.7s
+@nextcalc/web:build:   Finalizing page optimization ...
+@nextcalc/web:build:   Collecting build traces ...
+@nextcalc/web:build: 
+@nextcalc/web:build: Route (app)
+@nextcalc/web:build: ┌ ƒ /_not-found
+@nextcalc/web:build: ├   /[locale]
+@nextcalc/web:build: │ ├ ƒ /[locale]
+@nextcalc/web:build: │ ├ ƒ /en
+@nextcalc/web:build: │ ├ ƒ /ru
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/[...rest]
+@nextcalc/web:build: │ ├ ◐ /[locale]/[...rest]
+@nextcalc/web:build: │ ├ ◐ /en/[...rest]
+@nextcalc/web:build: │ ├ ◐ /ru/[...rest]
+@nextcalc/web:build: │ └ ◐ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/~offline
+@nextcalc/web:build: │ ├ ƒ /[locale]/~offline
+@nextcalc/web:build: │ ├ ƒ /en/~offline
+@nextcalc/web:build: │ ├ ƒ /ru/~offline
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms
+@nextcalc/web:build: │ ├ ƒ /en/algorithms
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/astar
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/astar
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/astar
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/astar
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/dijkstra
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/dijkstra
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/dijkstra
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/dijkstra
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/graph-traversal
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/graph-traversal
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/graph-traversal
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/graph-traversal
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/meta-learning
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/meta-learning
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/meta-learning
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/meta-learning
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/mst
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/mst
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/mst
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/mst
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/pagerank
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/pagerank
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/pagerank
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/pagerank
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/quantum
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/quantum
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/quantum
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/quantum
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/transformers
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/transformers
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/transformers
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/transformers
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/algorithms/zero-knowledge
+@nextcalc/web:build: │ ├ ƒ /[locale]/algorithms/zero-knowledge
+@nextcalc/web:build: │ ├ ƒ /en/algorithms/zero-knowledge
+@nextcalc/web:build: │ ├ ƒ /ru/algorithms/zero-knowledge
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/auth/signin
+@nextcalc/web:build: │ ├ ƒ /[locale]/auth/signin
+@nextcalc/web:build: │ ├ ƒ /en/auth/signin
+@nextcalc/web:build: │ ├ ƒ /ru/auth/signin
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/chaos
+@nextcalc/web:build: │ ├ ƒ /[locale]/chaos
+@nextcalc/web:build: │ ├ ƒ /en/chaos
+@nextcalc/web:build: │ ├ ƒ /ru/chaos
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/complex
+@nextcalc/web:build: │ ├ ƒ /[locale]/complex
+@nextcalc/web:build: │ ├ ƒ /en/complex
+@nextcalc/web:build: │ ├ ƒ /ru/complex
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/formulas
+@nextcalc/web:build: │ ├ ƒ /[locale]/formulas
+@nextcalc/web:build: │ ├ ƒ /en/formulas
+@nextcalc/web:build: │ ├ ƒ /ru/formulas
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/forum
+@nextcalc/web:build: │ ├ ƒ /[locale]/forum
+@nextcalc/web:build: │ ├ ƒ /en/forum
+@nextcalc/web:build: │ ├ ƒ /ru/forum
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/forum/[id]
+@nextcalc/web:build: │ ├ ◐ /[locale]/forum/[id]
+@nextcalc/web:build: │ ├ ◐ /en/forum/[id]
+@nextcalc/web:build: │ ├ ◐ /ru/forum/[id]
+@nextcalc/web:build: │ └ ◐ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/forum/new
+@nextcalc/web:build: │ ├ ƒ /[locale]/forum/new
+@nextcalc/web:build: │ ├ ƒ /en/forum/new
+@nextcalc/web:build: │ ├ ƒ /ru/forum/new
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/forum/user/[id]
+@nextcalc/web:build: │ ├ ◐ /[locale]/forum/user/[id]
+@nextcalc/web:build: │ ├ ◐ /en/forum/user/[id]
+@nextcalc/web:build: │ ├ ◐ /ru/forum/user/[id]
+@nextcalc/web:build: │ └ ◐ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/fourier
+@nextcalc/web:build: │ ├ ƒ /[locale]/fourier
+@nextcalc/web:build: │ ├ ƒ /en/fourier
+@nextcalc/web:build: │ ├ ƒ /ru/fourier
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/game-theory
+@nextcalc/web:build: │ ├ ƒ /[locale]/game-theory
+@nextcalc/web:build: │ ├ ƒ /en/game-theory
+@nextcalc/web:build: │ ├ ƒ /ru/game-theory
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/gpu-lab
+@nextcalc/web:build: │ ├ ƒ /[locale]/gpu-lab
+@nextcalc/web:build: │ ├ ƒ /en/gpu-lab
+@nextcalc/web:build: │ ├ ƒ /ru/gpu-lab
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/graphs-full
+@nextcalc/web:build: │ ├ ƒ /[locale]/graphs-full
+@nextcalc/web:build: │ ├ ƒ /en/graphs-full
+@nextcalc/web:build: │ ├ ƒ /ru/graphs-full
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/learn
+@nextcalc/web:build: │ ├ ƒ /[locale]/learn
+@nextcalc/web:build: │ ├ ƒ /en/learn
+@nextcalc/web:build: │ ├ ƒ /ru/learn
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/learn/[topic]
+@nextcalc/web:build: │ ├ ƒ /[locale]/learn/[topic]
+@nextcalc/web:build: │ ├ ƒ /en/learn/[topic]
+@nextcalc/web:build: │ ├ ƒ /en/learn/calculus
+@nextcalc/web:build: │ └ ƒ [+118 more paths]
+@nextcalc/web:build: ├   /[locale]/matrix
+@nextcalc/web:build: │ ├ ƒ /[locale]/matrix
+@nextcalc/web:build: │ ├ ƒ /en/matrix
+@nextcalc/web:build: │ ├ ƒ /ru/matrix
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/ml-algorithms
+@nextcalc/web:build: │ ├ ƒ /[locale]/ml-algorithms
+@nextcalc/web:build: │ ├ ƒ /en/ml-algorithms
+@nextcalc/web:build: │ ├ ƒ /ru/ml-algorithms
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├ ● /[locale]/opengraph-image/[__metadata_id__]
+@nextcalc/web:build: ├   /[locale]/pde
+@nextcalc/web:build: │ ├ ƒ /[locale]/pde
+@nextcalc/web:build: │ ├ ƒ /en/pde
+@nextcalc/web:build: │ ├ ƒ /ru/pde
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/pde/3d
+@nextcalc/web:build: │ ├ ƒ /[locale]/pde/3d
+@nextcalc/web:build: │ ├ ƒ /en/pde/3d
+@nextcalc/web:build: │ ├ ƒ /ru/pde/3d
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/plot
+@nextcalc/web:build: │ ├ ƒ /[locale]/plot
+@nextcalc/web:build: │ ├ ƒ /en/plot
+@nextcalc/web:build: │ ├ ƒ /ru/plot
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/practice
+@nextcalc/web:build: │ ├ ƒ /[locale]/practice
+@nextcalc/web:build: │ ├ ƒ /en/practice
+@nextcalc/web:build: │ ├ ƒ /ru/practice
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/problems
+@nextcalc/web:build: │ ├ ƒ /[locale]/problems
+@nextcalc/web:build: │ ├ ƒ /en/problems
+@nextcalc/web:build: │ ├ ƒ /ru/problems
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/problems/[id]
+@nextcalc/web:build: │ ├ ◐ /[locale]/problems/[id]
+@nextcalc/web:build: │ ├ ◐ /en/problems/[id]
+@nextcalc/web:build: │ ├ ◐ /ru/problems/[id]
+@nextcalc/web:build: │ └ ◐ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/problems/number-theory
+@nextcalc/web:build: │ ├ ƒ /[locale]/problems/number-theory
+@nextcalc/web:build: │ ├ ƒ /en/problems/number-theory
+@nextcalc/web:build: │ ├ ƒ /ru/problems/number-theory
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/profile
+@nextcalc/web:build: │ ├ ƒ /[locale]/profile
+@nextcalc/web:build: │ ├ ƒ /en/profile
+@nextcalc/web:build: │ ├ ƒ /ru/profile
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/settings
+@nextcalc/web:build: │ ├ ƒ /[locale]/settings
+@nextcalc/web:build: │ ├ ƒ /en/settings
+@nextcalc/web:build: │ ├ ƒ /ru/settings
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/share/[code]
+@nextcalc/web:build: │ ├ ◐ /[locale]/share/[code]
+@nextcalc/web:build: │ ├ ◐ /en/share/[code]
+@nextcalc/web:build: │ ├ ◐ /ru/share/[code]
+@nextcalc/web:build: │ └ ◐ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/solver
+@nextcalc/web:build: │ ├ ƒ /[locale]/solver
+@nextcalc/web:build: │ ├ ƒ /en/solver
+@nextcalc/web:build: │ ├ ƒ /ru/solver
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/solver/ode
+@nextcalc/web:build: │ ├ ƒ /[locale]/solver/ode
+@nextcalc/web:build: │ ├ ƒ /en/solver/ode
+@nextcalc/web:build: │ ├ ƒ /ru/solver/ode
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/stats
+@nextcalc/web:build: │ ├ ƒ /[locale]/stats
+@nextcalc/web:build: │ ├ ƒ /en/stats
+@nextcalc/web:build: │ ├ ƒ /ru/stats
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/symbolic
+@nextcalc/web:build: │ ├ ƒ /[locale]/symbolic
+@nextcalc/web:build: │ ├ ƒ /en/symbolic
+@nextcalc/web:build: │ ├ ƒ /ru/symbolic
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/symbolic/taylor
+@nextcalc/web:build: │ ├ ƒ /[locale]/symbolic/taylor
+@nextcalc/web:build: │ ├ ƒ /en/symbolic/taylor
+@nextcalc/web:build: │ ├ ƒ /ru/symbolic/taylor
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/templates
+@nextcalc/web:build: │ ├ ƒ /[locale]/templates
+@nextcalc/web:build: │ ├ ƒ /en/templates
+@nextcalc/web:build: │ ├ ƒ /ru/templates
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/units
+@nextcalc/web:build: │ ├ ƒ /[locale]/units
+@nextcalc/web:build: │ ├ ƒ /en/units
+@nextcalc/web:build: │ ├ ƒ /ru/units
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/worksheet
+@nextcalc/web:build: │ ├ ƒ /[locale]/worksheet
+@nextcalc/web:build: │ ├ ƒ /en/worksheet
+@nextcalc/web:build: │ ├ ƒ /ru/worksheet
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├   /[locale]/worksheets
+@nextcalc/web:build: │ ├ ƒ /[locale]/worksheets
+@nextcalc/web:build: │ ├ ƒ /en/worksheets
+@nextcalc/web:build: │ ├ ƒ /ru/worksheets
+@nextcalc/web:build: │ └ ƒ [+6 more paths]
+@nextcalc/web:build: ├ ƒ /api/auth/[...nextauth]
+@nextcalc/web:build: ├ ƒ /api/graphql
+@nextcalc/web:build: ├ ƒ /api/graphql/stream
+@nextcalc/web:build: ├ ƒ /api/health
+@nextcalc/web:build: ├ ƒ /api/worksheets
+@nextcalc/web:build: ├ ƒ /api/worksheets/[id]
+@nextcalc/web:build: ├ ○ /manifest.webmanifest
+@nextcalc/web:build: ├ ○ /robots.txt
+@nextcalc/web:build: └ ƒ /sitemap.xml
+@nextcalc/web:build: 
+@nextcalc/web:build: 
+@nextcalc/web:build: ƒ Proxy (Middleware)
+@nextcalc/web:build: 
+@nextcalc/web:build: ○  (Static)             prerendered as static content
+@nextcalc/web:build: ●  (SSG)                prerendered as static HTML (uses generateStaticParams)
+@nextcalc/web:build: ◐  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content
+@nextcalc/web:build: ƒ  (Dynamic)            server-rendered on demand
+@nextcalc/web:build: 
+
+ Tasks:    2 successful, 2 total
+Cached:    0 cached, 2 total
+  Time:    1m21.606s 
+
