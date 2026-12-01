@@ -103,7 +103,7 @@ Core mathematical computation library with subpath exports.
 | `intent/` | The Line's intent module (spec 3.9) | `normalizeLineInput()`, `classifyInput()`, `compileFunction1D()`, `viewsFor()` |
 | `wasm/` | WASM arbitrary precision (scaffolded) | `getWASMManager()`, `getHighPrecision()` (throws in production if unbuilt; mock is tests/dev only) |
 
-**Tech:** Math.js 15.2, TypeScript 7 native, Vitest 5
+**Tech:** Math.js 15.3, TypeScript 7 native, Vitest 5
 
 ### @nextcalc/plot-engine
 

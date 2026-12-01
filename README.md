@@ -18,17 +18,17 @@
 > [!NOTE]
 > **Current release: v1.5.2** — forum SSR now executes GraphQL in-process (no more "Post not found" streams), the admin profile renders its Architect tier, and the forum background became a compositor-only OKLCH aurora — on top of v1.5.1's hotfixes (avatars, comment upvotes, comment posting, Lorenz particles, ODE auto-fit, PDE 3D colormap) and the 2026-07 evergreen sweep. Full detail in [CHANGELOG.md](CHANGELOG.md).
 
-> **Evergreen bump (2026-11-16, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps; TypeScript 7.1-dev gates **all 10 code packages**) — Next.js 16.5 canary (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 14, Vitest 5.1, Biome 2.6 (its Markdown formatter is available but stays off in `biome.json`), pnpm 12.22, Node 26.13.1 for CI and the Workers (every 27 alpha and the 28 nightly crash `next start`). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
+> **Evergreen bump (2026-11-16, re-pinned 2026-12-01, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps; TypeScript 7.1-dev gates **all 10 code packages**) — Next.js 16.5 release candidate (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 15 alpha, Vitest 5.2 beta, fast-check 5 beta, Biome 2.6, pnpm 12.25, Node 26.14.0 for CI and the Workers (every 27 alpha and the 28 nightly crash `next start`). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
 
 <details>
 <summary><strong>Highlights</strong></summary>
 
 | Category | Improvements |
 |:---------|:-------------|
-| **Dependencies** | Next.js 16.5 canary, React 19.3 canary, TypeScript 7.1-dev native (all 10 code packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11, Vitest 5.1, Wrangler 4.x, pnpm 12 |
+| **Dependencies** | Next.js 16.5 rc, React 19.3 canary, TypeScript 7.1-dev native (all 10 code packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11, Vitest 5.2 beta, Wrangler 4.x, pnpm 12 |
 | **Newest idioms** | TSL-compute Lorenz particles, GTAO SSAO, next-intl `useFormatter`, serwist 10, tagged-PDF export (modern-pdf-lib), modern-cmdk command palette |
 | **Lint sweep** | Biome 2.x — 2,222 warnings + 221 infos → 0 warnings (real fixes; only documented, principled overrides) |
-| **CI/CD** | Node 26.13.1, TypeScript 7 native typecheck gates all 10 code packages (single job, no advisory track), gate green |
+| **CI/CD** | Node 26.14.0, TypeScript 7 native typecheck gates all 10 code packages (single job, no advisory track), gate green |
 
 </details>
 
@@ -140,13 +140,13 @@ graph TB
 | Category | Technology | Version |
 |:---------|:-----------|:--------|
 | Language | TypeScript | 7.1-dev native (all 10 code packages) |
-| Framework | Next.js | 16.5 canary |
+| Framework | Next.js | 16.5 rc |
 | UI Library | React | 19.3 canary |
 | Styling | Tailwind CSS | 4.3 |
 | Components | Radix UI (unified) | 1.8 rc |
-| Animation | Motion (`motion/react`) | 14.x |
+| Animation | Motion (`motion/react`) | 15 alpha |
 | State | Zustand | 5.1 |
-| Math | Math.js | 15.2 |
+| Math | Math.js | 15.3 |
 | 3D Rendering | Three.js | 0.187-line |
 | LaTeX | KaTeX | 0.19 |
 | ORM | Prisma | 8.1 dev |
@@ -157,7 +157,7 @@ graph TB
 | Workers | Hono on Cloudflare | 5.0 rc |
 | Build | Turborepo | 2.11 |
 | Linting | Biome | 2.6 |
-| Testing | Vitest + Playwright | 5.1 / 1.66 alpha |
+| Testing | Vitest + Playwright | 5.2 beta / 1.66 alpha |
 
 > Exact pinned versions: dependencies shared by two or more workspaces are pinned once in the `catalog:` of [`pnpm-workspace.yaml`](pnpm-workspace.yaml); every other dependency is pinned in its own package's `package.json`.
 
@@ -281,7 +281,7 @@ pnpm dev
 # Open http://localhost:3005
 ```
 
-> **Prerequisites**: Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; CI, `.nvmrc` and the Workers pin 26.13.1, the newest build that runs this repository), pnpm 12.22.0
+> **Prerequisites**: Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; CI, `.nvmrc` and the Workers pin 26.14.0, the newest build that runs this repository), pnpm 12.25.1
 
 ---
 

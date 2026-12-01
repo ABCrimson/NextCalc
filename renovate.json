@@ -6,21 +6,29 @@
   "packageRules": [
     {
       "description": [
-        "Each rule follows the dist-tag that held the current pin when written. followTag syncs to that tag exactly, so a tag that moves backwards yields a downgrade PR: review every PR against dep-freshness.mjs, which stays the authority. Nothing is automerged."
+        "Each rule follows the dist-tag that held the current pin when audited (2026-12-01). followTag syncs to that tag exactly, so a tag that moves backwards yields a downgrade PR: review every PR against dep-freshness.mjs, which stays the authority. vite sits on `latest` (8.4.0) and has no followTag rule: its `beta` tag (8.4.0-beta.2) is lower than the pin. Nothing is automerged."
       ],
-      "matchPackageNames": ["react", "react-dom", "turbo"],
+      "matchPackageNames": ["react", "react-dom", "turbo", "motion"],
       "followTag": "canary"
     },
     {
-      "matchPackageNames": ["typescript", "@playwright/test", "axe-core", "radix-ui", "hono"],
+      "matchPackageNames": [
+        "typescript",
+        "@playwright/test",
+        "axe-core",
+        "@axe-core/playwright",
+        "radix-ui",
+        "hono",
+        "fast-check"
+      ],
       "followTag": "next"
     },
     {
-      "matchPackageNames": ["next", "@axe-core/playwright"],
+      "matchPackageNames": ["next"],
       "followTag": "rc"
     },
     {
-      "matchPackageNames": ["@vercel/analytics", "next-auth", "vite"],
+      "matchPackageNames": ["@vercel/analytics", "next-auth", "vitest", "@vitest/coverage-v8"],
       "followTag": "beta"
     },
     {
@@ -28,7 +36,7 @@
       "followTag": "preview"
     },
     {
-      "matchPackageNames": ["@apollo/client"],
+      "matchPackageNames": ["@apollo/client", "@graphql-tools/schema"],
       "followTag": "alpha"
     },
     {

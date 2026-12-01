@@ -78,8 +78,8 @@ Grade **A** means verified in the installed package at the file named (2026-11-1
 | Vitest 5 `describe`, `it`, `expect`, `vi.fn` | vitest 5.1.1 | A | `node_modules/vitest/dist/index.d.ts` |
 | Vitest 5 benchmark API | vitest 5.1.1 | V | the v5 types export `Bench`, `BenchRegistration` and `TestBenchmark`; no v4-style `bench` function was found in `dist/index.d.ts`. S1 uses a plain timing test (section 6.1) |
 | fast-check `fc.assert`, `fc.property`, `fc.integer`, `fc.double` | fast-check 4.10.3 (math-engine devDependency only) | A | `packages/math-engine/node_modules/fast-check/lib/fast-check.d.ts`. `apps/web` has no fast-check; web property tests are out of scope unless a slice adds the dependency |
-| Playwright projects chromium, firefox, webkit, Mobile Chrome, Mobile Safari; `toHaveScreenshot` | @playwright/test 1.66.0-alpha-2026-11-20 | A (projects) / V (screenshot options) | `apps/web/playwright.config.ts:63-97` (plus `setup` and `chromium-auth` when `E2E_DATABASE=1`) |
-| `@axe-core/playwright` | 4.14.2-018a230.0.sha-018a230 | A (installed) / V (API) | `apps/web/package.json:70` |
+| Playwright projects chromium, firefox, webkit, Mobile Chrome, Mobile Safari; `toHaveScreenshot` | @playwright/test 1.66.0-alpha-2026-12-01 | A (projects) / V (screenshot options) | `apps/web/playwright.config.ts:63-97` (plus `setup` and `chromium-auth` when `E2E_DATABASE=1`) |
+| `@axe-core/playwright` | 4.14.2-ff3a772.0.sha-ff3a772 | A (installed) / V (API) | `apps/web/package.json:70` |
 | mathjs 15.2.0 `parse` on Line inputs (the table in section 3.9) | mathjs 15.2.0 | A | probed with `node -e` in `packages/math-engine` this session |
 
 ## 1. Summary
