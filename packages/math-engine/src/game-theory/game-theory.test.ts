@@ -2,7 +2,7 @@
  * Comprehensive tests for Game Theory
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   createBattleOfSexes,
@@ -535,7 +535,7 @@ describe('Minimax Algorithm', () => {
       expect(value).toBe(3);
     });
 
-    it('matches exhaustive minimax on random trees', () => {
+    it('matches exhaustive minimax on random trees', async () => {
       type Tree = number | { readonly children: ReadonlyArray<Tree>; readonly player: 0 | 1 };
 
       const treeArb = (depth: number): fc.Arbitrary<Tree> =>
@@ -568,7 +568,7 @@ describe('Minimax Algorithm', () => {
       };
 
       const solver = new MinimaxSolver();
-      fc.assert(
+      await fc.assert(
         fc.property(treeArb(4), (tree) => {
           expect(solver.solve(toNode(tree), 4)).toBe(reference(tree));
         }),

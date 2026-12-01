@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { MPFRModule } from './loader';
 import { createMockWASM, MockHighPrecisionNumber } from './mock';
@@ -72,16 +72,16 @@ describe('MockHighPrecisionNumber parsing (me-rest-05)', () => {
     expect(n('0001e99998').toString()).toHaveLength(99999);
   });
 
-  it('round-trips every decimal string with at most 50 fractional digits', () => {
-    fc.assert(
+  it('round-trips every decimal string with at most 50 fractional digits', async () => {
+    await fc.assert(
       fc.property(decimalString, (s) => {
         expect(n(s).toString()).toBe(canonical(s));
       }),
     );
   });
 
-  it('round-trips the same value written in exponent notation', () => {
-    fc.assert(
+  it('round-trips the same value written in exponent notation', async () => {
+    await fc.assert(
       fc.property(decimalString, fc.integer({ min: -20, max: 20 }), (s, k) => {
         // s * 10^k written as "s e k" must equal s with the point shifted, cut to 50 places.
         const neg = s.startsWith('-');
@@ -145,19 +145,19 @@ describe('MockHighPrecisionNumber.pow (me-rest-06)', () => {
 });
 
 describe('MockHighPrecisionNumber arithmetic properties (me-rest-11)', () => {
-  it('a + b - b === a exactly', () => {
-    fc.assert(
+  it('a + b - b === a exactly', async () => {
+    await fc.assert(
       fc.property(decimalString, decimalString, (a, b) => {
         expect(n(a).add(n(b)).subtract(n(b)).equals(n(a))).toBe(true);
       }),
     );
   });
 
-  it('(a * b) / b is within 10^-49 of a when |b| >= 1', () => {
+  it('(a * b) / b is within 10^-49 of a when |b| >= 1', async () => {
     // Each truncating step loses < 10^-50: the product's loss shrinks by 1/|b| <= 1,
     // and the quotient adds one more, so the total stays below 2 * 10^-50.
     const tol = n('1e-49');
-    fc.assert(
+    await fc.assert(
       fc.property(decimalString, decimalString, (a, b) => {
         fc.pre(!n(b).abs().lessThan(n(1)));
         const back = n(a).multiply(n(b)).divide(n(b));

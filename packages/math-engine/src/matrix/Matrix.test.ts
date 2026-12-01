@@ -2,7 +2,7 @@
  * Tests for Matrix class
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { solveLinearSystem } from './linear-system';
 import { det, inv, Matrix, matrix, transpose } from './Matrix';
@@ -952,8 +952,8 @@ describe('Matrix reference properties (me-numeric-76)', () => {
     }
   });
 
-  it('QR of a random 5x4 matrix gives QᵀQ = I and QR = A to 1e-12', () => {
-    fc.assert(
+  it('QR of a random 5x4 matrix gives QᵀQ = I and QR = A to 1e-12', async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.array(

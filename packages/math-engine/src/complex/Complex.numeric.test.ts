@@ -4,7 +4,7 @@
  * overflow and special-value behaviour.
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Complex } from './Complex';
 
@@ -93,9 +93,9 @@ describe('Complex overflow (C11 Annex G)', () => {
     expect(w.imag).toBe(Math.sinh(42) / den);
   });
 
-  it('tan(z) equals sin(z)/cos(z) to 1e-12 relative for |Re z|, |Im z| <= 20 (property)', () => {
+  it('tan(z) equals sin(z)/cos(z) to 1e-12 relative for |Re z|, |Im z| <= 20 (property)', async () => {
     const part = fc.double({ min: -20, max: 20, noNaN: true });
-    fc.assert(
+    await fc.assert(
       fc.property(part, part, (a, b) => {
         const z = new Complex(a, b);
         const ref = z.sin().divide(z.cos());

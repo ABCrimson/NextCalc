@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   createConstantNode,
@@ -75,8 +75,8 @@ const { node: astOfDepth4 } = fc.letrec<{ node: ExpressionNode }>((tie) => ({
 }));
 
 describe('classify properties (6.3)', () => {
-  it('(a) classifyInput never throws for any string of up to 600 characters', () => {
-    fc.assert(
+  it('(a) classifyInput never throws for any string of up to 600 characters', async () => {
+    await fc.assert(
       fc.property(fc.oneof(lineText(600), fc.string({ maxLength: 600 })), (raw) => {
         const result = classifyInput(raw);
         expect(typeof result.intent.kind).toBe('string');
@@ -85,8 +85,8 @@ describe('classify properties (6.3)', () => {
     );
   }, 60_000);
 
-  it('(b) an AST of depth <= 4 printed by astToString classifies as a number or a function', () => {
-    fc.assert(
+  it('(b) an AST of depth <= 4 printed by astToString classifies as a number or a function', async () => {
+    await fc.assert(
       fc.property(astOfDepth4, (ast) => {
         expect(['number', 'function']).toContain(classifyInput(astToString(ast)).intent.kind);
       }),
@@ -94,8 +94,8 @@ describe('classify properties (6.3)', () => {
     );
   }, 60_000);
 
-  it('(c) normalizeLineInput is idempotent: its own output needs no rewrite', () => {
-    fc.assert(
+  it('(c) normalizeLineInput is idempotent: its own output needs no rewrite', async () => {
+    await fc.assert(
       fc.property(lineText(200), (raw) => {
         const once = normalizeLineInput(raw);
         expect(normalizeLineInput(once.text)).toEqual({ text: once.text, rewrites: [] });
@@ -104,11 +104,11 @@ describe('classify properties (6.3)', () => {
     );
   }, 60_000);
 
-  it('ruling 108 f: an error code other than generic always carries a raw position', () => {
+  it('ruling 108 f: an error code other than generic always carries a raw position', async () => {
     const unknownCall = fc
       .tuple(lineText(12), fc.constantFrom('foo', 'bar', 'ab', 'xfoo'), lineText(12))
       .map(([before, name, after]) => `${before}${name}(${after})`);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(lineText(120), unknownCall, fc.string({ maxLength: 120 })), (raw) => {
         const { intent } = classifyInput(raw);
         if (intent.kind !== 'error' || intent.code === 'generic') return;
@@ -131,8 +131,8 @@ describe('classify properties (6.3)', () => {
 describe('Pd: the derivative view of a random integer polynomial is proved (spec 6.2)', () => {
   const CTX = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 } as const;
 
-  it('200 polynomials with integer coefficients in [-9, 9], read through classifyInput', () => {
-    fc.assert(
+  it('200 polynomials with integer coefficients in [-9, 9], read through classifyInput', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.integer({ min: -9, max: 9 }), { minLength: 2, maxLength: 6 }),
         (cs) => {

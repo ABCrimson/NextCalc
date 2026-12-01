@@ -112,8 +112,8 @@ describe('Meta-Learning Algorithms', () => {
       expect(metaParams[0]).not.toBe(0);
     });
 
-    it('property: output parameters have same dimension as input', () => {
-      fc.assert(
+    it('property: output parameters have same dimension as input', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 5 }), (paramDim) => {
           const task = createSimpleTask(1, 0);
           const initialParams: Parameters = Array(paramDim).fill(0);
@@ -391,8 +391,8 @@ describe('Meta-Learning Algorithms', () => {
       expect(Math.abs(metaParams[0]! - 2)).toBeLessThan(Math.abs(initialParams[0]! - 2));
     });
 
-    it('property: interpolates between initial and adapted parameters', () => {
-      fc.assert(
+    it('property: interpolates between initial and adapted parameters', async () => {
+      await fc.assert(
         fc.property(fc.float({ min: 0, max: 1 }), (outerLR) => {
           const task = createSimpleTask(1, 0);
           const initialParams: Parameters = [0, 0];
@@ -478,8 +478,8 @@ describe('Meta-Learning Algorithms', () => {
       expect(matchingNetworks(task, embedModel, cosineSimilarity)).toEqual([4]);
     });
 
-    it('property: similarity is in range [-1, 1]', () => {
-      fc.assert(
+    it('property: similarity is in range [-1, 1]', async () => {
+      await fc.assert(
         fc.property(
           fc.array(fc.float({ min: -10, max: 10 }), { minLength: 2, maxLength: 5 }),
           fc.array(fc.float({ min: -10, max: 10 }), { minLength: 2, maxLength: 5 }),

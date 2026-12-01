@@ -370,8 +370,8 @@ describe('antiderivative property (me-symbolic-36)', () => {
     return result.success ? Number(result.value) : Number.NaN;
   };
 
-  it('d/dx of integrate(f) equals f at random points in [0.5, 2] to 1e-6', () => {
-    fc.assert(
+  it('d/dx of integrate(f) equals f at random points in [0.5, 2] to 1e-6', async () => {
+    await fc.assert(
       fc.property(integrand, fc.double({ min: 0.5, max: 2, noNaN: true }), (terms, x) => {
         const f = terms.join(' + ');
         const antiderivative = integrate(f, 'x');

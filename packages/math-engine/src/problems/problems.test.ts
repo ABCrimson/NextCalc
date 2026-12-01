@@ -353,8 +353,8 @@ describe('getRelatedProblems', () => {
 // ============================================================================
 
 describe('createSeededRandom (property)', () => {
-  it('replays the identical stream for a seed and stays in [0, 1)', () => {
-    fc.assert(
+  it('replays the identical stream for a seed and stays in [0, 1)', async () => {
+    await fc.assert(
       fc.property(fc.string(), (seed) => {
         const a = createSeededRandom(seed);
         const b = createSeededRandom(seed);
@@ -389,9 +389,9 @@ describe('template engine (property)', () => {
   const engine = new TemplateEngine();
   engine.registerMany(allTemplates);
 
-  it('every template generates a complete, deterministic instance for any seed', () => {
+  it('every template generates a complete, deterministic instance for any seed', async () => {
     for (const template of allTemplates) {
-      fc.assert(
+      await fc.assert(
         fc.property(fc.string({ minLength: 1, maxLength: 12 }), (seed) => {
           const instance = engine.generate(template.id, seed);
           expect(instance.statement.length).toBeGreaterThan(0);

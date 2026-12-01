@@ -12,7 +12,7 @@ catalog:
   "@types/node": 26.6.11
   "@types/three": 0.187.0
   "@webgpu/types": 0.1.74
-  fast-check: 4.10.3
+  fast-check: 5.0.0-beta
   graphql: 17.1.0
   happy-dom: 21.0.4
   hono: "5.0.0-rc.1"
@@ -24,7 +24,7 @@ catalog:
   three: 0.187.0
   tsx: 4.23.15
   typescript: "7.1.0-dev.20261201.1"
-  vitest: 5.1.1
+  vitest: 5.2.0-beta.1
   wrangler: 4.170.0
   zod: 4.6.7
 
@@ -43,7 +43,7 @@ allowBuilds:
   workerd: true
 
 minimumReleaseAgeExclude:
-  - fast-check@4.10.3
+  - fast-check@5.0.0-beta
   - next-intl@4.15.3
   - "@axe-core/playwright@4.14.2-018a230.0.sha-018a230"
   - "@fastify/busboy@3.2.6"
@@ -110,10 +110,10 @@ minimumReleaseAgeExclude:
   - "@turbo/windows-arm64@2.11.14-canary.5"
   - tailwind-merge@3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317
   - turbo@2.11.14-canary.5
-  - "@vitest/coverage-v8@5.1.1"
-  - "@vitest/mocker@5.1.1"
-  - "@vitest/spy@5.1.1"
-  - vitest@5.1.1
+  - "@vitest/coverage-v8@5.2.0-beta.1"
+  - "@vitest/mocker@5.2.0-beta.1"
+  - "@vitest/spy@5.2.0-beta.1"
+  - vitest@5.2.0-beta.1
   - "@cloudflare/kv-asset-handler@0.5.1"
   - "@cloudflare/workers-utils@0.60.0"
   - "@eloqnt/extractor@0.1.0"

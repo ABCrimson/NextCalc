@@ -12,7 +12,7 @@
  * @module fourier/fourier-analysis.test
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyWindow,
@@ -746,8 +746,8 @@ describe('FFT twiddle cache (me-numeric-53)', () => {
 });
 
 describe('FFT round trip (property)', () => {
-  it('ifft(fft(x)) reproduces x to 1e-9 relative at the same length, for lengths 1..300', () => {
-    fc.assert(
+  it('ifft(fft(x)) reproduces x to 1e-9 relative at the same length, for lengths 1..300', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.double({ min: -1e3, max: 1e3, noNaN: true }), { minLength: 1, maxLength: 300 }),
         (x) => {

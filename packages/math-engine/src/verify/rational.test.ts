@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parse } from '../parser/parser';
 import {
@@ -35,8 +35,8 @@ describe('rat', () => {
 });
 
 describe('field axioms (fast-check)', () => {
-  it('add and mul are commutative and associative, mul distributes over add', () => {
-    fc.assert(
+  it('add and mul are commutative and associative, mul distributes over add', async () => {
+    await fc.assert(
       fc.property(rational, rational, rational, (a, b, c) => {
         expect(eq(add(a, b), add(b, a))).toBe(true);
         expect(eq(mul(a, b), mul(b, a))).toBe(true);
@@ -48,8 +48,8 @@ describe('field axioms (fast-check)', () => {
     );
   });
 
-  it('identities, inverses and the order', () => {
-    fc.assert(
+  it('identities, inverses and the order', async () => {
+    await fc.assert(
       fc.property(rational, rational, (a, b) => {
         expect(eq(sub(a, a), rat(0n))).toBe(true);
         expect(eq(mul(a, rat(1n)), a)).toBe(true);
@@ -94,8 +94,8 @@ describe('conversions', () => {
     expect(exactRational(Number.NaN)).toBeNull();
   });
 
-  it('toNumber round-trips every float through exactRational', () => {
-    fc.assert(
+  it('toNumber round-trips every float through exactRational', async () => {
+    await fc.assert(
       fc.property(fc.double({ noNaN: true, noDefaultInfinity: true }), (x) => {
         const r = exactRational(x);
         expect(r).not.toBeNull();

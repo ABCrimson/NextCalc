@@ -17,8 +17,8 @@ import {
 const budget = (n: number): number => 4 * n * Math.log2(n);
 
 describe('quickSort', () => {
-  it('sorts like Array.prototype.toSorted for arbitrary number arrays', () => {
-    fc.assert(
+  it('sorts like Array.prototype.toSorted for arbitrary number arrays', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.integer({ min: -50, max: 50 }), { maxLength: 300 }), (arr) => {
         expect(quickSort(arr).sorted).toEqual(arr.toSorted((a, b) => a - b));
       }),

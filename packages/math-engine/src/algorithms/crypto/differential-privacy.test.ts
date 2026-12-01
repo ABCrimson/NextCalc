@@ -69,8 +69,8 @@ describe('Differential Privacy', () => {
       expect(avgLowError).toBeGreaterThan(avgHighError);
     });
 
-    it('property: noise is symmetric around true value', () => {
-      fc.assert(
+    it('property: noise is symmetric around true value', async () => {
+      await fc.assert(
         fc.property(
           fc.float({ min: Math.fround(0), max: Math.fround(1000), noNaN: true }),
           fc.float({ min: Math.fround(0.1), max: Math.fround(10), noNaN: true }),
@@ -503,8 +503,8 @@ describe('Differential Privacy', () => {
       expect(Math.abs(mean1 - mean2)).toBeLessThan(5); // Close means
     });
 
-    it('property: smaller epsilon provides stronger privacy', () => {
-      fc.assert(
+    it('property: smaller epsilon provides stronger privacy', async () => {
+      await fc.assert(
         fc.property(
           fc.float({ min: Math.fround(0.1), max: Math.fround(0.5), noNaN: true }),
           fc.float({ min: Math.fround(1.0), max: Math.fround(5.0), noNaN: true }),

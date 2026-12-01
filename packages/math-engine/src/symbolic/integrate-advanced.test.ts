@@ -374,8 +374,8 @@ describe('Property-Based Testing', () => {
    * - Subnormal threshold: 1e-100 (well above Number.MIN_VALUE = 5e-324)
    */
 
-  it('linearity: ∫(af + bg) = a∫f + b∫g', () => {
-    fc.assert(
+  it('linearity: ∫(af + bg) = a∫f + b∫g', async () => {
+    await fc.assert(
       fc.property(
         fc
           .double({ min: -10, max: 10, noNaN: true, noDefaultInfinity: true })
@@ -412,8 +412,8 @@ describe('Property-Based Testing', () => {
     );
   });
 
-  it('reversal: ∫ₐᵇ f = -∫ᵦᵃ f', () => {
-    fc.assert(
+  it('reversal: ∫ₐᵇ f = -∫ᵦᵃ f', async () => {
+    await fc.assert(
       fc.property(
         fc
           .double({ min: 0, max: 5, noNaN: true, noDefaultInfinity: true })
@@ -446,8 +446,8 @@ describe('Property-Based Testing', () => {
     );
   });
 
-  it('additivity: ∫ₐᵇ f + ∫ᵦᶜ f = ∫ₐᶜ f', () => {
-    fc.assert(
+  it('additivity: ∫ₐᵇ f + ∫ᵦᶜ f = ∫ₐᶜ f', async () => {
+    await fc.assert(
       fc.property(
         fc
           .double({ min: 0, max: 3, noNaN: true, noDefaultInfinity: true })
@@ -484,8 +484,8 @@ describe('Property-Based Testing', () => {
     );
   });
 
-  it('constant multiple: ∫cf = c∫f', () => {
-    fc.assert(
+  it('constant multiple: ∫cf = c∫f', async () => {
+    await fc.assert(
       fc.property(
         fc
           .double({ min: -10, max: 10, noNaN: true, noDefaultInfinity: true })

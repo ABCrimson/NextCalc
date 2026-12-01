@@ -9,8 +9,8 @@ import { evaluate } from './evaluator';
 
 describe('Evaluator - Property-Based Tests', () => {
   describe('Commutativity', () => {
-    it('addition is commutative: a + b = b + a', () => {
-      fc.assert(
+    it('addition is commutative: a + b = b + a', async () => {
+      await fc.assert(
         fc.property(fc.float(), fc.float(), (a, b) => {
           if (!Number.isFinite(a) || !Number.isFinite(b)) return;
 
@@ -24,8 +24,8 @@ describe('Evaluator - Property-Based Tests', () => {
       );
     });
 
-    it('multiplication is commutative: a * b = b * a', () => {
-      fc.assert(
+    it('multiplication is commutative: a * b = b * a', async () => {
+      await fc.assert(
         fc.property(
           fc.float({ min: -100, max: 100 }),
           fc.float({ min: -100, max: 100 }),
@@ -45,8 +45,8 @@ describe('Evaluator - Property-Based Tests', () => {
   });
 
   describe('Associativity', () => {
-    it('addition is associative: (a + b) + c = a + (b + c)', () => {
-      fc.assert(
+    it('addition is associative: (a + b) + c = a + (b + c)', async () => {
+      await fc.assert(
         fc.property(
           fc.float({ min: -100, max: 100 }),
           fc.float({ min: -100, max: 100 }),
@@ -65,8 +65,8 @@ describe('Evaluator - Property-Based Tests', () => {
       );
     });
 
-    it('multiplication is associative: (a * b) * c = a * (b * c)', () => {
-      fc.assert(
+    it('multiplication is associative: (a * b) * c = a * (b * c)', async () => {
+      await fc.assert(
         fc.property(
           fc.float({ min: -10, max: 10 }),
           fc.float({ min: -10, max: 10 }),
@@ -87,8 +87,8 @@ describe('Evaluator - Property-Based Tests', () => {
   });
 
   describe('Identity', () => {
-    it('additive identity: a + 0 = a', () => {
-      fc.assert(
+    it('additive identity: a + 0 = a', async () => {
+      await fc.assert(
         fc.property(fc.float(), (a) => {
           if (!Number.isFinite(a)) return;
 
@@ -101,8 +101,8 @@ describe('Evaluator - Property-Based Tests', () => {
       );
     });
 
-    it('multiplicative identity: a * 1 = a', () => {
-      fc.assert(
+    it('multiplicative identity: a * 1 = a', async () => {
+      await fc.assert(
         fc.property(fc.float(), (a) => {
           if (!Number.isFinite(a)) return;
 
@@ -117,8 +117,8 @@ describe('Evaluator - Property-Based Tests', () => {
   });
 
   describe('Distributivity', () => {
-    it('multiplication distributes over addition: a * (b + c) = (a * b) + (a * c)', () => {
-      fc.assert(
+    it('multiplication distributes over addition: a * (b + c) = (a * b) + (a * c)', async () => {
+      await fc.assert(
         fc.property(
           fc.float({ min: -10, max: 10 }),
           fc.float({ min: -10, max: 10 }),
@@ -139,8 +139,8 @@ describe('Evaluator - Property-Based Tests', () => {
   });
 
   describe('Inverse', () => {
-    it('additive inverse: a + (-a) = 0', () => {
-      fc.assert(
+    it('additive inverse: a + (-a) = 0', async () => {
+      await fc.assert(
         fc.property(fc.float({ min: -100, max: 100 }), (a) => {
           if (!Number.isFinite(a)) return;
 
@@ -153,8 +153,8 @@ describe('Evaluator - Property-Based Tests', () => {
       );
     });
 
-    it('multiplicative inverse: a * (1/a) = 1 for a ≠ 0', () => {
-      fc.assert(
+    it('multiplicative inverse: a * (1/a) = 1 for a ≠ 0', async () => {
+      await fc.assert(
         fc.property(
           fc.float({ min: -100, max: 100 }).filter((a) => Math.abs(a) > 0.01),
           (a) => {
@@ -172,8 +172,8 @@ describe('Evaluator - Property-Based Tests', () => {
   });
 
   describe('Trigonometric Identities', () => {
-    it('Pythagorean identity: sin²(x) + cos²(x) = 1', () => {
-      fc.assert(
+    it('Pythagorean identity: sin²(x) + cos²(x) = 1', async () => {
+      await fc.assert(
         fc.property(fc.float({ min: -10, max: 10 }), (x) => {
           if (!Number.isFinite(x)) return;
 

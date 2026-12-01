@@ -649,8 +649,8 @@ describe('resolutionProof vs isTautology (property)', () => {
     ),
   })).formula;
 
-  it('proves a propositional formula from no premises exactly when it is a tautology', () => {
-    fc.assert(
+  it('proves a propositional formula from no premises exactly when it is a tautology', async () => {
+    await fc.assert(
       fc.property(formulaArb, (formula) => {
         const proof = resolutionProof([], formula);
         expect(proof !== null).toBe(isTautology(formula));

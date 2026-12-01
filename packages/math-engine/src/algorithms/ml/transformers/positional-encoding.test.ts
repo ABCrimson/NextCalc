@@ -59,8 +59,8 @@ describe('Positional Encoding', () => {
       }
     });
 
-    it('property: values are bounded in [-1, 1]', () => {
-      fc.assert(
+    it('property: values are bounded in [-1, 1]', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1, max: 20 }),
           fc.integer({ min: 2, max: 16 }).filter((d) => d % 2 === 0),
@@ -121,8 +121,8 @@ describe('Positional Encoding', () => {
       );
     });
 
-    it('property: output dimensions match input dimensions', () => {
-      fc.assert(
+    it('property: output dimensions match input dimensions', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1, max: 10 }),
           fc.integer({ min: 2, max: 8 }),
@@ -321,8 +321,8 @@ describe('Positional Encoding', () => {
       expect(rotatedNorm).toBeCloseTo(originalNorm, 5);
     });
 
-    it('property: rotation preserves vector norms', () => {
-      fc.assert(
+    it('property: rotation preserves vector norms', async () => {
+      await fc.assert(
         fc.property(
           fc.array(fc.float({ min: -10, max: 10, noNaN: true }), { minLength: 4, maxLength: 4 }),
           fc.integer({ min: 0, max: 100 }),
@@ -528,8 +528,8 @@ describe('Positional Encoding', () => {
       expect(endTime - startTime).toBeLessThan(500); // Should be fast
     });
 
-    it('property: sinusoidal encoding is deterministic', () => {
-      fc.assert(
+    it('property: sinusoidal encoding is deterministic', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1, max: 10 }),
           fc.integer({ min: 2, max: 8 }).filter((d) => d % 2 === 0),

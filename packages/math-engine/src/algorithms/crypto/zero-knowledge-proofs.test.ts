@@ -107,8 +107,8 @@ describe('Zero-Knowledge Proofs', () => {
       expect(verified).toBe(false);
     });
 
-    it('property: valid proofs always verify', () => {
-      fc.assert(
+    it('property: valid proofs always verify', async () => {
+      await fc.assert(
         fc.property(
           fc.bigInt({ min: 2n, max: 20n }),
           fc.bigInt({ min: 2n, max: 10n }),
@@ -247,8 +247,8 @@ describe('Zero-Knowledge Proofs', () => {
       expect(verified).toBe(false);
     });
 
-    it('property: all values in range can be proven', () => {
-      fc.assert(
+    it('property: all values in range can be proven', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 0, max: 255 }), (value) => {
           const rangeProof = new RangeProof();
           const maxBits = 8;
@@ -365,8 +365,8 @@ describe('Zero-Knowledge Proofs', () => {
       expect(pedersen.open(c1, 7n, r1)).toBe(true);
     });
 
-    it('property: commitment is binding (can open to only one value)', () => {
-      fc.assert(
+    it('property: commitment is binding (can open to only one value)', async () => {
+      await fc.assert(
         fc.property(
           fc.bigInt({ min: 1n, max: 20n }),
           fc.bigInt({ min: 1n, max: 20n }),

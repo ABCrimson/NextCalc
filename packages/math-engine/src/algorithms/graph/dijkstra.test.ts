@@ -41,8 +41,8 @@ function buildGraph(numVertices: number, edges: ReadonlyArray<GraphEdge>): Weigh
 }
 
 describe('shortest paths agree on non-negative graphs', () => {
-  it('dijkstra and bellmanFord give the same distances from every source', () => {
-    fc.assert(
+  it('dijkstra and bellmanFord give the same distances from every source', async () => {
+    await fc.assert(
       fc.property(nonNegativeGraph, ({ numVertices, edges }) => {
         const graph = buildGraph(numVertices, edges);
         for (let s = 0; s < numVertices; s++) {
@@ -58,8 +58,8 @@ describe('shortest paths agree on non-negative graphs', () => {
     );
   });
 
-  it("floydWarshall's row s equals bellmanFord from s", () => {
-    fc.assert(
+  it("floydWarshall's row s equals bellmanFord from s", async () => {
+    await fc.assert(
       fc.property(nonNegativeGraph, ({ numVertices, edges }) => {
         const graph = buildGraph(numVertices, edges);
         const fw = floydWarshall(graph, numVertices);

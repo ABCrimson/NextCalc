@@ -77,8 +77,8 @@ describe('Multi-Head Attention', () => {
       }
     });
 
-    it('property: output dimension equals model dimension', () => {
-      fc.assert(
+    it('property: output dimension equals model dimension', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 4, max: 16 }).chain((d) =>
             fc.record({
@@ -400,8 +400,8 @@ describe('Multi-Head Attention', () => {
       }
     });
 
-    it('property: concatenation preserves information from all heads', () => {
-      fc.assert(
+    it('property: concatenation preserves information from all heads', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 4, max: 12 }).chain((d) =>
             fc.record({

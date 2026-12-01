@@ -3,7 +3,7 @@
  * @module utils/grid-lines.test
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { gridLines, niceStep } from './grid-lines';
 
@@ -83,9 +83,9 @@ describe('gridLines', () => {
     expect(gridLines(0, 100, 1, 10).length).toBeLessThanOrEqual(10);
   });
 
-  it('property: bounded length, sorted, within [min, max] for any finite range and step', () => {
+  it('property: bounded length, sorted, within [min, max] for any finite range and step', async () => {
     const finite = fc.double({ noNaN: true, noDefaultInfinity: true });
-    fc.assert(
+    await fc.assert(
       fc.property(finite, finite, fc.double(), (a, b, step) => {
         fc.pre(a !== b);
         const min = Math.min(a, b);

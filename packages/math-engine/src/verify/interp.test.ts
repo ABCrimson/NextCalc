@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { all, create } from 'mathjs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -246,7 +246,7 @@ describe('evalReal conventions (3.8)', () => {
     }
   });
 
-  it('cross-checks mathjs 15.3.0 over 2000 random ASTs of depth <= 4', () => {
+  it('cross-checks mathjs 15.3.0 over 2000 random ASTs of depth <= 4', async () => {
     const functions: readonly MathFunction[] = [
       'sin',
       'cos',
@@ -270,7 +270,7 @@ describe('evalReal conventions (3.8)', () => {
       'log2',
       'abs',
     ];
-    fc.assert(
+    await fc.assert(
       fc.property(
         astArbitrary(functions, ['+', '-', '*', '/', '^'], 4),
         fc.double({ min: -5, max: 5, noNaN: true }),
@@ -353,9 +353,9 @@ describe('evalDual (3.8)', () => {
     check(createFunctionNode('log', [createSymbolNode('x'), createConstantNode(3)]), 0.6);
   });
 
-  it('matches centred differences at h = 1e-6 within 1e-5 relative', () => {
+  it('matches centred differences at h = 1e-6 within 1e-5 relative', async () => {
     const smooth: readonly MathFunction[] = ['sin', 'cos', 'exp', 'atan', 'sinh', 'tanh'];
-    fc.assert(
+    await fc.assert(
       fc.property(
         astArbitrary(smooth, ['+', '-', '*', '^'], 3),
         fc.double({ min: -2, max: 2, noNaN: true }),
@@ -515,8 +515,8 @@ describe('evalInterval (3.8)', () => {
     }
   });
 
-  it('contains the evalReal value at 2000 random ASTs', () => {
-    fc.assert(
+  it('contains the evalReal value at 2000 random ASTs', async () => {
+    await fc.assert(
       fc.property(
         astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
         fc.double({ min: -5, max: 5, noNaN: true }),
@@ -531,8 +531,8 @@ describe('evalInterval (3.8)', () => {
     );
   }, 60_000);
 
-  it('contains the evalReal value at 2000 random ASTs in DEG', () => {
-    fc.assert(
+  it('contains the evalReal value at 2000 random ASTs in DEG', async () => {
+    await fc.assert(
       fc.property(
         astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
         fc.oneof(
@@ -550,8 +550,8 @@ describe('evalInterval (3.8)', () => {
     );
   }, 60_000);
 
-  it('evalIntervalNodes gives every node the enclosure evalInterval gives its subtree (controller ruling 40)', () => {
-    fc.assert(
+  it('evalIntervalNodes gives every node the enclosure evalInterval gives its subtree (controller ruling 40)', async () => {
+    await fc.assert(
       fc.property(
         astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 5),
         fc.double({ min: -5, max: 5, noNaN: true }),
@@ -866,13 +866,13 @@ describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 an
     expect(nonFiniteCause(parse('1/sin(x)'), deg({ x: 180 }))).toBe('pole');
   });
 
-  it('whenever it says pole, exact re-evaluation of the singular operand agrees (ruling 31 property)', () => {
+  it('whenever it says pole, exact re-evaluation of the singular operand agrees (ruling 31 property)', async () => {
     // A divisor g - c, with c the float value of g at x, is 0 in floats; its exact value at the
     // float x is 0 only when g's float evaluation was exact. Each wrap reaches one prover route;
     // the re-check is the test's own BigInt oracle (hasTrueSingularity), never the prover's code.
     const poles = new Map<Wrap, number>();
     let unresolved = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(
         rationalAst,
         fc.boolean(),

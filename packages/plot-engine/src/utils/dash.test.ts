@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Point2D } from '../types/index';
 import {
@@ -475,9 +475,9 @@ describe('dashPattern clip contract (rulings 123 and 125)', () => {
 
   // Ordinary magnitudes (K3's "to 1e-6"): a clip size of 1e-6 to 1e6 units and every vertex within 22 clip
   // sizes of the clip (near: 4; each vertex past a corner adds at most 2), so the unclipped walk is the oracle
-  it('keeps K2 and K3 on random polylines, clip size 1e-6 to 1e6, vertices within 22 clip sizes (six seeds)', () => {
+  it('keeps K2 and K3 on random polylines, clip size 1e-6 to 1e6, vertices within 22 clip sizes (six seeds)', async () => {
     for (const seed of SEEDS) {
-      fc.assert(
+      await fc.assert(
         fc.property(contractCase, ({ points, pattern, scale, clip, around }) => {
           // Failures name one index or point: a whole-array diff per shrink step can exhaust the heap
           const full = dashPattern(points, pattern, scale);

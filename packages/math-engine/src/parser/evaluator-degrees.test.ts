@@ -4,7 +4,7 @@
  * an angle beside a multiple of 90 keep their low bits; the references below are computed here
  * from the exact binary value of each double, never copied by hand.
  */
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { all, type BigNumber, create } from 'mathjs';
 import { describe, expect, it } from 'vitest';
 import { verifyGraphSamples } from '../verify';
@@ -142,8 +142,8 @@ describe('degree-mode trig keeps the low bits of the angle', () => {
   // gives for a tiny negative angle included); every non-zero result is compared bit for bit.
   const plusZero = (v: number) => (v === 0 ? 0 : v);
 
-  it('sin is odd and cos is even for every finite angle', () => {
-    fc.assert(
+  it('sin is odd and cos is even for every finite angle', async () => {
+    await fc.assert(
       fc.property(fc.double({ noNaN: true, noDefaultInfinity: true }), (x) => {
         expect(plusZero(deg('sin', -x))).toBe(plusZero(-deg('sin', x)));
         expect(deg('cos', -x)).toBe(deg('cos', x));
@@ -152,8 +152,8 @@ describe('degree-mode trig keeps the low bits of the angle', () => {
     );
   });
 
-  it('reduces large angles exactly: fn(x) is fn(x % 360)', () => {
-    fc.assert(
+  it('reduces large angles exactly: fn(x) is fn(x % 360)', async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 1e15, max: 1e300, noNaN: true }), fc.boolean(), (a, neg) => {
         const x = neg ? -a : a;
         for (const fn of TRIG) expect(deg(fn, x)).toBe(deg(fn, x % 360));

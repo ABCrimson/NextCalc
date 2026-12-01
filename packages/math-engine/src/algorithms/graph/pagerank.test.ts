@@ -134,8 +134,8 @@ describe('PageRank Algorithm', () => {
       expect(result.ranks[0]).toBeCloseTo(1.0, 5);
     });
 
-    it('property: ranks sum to 1', () => {
-      fc.assert(
+    it('property: ranks sum to 1', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 2, max: 6 }), (numNodes) => {
           // Generate random graph
           const graph: AdjacencyList = Array.from({ length: numNodes }, (_, i) => {
@@ -159,8 +159,8 @@ describe('PageRank Algorithm', () => {
       );
     });
 
-    it('property: all ranks are non-negative', () => {
-      fc.assert(
+    it('property: all ranks are non-negative', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 2, max: 6 }), (numNodes) => {
           const graph: AdjacencyList = Array.from({ length: numNodes }, (_, i) =>
             i < numNodes - 1 ? [i + 1] : [0],
@@ -466,8 +466,8 @@ describe('PageRank Algorithm', () => {
   });
 
   describe('Mathematical Properties', () => {
-    it('property: ranks are probability distribution', () => {
-      fc.assert(
+    it('property: ranks are probability distribution', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 2, max: 5 }), (numNodes) => {
           const graph: AdjacencyList = Array.from({ length: numNodes }, (_, i) => [
             (i + 1) % numNodes,

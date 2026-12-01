@@ -98,8 +98,8 @@ describe('Attention Mechanisms', () => {
       );
     });
 
-    it('property: attention is permutation-equivariant over key-value pairs', () => {
-      fc.assert(
+    it('property: attention is permutation-equivariant over key-value pairs', async () => {
+      await fc.assert(
         fc.property(
           fc.array(
             fc.array(fc.float({ min: -10, max: 10, noNaN: true }), { minLength: 3, maxLength: 3 }),
@@ -282,8 +282,8 @@ describe('Attention Mechanisms', () => {
       }
     });
 
-    it('property: each position can only attend to past and present', () => {
-      fc.assert(
+    it('property: each position can only attend to past and present', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 2, max: 6 }),
           fc.integer({ min: 2, max: 4 }),
@@ -419,8 +419,8 @@ describe('Attention Mechanisms', () => {
   });
 
   describe('Mathematical Properties', () => {
-    it('property: attention output is weighted sum of values', () => {
-      fc.assert(
+    it('property: attention output is weighted sum of values', async () => {
+      await fc.assert(
         fc.property(
           fc.array(fc.float({ min: -5, max: 5, noNaN: true }), { minLength: 2, maxLength: 2 }),
           (valueVector) => {
@@ -448,8 +448,8 @@ describe('Attention Mechanisms', () => {
       );
     });
 
-    it('property: attention weights are non-negative', () => {
-      fc.assert(
+    it('property: attention weights are non-negative', async () => {
+      await fc.assert(
         fc.property(
           fc.array(
             fc.array(fc.float({ min: -10, max: 10, noNaN: true }), { minLength: 3, maxLength: 3 }),

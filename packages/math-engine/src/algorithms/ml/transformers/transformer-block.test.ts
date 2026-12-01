@@ -178,8 +178,8 @@ describe('Transformer Block', () => {
       }
     });
 
-    it('property: normalized output has zero mean', () => {
-      fc.assert(
+    it('property: normalized output has zero mean', async () => {
+      await fc.assert(
         fc.property(
           fc.array(fc.float({ min: -100, max: 100, noNaN: true }), { minLength: 4, maxLength: 8 }),
           (vector) => {
@@ -514,8 +514,8 @@ describe('Transformer Block', () => {
       expect(endTime - startTime).toBeLessThan(1000); // Should complete quickly
     });
 
-    it('property: encoder output preserves sequence length', () => {
-      fc.assert(
+    it('property: encoder output preserves sequence length', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1, max: 5 }),
           fc.constantFrom(4, 8, 12, 16),

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { all, create, isBigNumber, isConstantNode, type MathNode, parse } from 'mathjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -156,7 +156,7 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
     }
   });
 
-  it('agrees with exact rational arithmetic on the digits (property, six seeds)', () => {
+  it('agrees with exact rational arithmetic on the digits (property, six seeds)', async () => {
     // The oracle: a decimal read as digits * 10^power in BigInt; the token is exact when its float is
     // finite and the token and the float's shortest decimal are the same rational number.
     const read = (decimal: string): readonly [bigint, number] => {
@@ -196,7 +196,7 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
     );
     const seen = { exact: 0, inexact: 0 };
     for (const seed of [1, 2, 3, 4, 5, 6]) {
-      fc.assert(
+      await fc.assert(
         fc.property(token, (t) => {
           const expected = oracle(t);
           seen[expected ? 'exact' : 'inexact'] += 1;
@@ -209,7 +209,7 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
     expect(seen.inexact).toBeGreaterThan(500);
   });
 
-  it('never calls a text exact whose constants the parser stores as other numbers (ruling 115 P1, six seeds)', () => {
+  it('never calls a text exact whose constants the parser stores as other numbers (ruling 115 P1, six seeds)', async () => {
     // The oracle is the installed parser itself: the same text read with floats (the engine's parse)
     // and with 80-digit BigNumbers (every typed digit kept), compared constant by constant. A float
     // holds the typed number when its shortest decimal is that number (ruling 112). A string constant
@@ -326,7 +326,7 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
       .map((pieces) => pieces.join(''));
     let compared = 0;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
-      fc.assert(
+      await fc.assert(
         fc.property(text, (t) => {
           if (!literalsAreExact(t)) return;
           let floats: unknown[];

@@ -40,8 +40,8 @@ describe("Shor's Algorithm", () => {
       expect(endTime - startTime).toBeLessThan(10); // Should be very fast
     });
 
-    it('property: (a^b) mod m == ((a mod m)^b) mod m', () => {
-      fc.assert(
+    it('property: (a^b) mod m == ((a mod m)^b) mod m', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1, max: 100 }),
           fc.integer({ min: 0, max: 20 }),
@@ -57,8 +57,8 @@ describe("Shor's Algorithm", () => {
       );
     });
 
-    it('property: result is always in range [0, m)', () => {
-      fc.assert(
+    it('property: result is always in range [0, m)', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1, max: 100 }),
           fc.integer({ min: 0, max: 20 }),
@@ -93,8 +93,8 @@ describe("Shor's Algorithm", () => {
       expect(gcd(15, 25)).toBe(gcd(25, 15));
     });
 
-    it('property: gcd(a, b) divides both a and b', () => {
-      fc.assert(
+    it('property: gcd(a, b) divides both a and b', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 100 }), fc.integer({ min: 1, max: 100 }), (a, b) => {
           const g = gcd(a, b);
 
@@ -105,8 +105,8 @@ describe("Shor's Algorithm", () => {
       );
     });
 
-    it('property: gcd(a, b) * lcm(a, b) == a * b', () => {
-      fc.assert(
+    it('property: gcd(a, b) * lcm(a, b) == a * b', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 50 }), fc.integer({ min: 1, max: 50 }), (a, b) => {
           const g = gcd(a, b);
           const lcm = (a * b) / g;
@@ -199,8 +199,8 @@ describe("Shor's Algorithm", () => {
       expect(modPow(a, period, n)).toBe(1);
     });
 
-    it('property: period divides Euler totient for coprime a, n', () => {
-      fc.assert(
+    it('property: period divides Euler totient for coprime a, n', async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 3, max: 20 }), (n) => {
           // Choose random coprime a
           let a = 2;
@@ -313,8 +313,8 @@ describe("Shor's Algorithm", () => {
       }
     });
 
-    it('property: factors are valid divisors', () => {
-      fc.assert(
+    it('property: factors are valid divisors', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 4, max: 100 }).filter((n) => n % 2 !== 0), // Odd composites
           (n) => {

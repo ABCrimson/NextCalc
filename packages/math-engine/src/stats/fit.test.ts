@@ -312,9 +312,9 @@ describe('fitModel — hygiene and honest failure', () => {
 });
 
 describe('fitModel — property-based linear recovery', () => {
-  it('recovers arbitrary slope and intercept from noiseless data', () => {
+  it('recovers arbitrary slope and intercept from noiseless data', async () => {
     const x1 = [-3, -1.5, 0, 1, 2.5, 4, 5.5, 7];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.double({ min: -10, max: 10, noNaN: true }),
         fc.double({ min: -10, max: 10, noNaN: true }),

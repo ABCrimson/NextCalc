@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { type SolveResult, solve } from '../solver/solve';
 import { type RootsClaim, verifyRoots } from './roots';
@@ -43,8 +43,8 @@ const claimOf = (values: readonly number[]): RootsClaim => ({
 const r8 = fc.integer({ min: -8, max: 8 });
 
 describe('roots properties (6.1)', () => {
-  it('(a) the exact distinct roots of an integer cubic are proved', () => {
-    fc.assert(
+  it('(a) the exact distinct roots of an integer cubic are proved', async () => {
+    await fc.assert(
       fc.property(r8, r8, r8, (a, b, c) => {
         const r = verifyRoots(equationText([a, b, c]), 'x', claimOf(distinct([a, b, c])), OPTS);
         expect(r.verdict).toBe('proved');
@@ -53,8 +53,8 @@ describe('roots properties (6.1)', () => {
     );
   }, 60_000);
 
-  it('(b) dropping one distinct root is refuted by roots.sturmCount', () => {
-    fc.assert(
+  it('(b) dropping one distinct root is refuted by roots.sturmCount', async () => {
+    await fc.assert(
       fc.property(r8, r8, r8, fc.nat(), (a, b, c, k) => {
         const roots = distinct([a, b, c]);
         const kept = roots.filter((_, i) => i !== k % roots.length);
@@ -66,8 +66,8 @@ describe('roots properties (6.1)', () => {
     );
   }, 60_000);
 
-  it('(c) p/q is proved for q*x - p = 0 with q <= 12', () => {
-    fc.assert(
+  it('(c) p/q is proved for q*x - p = 0 with q <= 12', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -60, max: 60 }), fc.integer({ min: 1, max: 12 }), (p, q) => {
         const r = verifyRoots(`${q}*x - (${p}) = 0`, 'x', claimOf([p / q]), OPTS);
         expect(r.verdict).toBe('proved');
@@ -76,8 +76,8 @@ describe('roots properties (6.1)', () => {
     );
   }, 60_000);
 
-  it('(d) a root moved by 1e-3 * max(1, abs(r)) is refuted', () => {
-    fc.assert(
+  it('(d) a root moved by 1e-3 * max(1, abs(r)) is refuted', async () => {
+    await fc.assert(
       fc.property(r8, r8, r8, fc.nat(), (a, b, c, k) => {
         const roots = distinct([a, b, c]);
         const i = k % roots.length;

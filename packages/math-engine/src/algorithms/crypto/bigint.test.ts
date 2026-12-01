@@ -3,7 +3,7 @@
  * exponentiation (number-theory `modPowBig`) and the CSPRNG samplers.
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { modPowBig } from '../../number-theory/modular';
 import { randomBigIntBelow, randomBits } from './bigint';
@@ -16,8 +16,8 @@ function naiveModPow(base: bigint, exponent: bigint, modulus: bigint): bigint {
 }
 
 describe('modPowBig', () => {
-  it('equals a naive multiplication loop for b, e in [0, 200], m in [1, 500]', () => {
-    fc.assert(
+  it('equals a naive multiplication loop for b, e in [0, 200], m in [1, 500]', async () => {
+    await fc.assert(
       fc.property(
         fc.bigInt({ min: 0n, max: 200n }),
         fc.bigInt({ min: 0n, max: 200n }),

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   createConstantNode,
@@ -806,9 +806,9 @@ describe('DERIVATIVE_VIEW (spec 3.9.3 derivative row, 1170 display rule)', () =>
     expect(receipt.checks.some((c) => c.status === 'fail')).toBe(false);
   });
 
-  it('never refutes the derivative of a random polynomial with coefficients k/10 (U16)', () => {
+  it('never refutes the derivative of a random polynomial with coefficients k/10 (U16)', async () => {
     const coefficient = fc.integer({ min: -20, max: 20 }).map((k) => k / 10);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(coefficient, { minLength: 1, maxLength: 6 }), (cs) => {
         const text = cs.map((c, i) => (i === 0 ? `(${c})` : `(${c})*x^${i}`)).join(' + ');
         const view = DERIVATIVE_VIEW.run(fn(text), CTX);
@@ -936,8 +936,8 @@ describe('fixture rows 11-19 of spec 2.1 (U15, C4; rows 11-15 also pinned by Tas
     // Judgment call I1 (ruling 107): S3 has no verifyIdentity, so the two printers are compared through the
     // graph check, which can refute only by a disjoint evalInterval enclosure; S4 adds the literal
     // verifyIdentity(formatAst(a), astToString(a), { equal: true }) form of spec:1170.
-    it('200 random ASTs: formatAst against the engine reading of astToString is never refuted', () => {
-      fc.assert(
+    it('200 random ASTs: formatAst against the engine reading of astToString is never refuted', async () => {
+      await fc.assert(
         fc.property(randomAst, (a) => {
           const claimed = compileFunction1D(astToString(a), 'x', { angleMode: 'rad' });
           const receipt = verifyGraphSamples(formatAst(a), 'x', LINE_WINDOW, claimed, {

@@ -158,9 +158,9 @@ function valueAt(expression: ExpressionNode, at: number): number | undefined {
 }
 
 describe('astToString round trip', () => {
-  it('parses back to an expression with the same values at sampled points', () => {
+  it('parses back to an expression with the same values at sampled points', async () => {
     const samples = [-2.5, -1.25, -0.5, 0.75, 1.5, 3];
-    fc.assert(
+    await fc.assert(
       fc.property(tree, (expression) => {
         const reparsed = parse(astToString(expression));
         for (const at of samples) {
@@ -307,8 +307,8 @@ describe('astToLatexExact - every constant in its own digits', () => {
     return own + constantQuotients(l) + constantQuotients(r);
   };
 
-  it('500 random ASTs of decimal literals: the LaTeX carries exactly the AST constants', () => {
-    fc.assert(
+  it('500 random ASTs of decimal literals: the LaTeX carries exactly the AST constants', async () => {
+    await fc.assert(
       fc.property(expression, (tree) => {
         const latex = astToLatexExact(tree);
         expect(latex).not.toMatch(/\de/);
