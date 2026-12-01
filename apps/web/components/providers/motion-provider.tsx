@@ -6,19 +6,23 @@
  * Wraps the application in Motion's LazyMotion provider so that components can
  * use the lightweight `m` component instead of `motion`.
  *
- * The `motion` component bundles all animation features. The `m` component
- * loads only what's needed at render time and defers the rest to the
- * LazyMotion provider, enabling code-splitting of the animation runtime.
+ * The `motion` component from `motion/react` carries the animation and
+ * gesture features itself and fetches the layout and drag code the first time
+ * a component's props need it. The `m` component carries no features: it
+ * takes them from the nearest LazyMotion provider, which is what lets the
+ * app choose a feature bundle and code-split the animation runtime.
  *
  * - `domAnimation` includes: animate, exit, variants, transition, whileHover,
  *   whileTap, whileFocus, whileInView.
- * - `domMax` adds: drag, pan and layout animations.
+ * - `domDrag` adds pan and drag; `domLayout` adds layout animations;
+ *   `domMax` adds drag, pan and layout animations together.
  *
  * We use `domAnimation` since the app primarily uses animate/exit/variants.
  * `LazyMotion` runs in `strict` mode, so in development rendering the full
  * `motion` component throws (Motion skips the check in production builds);
  * every component uses `m`. A component that needs drag or layout animations
- * wraps itself in a nested `LazyMotion` with `domMax` and still uses `m`.
+ * has to wrap itself in a nested `LazyMotion` with `domDrag`, `domLayout`
+ * or `domMax` and still use `m`.
  *
  * `MotionConfig reducedMotion="user"` makes every motion component honour the
  * OS `prefers-reduced-motion` setting: transform and layout animations are

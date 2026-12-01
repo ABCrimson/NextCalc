@@ -338,8 +338,8 @@ importers:
         specifier: 1.7.2
         version: 1.7.2(radix-ui@1.8.2-rc.1791984254107(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
       motion:
-        specifier: 14.14.0
-        version: 14.14.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
+        specifier: 15.0.0-alpha.0
+        version: 15.0.0-alpha.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
       next:
         specifier: 16.5.0-rc.1
         version: 16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
@@ -5286,8 +5286,8 @@ packages:
     resolution: {integrity: sha512-Ah6t/7YCYjrPUFUFsOsRLMXAdnYM+aQwmojD2Ayb/Ezr82SwES0vuyQ8qZ3QO8n9j7W14VJuVZZet8U3bhSdQQ==}
     engines: {node: '>= 12'}
 
-  framer-motion@14.14.0:
-    resolution: {integrity: sha512-fidRX0VzkZdA9OovFiBSzJtt9/jLcJpna78Z+KCqQQZIWoIpN3tOhEXAhhAw/FObUUh+o3Y18yx1F4BP0mVJ8Q==}
+  framer-motion@15.0.0-alpha.0:
+    resolution: {integrity: sha512-nnpbdiG5OSXB1EDFoF9q7YVMFt2aCNy1ZZFEAUchVHSlh+jNcYQzvMFntURpx14YB481k3Rhfrxla/oqbhdKbw==}
     peerDependencies:
       react: 19.3.0-canary-f732f2ad-20261201
       react-dom: 19.3.0-canary-f732f2ad-20261201
@@ -5934,14 +5934,14 @@ packages:
     engines: {node: '>=26.4'}
     hasBin: true
 
-  motion-dom@14.14.0:
-    resolution: {integrity: sha512-IAxcKhYkuQA2W0Tlx1AvVgImfqEoF3/t3IovbPQJlYkefmGsmrXjn967lMII5VmFmLpQEab4+ZkHo/ijJ4Esig==}
+  motion-dom@15.0.0-alpha.0:
+    resolution: {integrity: sha512-RoqmCGqrPxz/y8JPxI5Ab5TzuApePvpF2xdg21N4ugkEn5mCEL5w76O70epDl6CS9Szsthw/OgH7PPJc3dKjFA==}
 
-  motion-utils@14.7.0:
-    resolution: {integrity: sha512-woO0/Nb7ys75f94fjvQi/6leiHGvZUYkeHUPEZ3vxsV+9OpEVhkxp01x8MlRwX0zt31EqgXsKDAoBoJLC148Tw==}
+  motion-utils@15.0.0-alpha.0:
+    resolution: {integrity: sha512-JMIXLKUW8ZMP0x1wFE5dPdBGkpx+MoOHRvboC+0nwPFhvePkanAG0KoSuI2VHwROpSwVQ2zMkJCxNn5vX+C8AA==}
 
-  motion@14.14.0:
-    resolution: {integrity: sha512-a306U6sV5VKq1abtzKiinB+UQjiY88jrsvQzWORP3WPv/DFANyoYVlPbdnmJPMEbusyPXB4GyQJVANaq/pSIYQ==}
+  motion@15.0.0-alpha.0:
+    resolution: {integrity: sha512-DYKDiSvsA7OQS6IdRuoN0hHgCYsICkIchZ9MOl6/za2X+1FjbV8clSi1YWcrEv64pdzTaWZ43VoWmLtbp1K7tA==}
     peerDependencies:
       react: 19.3.0-canary-f732f2ad-20261201
       react-dom: 19.3.0-canary-f732f2ad-20261201
@@ -11240,11 +11240,10 @@ snapshots:
 
   fraction.js@5.2.1: {}
 
-  framer-motion@14.14.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201):
+  framer-motion@15.0.0-alpha.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201):
     dependencies:
-      motion-dom: 14.14.0
-      motion-utils: 14.7.0
-      tslib: 2.8.1
+      motion-dom: 15.0.0-alpha.0
+      motion-utils: 15.0.0-alpha.0
     optionalDependencies:
       react: 19.3.0-canary-f732f2ad-20261201
       react-dom: 19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201)
@@ -11839,16 +11838,15 @@ snapshots:
     dependencies:
       fflate: 0.8.3
 
-  motion-dom@14.14.0:
+  motion-dom@15.0.0-alpha.0:
     dependencies:
-      motion-utils: 14.7.0
+      motion-utils: 15.0.0-alpha.0
 
-  motion-utils@14.7.0: {}
+  motion-utils@15.0.0-alpha.0: {}
 
-  motion@14.14.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201):
+  motion@15.0.0-alpha.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201):
     dependencies:
-      framer-motion: 14.14.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
-      tslib: 2.8.1
+      framer-motion: 15.0.0-alpha.0(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
     optionalDependencies:
       react: 19.3.0-canary-f732f2ad-20261201
       react-dom: 19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201)

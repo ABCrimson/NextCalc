@@ -87,6 +87,10 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-x64@7.1.0-dev.20261201.1"
   - miniflare@5.20261129.0-beta
   - minimatch@11.0.9
+  - framer-motion@15.0.0-alpha.0
+  - motion-dom@15.0.0-alpha.0
+  - motion-utils@15.0.0-alpha.0
+  - motion@15.0.0-alpha.0
   - next@16.5.0-rc.1
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-12-01

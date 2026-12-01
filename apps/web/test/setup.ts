@@ -268,7 +268,7 @@ vi.mock('@tanstack/react-virtual', () => ({
 vi.mock('motion/react', async () => {
   const { createElement } = await import('react');
 
-  // Filter out framer-motion specific props that React doesn't recognize
+  // Filter out the props only Motion understands, so React does not warn about unknown DOM attributes
   // biome-ignore lint/suspicious/noExplicitAny: mock implementation — untyped by design
   const filterMotionProps = (props: Record<string, any>) => {
     const motionProps = [
