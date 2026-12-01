@@ -15,7 +15,7 @@
 import type { MathNode } from 'mathjs';
 import { all, create } from 'mathjs';
 
-// `all!`: mathjs 15.2.0's types destructure `all` from a `Record<string,
+// `all!`: mathjs 15.3.0's types destructure `all` from a `Record<string,
 // FactoryFunctionMap>`, so under this project's `noUncheckedIndexedAccess`
 // the binding types as `FactoryFunctionMap | undefined` although the runtime
 // export is always defined; `create()` does not accept `undefined`.

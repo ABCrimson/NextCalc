@@ -58,7 +58,7 @@ interface MathJSParenthesisNode extends MathNode {
 
 /**
  * Math.js chained-comparison node (`1 < x < 2`).
- * Shape verified against the installed mathjs 15.2: `conditionals` holds the
+ * Shape verified against the installed mathjs 15.3: `conditionals` holds the
  * function names ('smaller', 'larger', ...) and `params` the n+1 operands.
  */
 interface MathJSRelationalNode extends MathNode {

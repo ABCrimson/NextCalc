@@ -30,7 +30,7 @@ import {
   underflowsAnywhere,
 } from './interp';
 
-// mathjs 15.2.0 types its factory map as `Record<string, FactoryFunctionMap>` members, so under
+// mathjs 15.3.0 types its factory map as `Record<string, FactoryFunctionMap>` members, so under
 // noUncheckedIndexedAccess `all` reads as possibly undefined; the guard narrows it without a `!`.
 if (all === undefined) throw new Error('mathjs exports no `all` factory map');
 /** predictable: true makes mathjs return NaN instead of a Complex (sqrt(-1), acos(2)), so abs() of a complex intermediate is NaN, as in evalReal. */
@@ -246,7 +246,7 @@ describe('evalReal conventions (3.8)', () => {
     }
   });
 
-  it('cross-checks mathjs 15.2.0 over 2000 random ASTs of depth <= 4', () => {
+  it('cross-checks mathjs 15.3.0 over 2000 random ASTs of depth <= 4', () => {
     const functions: readonly MathFunction[] = [
       'sin',
       'cos',

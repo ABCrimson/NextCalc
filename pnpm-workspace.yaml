@@ -17,7 +17,7 @@ catalog:
   happy-dom: 21.0.4
   hono: "5.0.0-rc.1"
   katex: 0.19.1
-  mathjs: 15.2.0
+  mathjs: 15.3.0
   react: "19.3.0-canary-e04279e7-20261119"
   react-dom: "19.3.0-canary-e04279e7-20261119"
   rxjs: "8.0.0-alpha.14"
@@ -106,7 +106,7 @@ minimumReleaseAgeExclude:
   - graphql-sse@2.6.4
   - graphql-subscriptions@3.1.0
   - vite@8.4.0-beta.1
-  - lucide-react@1.77.0
+  - lucide-react@1.85.0
   - scheduler@0.28.0-canary-e04279e7-20261119
   - "@turbo/darwin-64@2.11.14-canary.2"
   - "@turbo/darwin-arm64@2.11.14-canary.2"
