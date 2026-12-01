@@ -50,15 +50,15 @@ minimumReleaseAgeExclude:
   - "@graphql-tools/merge@10.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
   - "@graphql-tools/schema@11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
   - "@graphql-tools/utils@13.2.3-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
-  - "@next/env@16.5.0-canary.58"
-  - "@next/swc-darwin-arm64@16.5.0-canary.58"
-  - "@next/swc-darwin-x64@16.5.0-canary.58"
-  - "@next/swc-linux-arm64-gnu@16.5.0-canary.58"
-  - "@next/swc-linux-arm64-musl@16.5.0-canary.58"
-  - "@next/swc-linux-x64-gnu@16.5.0-canary.58"
-  - "@next/swc-linux-x64-musl@16.5.0-canary.58"
-  - "@next/swc-win32-arm64-msvc@16.5.0-canary.58"
-  - "@next/swc-win32-x64-msvc@16.5.0-canary.58"
+  - "@next/env@16.5.0-rc.1"
+  - "@next/swc-darwin-arm64@16.5.0-rc.1"
+  - "@next/swc-darwin-x64@16.5.0-rc.1"
+  - "@next/swc-linux-arm64-gnu@16.5.0-rc.1"
+  - "@next/swc-linux-arm64-musl@16.5.0-rc.1"
+  - "@next/swc-linux-x64-gnu@16.5.0-rc.1"
+  - "@next/swc-linux-x64-musl@16.5.0-rc.1"
+  - "@next/swc-win32-arm64-msvc@16.5.0-rc.1"
+  - "@next/swc-win32-x64-msvc@16.5.0-rc.1"
   - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-12-01"
   - "@sentry/browser-utils@11.15.0"
@@ -87,7 +87,7 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-x64@7.1.0-dev.20261201.1"
   - miniflare@5.20261129.0-beta
   - minimatch@11.0.9
-  - next@16.5.0-canary.58
+  - next@16.5.0-rc.1
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-12-01
   - playwright@1.66.0-alpha-2026-12-01
@@ -142,7 +142,7 @@ overrides:
 # Silence peer-range warnings that strict semver raises for prerelease pins.
 peerDependencyRules:
   allowedVersions:
-    # Prerelease pins (next canary / playwright alpha) never satisfy the consumers'
+    # Prerelease pins (next release candidate / playwright alpha) never satisfy the consumers'
     # plain ">=" peer ranges under strict semver; the majors line up fine.
     next: "16"
     playwright-core: "1"
