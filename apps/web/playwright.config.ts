@@ -50,6 +50,12 @@ export default defineConfig({
   retries: isCI ? 2 : 0,
   ...(isCI ? { workers: 2 } : {}),
   reporter: isCI ? [['github'], ['html', { open: 'never' }]] : 'html',
+  // A run that hangs (a worker that never exits after its last case held a local run for 30 minutes) fails
+  // with "Timed out waiting" instead of holding the gate. Locally the whole chromium suite takes about 150 s
+  // and the three-engine Line run about 25 s, so 15 minutes is several times the longest run. CI runs two
+  // workers with retries, so it is slower; 45 minutes ends the nightly's run inside its 60-minute job, so
+  // the report is still uploaded (the 30-minute jobs are bounded by their own timeout-minutes first).
+  globalTimeout: isCI ? 45 * 60_000 : 15 * 60_000,
 
   use: {
     baseURL: BASE_URL,
