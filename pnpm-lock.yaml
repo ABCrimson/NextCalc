@@ -586,8 +586,8 @@ importers:
   packages/database:
     dependencies:
       '@neondatabase/serverless':
-        specifier: 1.2.1
-        version: 1.2.1
+        specifier: 1.2.2
+        version: 1.2.2
       '@prisma/adapter-neon':
         specifier: 8.1.0-dev.12
         version: 8.1.0-dev.12
@@ -617,14 +617,14 @@ importers:
   packages/graphql:
     dependencies:
       '@apollo/server':
-        specifier: 5.5.2
-        version: 5.5.2(graphql@17.1.0)(supports-color@10.2.2)
+        specifier: 5.5.3
+        version: 5.5.3(graphql@17.1.0)(supports-color@10.2.2)
       '@as-integrations/next':
         specifier: 4.1.0
-        version: 4.1.0(@apollo/server@5.5.2(graphql@17.1.0)(supports-color@10.2.2))(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))
+        version: 4.1.0(@apollo/server@5.5.3(graphql@17.1.0)(supports-color@10.2.2))(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))
       '@graphql-tools/schema':
-        specifier: 11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb
-        version: 11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb(graphql@17.1.0)
+        specifier: 11.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5
+        version: 11.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5(graphql@17.1.0)
       '@nextcalc/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -632,11 +632,11 @@ importers:
         specifier: workspace:*
         version: link:../database
       '@upstash/ratelimit':
-        specifier: 2.2.1
-        version: 2.2.1(@upstash/redis@1.41.0)
+        specifier: 2.2.4
+        version: 2.2.4(@upstash/redis@1.41.1)
       '@upstash/redis':
-        specifier: 1.41.0
-        version: 1.41.0
+        specifier: 1.41.1
+        version: 1.41.1
       dataloader:
         specifier: 2.2.3
         version: 2.2.3
@@ -808,8 +808,8 @@ packages:
     peerDependencies:
       graphql: 17.1.0
 
-  '@apollo/server@5.5.2':
-    resolution: {integrity: sha512-VTEEQdI2T6L5h9DFe/Bh75EBnGabqdFvYYbLjGwJ2G2kKik5gWINBpkK6vLfEwBaSgL2mBjd1o9GDBn+xde/AQ==}
+  '@apollo/server@5.5.3':
+    resolution: {integrity: sha512-W2wAcSwR/Ez3H0ROwvUG7m/2J4sUiIpZyu7bUgpWZJiOQQ9hYNSTLv7VnQ0yIg9dAPc33toON8syacGkpNEXPA==}
     engines: {node: '>=20'}
     peerDependencies:
       graphql: 17.1.0
@@ -1737,8 +1737,8 @@ packages:
     peerDependencies:
       graphql: 17.1.0
 
-  '@graphql-tools/merge@10.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb':
-    resolution: {integrity: sha512-bUjKQ/0/x4gMs9Gnm/7nxv8FtqEj9Ov3CfdPuI5U+8qTUIg2zpjGpv4J65fQ9sXTEKrC8hn9d9k5w+PtU0eYag==}
+  '@graphql-tools/merge@10.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5':
+    resolution: {integrity: sha512-J4fTAWEQ+dsRIqcruwF4FwgR1Mn8D6FpJcO+j3VMZDZfn+JbExEDJsLWJqAoUKRJ0MIJM1HW0OavEybrAb+XpA==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: 17.1.0
@@ -1773,8 +1773,8 @@ packages:
     peerDependencies:
       graphql: 17.1.0
 
-  '@graphql-tools/schema@11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb':
-    resolution: {integrity: sha512-S04OGS2ug5qERMoepOsH6v9pHzagt+51Dqq1/S2vvixIO7jxVrE+/RJ/WNLedPFjf2+Jcb/DvkCxo484Sh6X9g==}
+  '@graphql-tools/schema@11.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5':
+    resolution: {integrity: sha512-2EVlqY5PXa7LTB5UXipQ46Vd1dU1vUMfmF0HIUd6nIev5p+xQ4S8LymhytF0bHLVKMvA/jdnmr6lJpVp9dD1jA==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: 17.1.0
@@ -1815,8 +1815,8 @@ packages:
     peerDependencies:
       graphql: 17.1.0
 
-  '@graphql-tools/utils@13.2.3-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb':
-    resolution: {integrity: sha512-4T7saKHE4VpoHT9K84ip6nKQOfnC4Syp5S5sPqyEcoerWvgUywthprjObLca+l6NqP3YgZFBJs3wluXmlixVaw==}
+  '@graphql-tools/utils@13.2.3-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5':
+    resolution: {integrity: sha512-0dxBEJfxITo34h/c28Vv21iei5u4lWY184sHJFShJBRWb/Y3Oqn97PFBA2ZCM2PrqCyRnx31jje5W0tWpNc12Q==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: 17.1.0
@@ -2369,8 +2369,8 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
 
-  '@neondatabase/serverless@1.2.1':
-    resolution: {integrity: sha512-PI2JjuyEFE7oZDTkV/s6WP4KEceCwnjQHClfunhysuIATtvcVTBLdA4UgHTnJo7C0mkK+OZ6U7SV1NDnYa0HgA==}
+  '@neondatabase/serverless@1.2.2':
+    resolution: {integrity: sha512-Zkq+/V9o34IKntqe8c0JMjxQ+MLF/t695x4IXHMKchHk/rn8rqpC1oZ3qouh1UFMDr/nRlrCtSlcsaxTmeclJg==}
     engines: {node: '>=19.0.0'}
 
   '@next/env@16.5.0-rc.1':
@@ -4446,13 +4446,13 @@ packages:
     resolution: {integrity: sha512-7qJHGxpQgQr9/vmeS1PktEwvNAF7TI4iJDi8Pu2CFZ9YUGHZH4fOP5TfYlZ4aVxfopnELiE4BS4FBjyK7V1/xQ==}
     engines: {node: '>=16.0.0'}
 
-  '@upstash/ratelimit@2.2.1':
-    resolution: {integrity: sha512-SE2BU4h4+Ua/5SLKkrXZ8j1hYZt8xge3dGD3mnMeDls1CiOpau8Q8gipdVtbbzjIxBxRutJqCBoeXqSa1HH3lg==}
+  '@upstash/ratelimit@2.2.4':
+    resolution: {integrity: sha512-k58DPxT6GOTCYhMizgRRtsHX4UmEzlVXC+hfcGG2QUcyqgvYiAu0/B+hl8AfxP61oMme5HYl7B3pRRdfYe8E4w==}
     peerDependencies:
-      '@upstash/redis': ^1.38.2
+      '@upstash/redis': ^1.41.1
 
-  '@upstash/redis@1.41.0':
-    resolution: {integrity: sha512-TIu9C1B0ToXQLXt2M1LQuGZ6nkMjOZPIdJyU0GGWKZToa/MvJF8x2IRDOPMIAw2BLGXGhi1aZr5AnhlXu4YLXg==}
+  '@upstash/redis@1.41.1':
+    resolution: {integrity: sha512-HT5ixMRbylOM058GETYbh1DKV0Q5qL5bRf7YpOzpp3VR2YZNoYqsWznPvFWNFQEBTPcGANWoCDvA1+M2f6ub4w==}
 
   '@vercel/analytics@2.1.0-canary.5':
     resolution: {integrity: sha512-zBkf+H2iDlcxgkHYuH3bTeWS5WOad1gWpdbOp0EbNcmY+gnFNpRLKkDj8E1Al15nF/ovge0t/1q6hbj9lftfPw==}
@@ -7106,7 +7106,7 @@ snapshots:
       '@apollo/utils.logger': 3.0.0
       graphql: 17.1.0
 
-  '@apollo/server@5.5.2(graphql@17.1.0)(supports-color@10.2.2)':
+  '@apollo/server@5.5.3(graphql@17.1.0)(supports-color@10.2.2)':
     dependencies:
       '@apollo/cache-control-types': 1.0.3(graphql@17.1.0)
       '@apollo/server-gateway-interface': 2.0.0(graphql@17.1.0)
@@ -7194,9 +7194,9 @@ snapshots:
       immutable: 5.2.1
       invariant: 2.2.4
 
-  '@as-integrations/next@4.1.0(@apollo/server@5.5.2(graphql@17.1.0)(supports-color@10.2.2))(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))':
+  '@as-integrations/next@4.1.0(@apollo/server@5.5.3(graphql@17.1.0)(supports-color@10.2.2))(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))':
     dependencies:
-      '@apollo/server': 5.5.2(graphql@17.1.0)(supports-color@10.2.2)
+      '@apollo/server': 5.5.3(graphql@17.1.0)(supports-color@10.2.2)
       next: 16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
 
   '@auth/core@0.41.3':
@@ -8026,9 +8026,9 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/merge@10.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb(graphql@17.1.0)':
+  '@graphql-tools/merge@10.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/utils': 13.2.3-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb(graphql@17.1.0)
+      '@graphql-tools/utils': 13.2.3-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5(graphql@17.1.0)
       graphql: 17.1.0
       tslib: 2.9.1
 
@@ -8063,10 +8063,10 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/schema@11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb(graphql@17.1.0)':
+  '@graphql-tools/schema@11.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/merge': 10.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb(graphql@17.1.0)
-      '@graphql-tools/utils': 13.2.3-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb(graphql@17.1.0)
+      '@graphql-tools/merge': 10.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5(graphql@17.1.0)
+      '@graphql-tools/utils': 13.2.3-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5(graphql@17.1.0)
       graphql: 17.1.0
       tslib: 2.9.1
 
@@ -8130,7 +8130,7 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/utils@13.2.3-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb(graphql@17.1.0)':
+  '@graphql-tools/utils@13.2.3-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5(graphql@17.1.0)':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@17.1.0)
       '@whatwg-node/promise-helpers': 2.0.2
@@ -8568,7 +8568,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.3
     optional: true
 
-  '@neondatabase/serverless@1.2.1': {}
+  '@neondatabase/serverless@1.2.2': {}
 
   '@next/env@16.5.0-rc.1': {}
 
@@ -8779,7 +8779,7 @@ snapshots:
 
   '@prisma/adapter-neon@8.1.0-dev.12':
     dependencies:
-      '@neondatabase/serverless': 1.2.1
+      '@neondatabase/serverless': 1.2.2
       '@prisma/driver-adapter-utils': 8.1.0-dev.12
       postgres-array: 3.0.4
 
@@ -10410,14 +10410,14 @@ snapshots:
 
   '@upstash/core-analytics@0.0.10':
     dependencies:
-      '@upstash/redis': 1.41.0
+      '@upstash/redis': 1.41.1
 
-  '@upstash/ratelimit@2.2.1(@upstash/redis@1.41.0)':
+  '@upstash/ratelimit@2.2.4(@upstash/redis@1.41.1)':
     dependencies:
       '@upstash/core-analytics': 0.0.10
-      '@upstash/redis': 1.41.0
+      '@upstash/redis': 1.41.1
 
-  '@upstash/redis@1.41.0':
+  '@upstash/redis@1.41.1':
     dependencies:
       uncrypto: 0.1.3
 

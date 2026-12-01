@@ -32,7 +32,7 @@
       "followTag": "alpha"
     },
     {
-      "matchPackageNames": ["@prisma/client", "@prisma/adapter-neon", "tailwind-merge"],
+      "matchPackageNames": ["tailwind-merge"],
       "followTag": "dev"
     },
     {
@@ -41,9 +41,9 @@
     },
     {
       "description": [
-        "Held: the `dev` tag of prisma (8.0.0-rc.34-dev.189) is below the pin (8.1.0-dev.12), which matches @prisma/client and @prisma/adapter-neon; following it would downgrade the CLI below the client. See .peak-modern-holds.json; dep-freshness.mjs is the authority and lifts the hold."
+        "Held at 8.1.0-dev.12 (2026-11-13), the newest 8.x build that exists for prisma, @prisma/client, @prisma/adapter-neon and every @prisma/* transitive. As of 2026-12-01 the `dev` tag of @prisma/client and @prisma/adapter-neon points at 7.11.0-dev.17 (a lower major) and neither has an 8.0.0-rc.* build, while prisma `latest` is 8.0.0-rc.36 and `dev` is 8.0.0-rc.36-dev.202; following any of those tags would downgrade. See .peak-modern-holds.json; dep-freshness.mjs is the authority and lifts the hold."
       ],
-      "matchPackageNames": ["prisma"],
+      "matchPackageNames": ["prisma", "@prisma/client", "@prisma/adapter-neon"],
       "enabled": false
     },
     {

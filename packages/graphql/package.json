@@ -20,13 +20,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@apollo/server": "5.5.2",
+    "@apollo/server": "5.5.3",
     "@as-integrations/next": "4.1.0",
-    "@graphql-tools/schema": "11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb",
+    "@graphql-tools/schema": "11.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5",
     "@nextcalc/contracts": "workspace:*",
     "@nextcalc/database": "workspace:*",
-    "@upstash/ratelimit": "2.2.1",
-    "@upstash/redis": "1.41.0",
+    "@upstash/ratelimit": "2.2.4",
+    "@upstash/redis": "1.41.1",
     "dataloader": "2.2.3",
     "graphql": "catalog:",
     "graphql-scalars": "2.0.1",

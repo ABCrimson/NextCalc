@@ -31,7 +31,7 @@
     "test": "tsx --test scripts/*.test.ts"
   },
   "dependencies": {
-    "@neondatabase/serverless": "1.2.1",
+    "@neondatabase/serverless": "1.2.2",
     "@prisma/adapter-neon": "8.1.0-dev.12",
     "@prisma/client": "8.1.0-dev.12"
   },

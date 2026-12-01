@@ -59,8 +59,26 @@
       "pin": "8.1.0-dev.12",
       "file": "packages/database/package.json",
       "field": "devDependencies",
-      "reason": "Not behind: the sweep ranks prisma by its dist-tags, where `dev` now points at the 8.0 rc line (8.0.0-rc.34-dev.189). 8.1.0-dev.12 (2026-11-13) is a higher minor, is the `dev` head of @prisma/client and @prisma/adapter-neon, and exists for prisma and every @prisma/* transitive, so CLI, client and adapter stay one coherent version. Moving to 8.0.0-rc.34-dev.189 would downgrade the CLI below the client.",
-      "evidence": "registry 2026-11-16: prisma dist-tags dev=8.0.0-rc.34-dev.189, latest=8.0.0-rc.34; prisma@8.1.0-dev.12, @prisma/client@8.1.0-dev.12 (dist-tag dev), @prisma/adapter-neon@8.1.0-dev.12 (dist-tag dev) all published 2026-11-13; `prisma generate` -> Generated Prisma Client (8.1.0-dev.12). Re-check when an 8.1 tag appears on prisma."
+      "reason": "Not behind: the sweep ranks prisma by its dist-tags, where `latest` (8.0.0-rc.36) and `dev` (8.0.0-rc.36-dev.202) point at the 8.0 rc line, a lower minor than 8.1.0-dev.12. 8.1.0-dev.12 (2026-11-13) is the newest 8.x build of @prisma/client and @prisma/adapter-neon (neither has an 8.0.0-rc.* build), and it exists for prisma and every @prisma/* transitive the lockfile resolves at 8.1.0-dev.12 (@prisma/engines, @prisma/config, @prisma/driver-adapter-utils, @prisma/client-runtime-utils, @prisma/debug, @prisma/fetch-engine, @prisma/get-platform), so CLI, client and adapter stay one coherent version. Moving the CLI to 8.0.0-rc.36 would put it below the client.",
+      "evidence": "registry 2026-11-16: prisma dist-tags dev=8.0.0-rc.34-dev.189, latest=8.0.0-rc.34; prisma@8.1.0-dev.12, @prisma/client@8.1.0-dev.12 (dist-tag dev), @prisma/adapter-neon@8.1.0-dev.12 (dist-tag dev) all published 2026-11-13; `prisma generate` -> Generated Prisma Client (8.1.0-dev.12). Re-tested 2026-12-01 (`pnpm.exe view <pkg> time --json` and dist-tags): prisma dist-tags latest=8.0.0-rc.36 (2026-11-26T09:41Z), dev=8.0.0-rc.36-dev.202 (2026-11-26T10:14Z), prev-dev=7.11.0-dev.17; prisma 8.1.0-dev.12 published 2026-11-13T19:35Z is still the highest 8.x minor; every 7 of the transitives named above has 8.1.0-dev.12 (2026-11-13) as its newest 8.x build; @prisma/client has no 8.0.0-rc.* build. `pnpm.exe --filter @nextcalc/database exec prisma generate` -> Generated Prisma Client (8.1.0-dev.12). Re-check when prisma, @prisma/client and @prisma/adapter-neon share a newer 8.x build."
+    },
+    {
+      "kind": "npm",
+      "name": "@prisma/client",
+      "file": "packages/database/package.json",
+      "field": "dependencies",
+      "pin": "8.1.0-dev.12",
+      "reason": "Not behind: the sweep ranks @prisma/client by its dist-tags, where `dev` now points at 7.11.0-dev.17 (2026-12-01), a lower major than 8.1.0-dev.12, so the sweep reports a false downgrade. 8.1.0-dev.12 (2026-11-13T19:35Z) is the newest 8.x build of @prisma/client (it has no 8.0.0-rc.* build) and matches prisma and every @prisma/* transitive at 8.1.0-dev.12, so CLI, client and adapter stay one coherent version. Moving to 7.11.0-dev.17 downgrades the major.",
+      "evidence": "registry 2026-12-01 (`pnpm.exe view @prisma/client dist-tags` and `time --json`): dev=7.11.0-dev.17, latest=7.10.1; 8.1.0-dev.12 published 2026-11-13T19:35Z is the newest 8.x entry in its time map (8.1.0-dev.10 2026-11-06, 8.1.0-dev.11 2026-11-10). prisma 8.0.0-rc.36 (latest, 2026-11-26) is a lower minor. `pnpm.exe --filter @nextcalc/database exec prisma generate` -> Generated Prisma Client (8.1.0-dev.12). Re-check when @prisma/client publishes an 8.x build above 8.1.0-dev.12 and prisma and the other @prisma/* packages share it."
+    },
+    {
+      "kind": "npm",
+      "name": "@prisma/adapter-neon",
+      "file": "packages/database/package.json",
+      "field": "dependencies",
+      "pin": "8.1.0-dev.12",
+      "reason": "Not behind: the sweep ranks @prisma/adapter-neon by its dist-tags, where `dev` now points at 7.11.0-dev.17 (2026-12-01), a lower major than 8.1.0-dev.12, so the sweep reports a false downgrade. 8.1.0-dev.12 (2026-11-13T19:27Z) is the newest 8.x build of @prisma/adapter-neon (it has no 8.0.0-rc.* build) and matches prisma and every @prisma/* transitive at 8.1.0-dev.12, so CLI, client and adapter stay one coherent version. Moving to 7.11.0-dev.17 downgrades the major.",
+      "evidence": "registry 2026-12-01 (`pnpm.exe view @prisma/adapter-neon dist-tags` and `time --json`): dev=7.11.0-dev.17, latest=7.10.1; 8.1.0-dev.12 published 2026-11-13T19:27Z is the newest 8.x entry in its time map (8.1.0-dev.10 2026-11-06, 8.1.0-dev.11 2026-11-10). prisma 8.0.0-rc.36 (latest, 2026-11-26) is a lower minor. `pnpm.exe --filter @nextcalc/database exec prisma generate` -> Generated Prisma Client (8.1.0-dev.12). Re-check when @prisma/adapter-neon publishes an 8.x build above 8.1.0-dev.12 and prisma and the other @prisma/* packages share it."
     }
   ]
 }

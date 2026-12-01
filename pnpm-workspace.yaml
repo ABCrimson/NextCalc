@@ -45,9 +45,7 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - fast-check@5.0.0-beta
   - "@fastify/busboy@3.2.6"
-  - "@graphql-tools/merge@10.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
-  - "@graphql-tools/schema@11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
-  - "@graphql-tools/utils@13.2.3-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
+  - "@apollo/server@5.5.3"
   - "@next/env@16.5.0-rc.1"
   - "@next/swc-darwin-arm64@16.5.0-rc.1"
   - "@next/swc-darwin-x64@16.5.0-rc.1"
@@ -114,7 +112,7 @@ overrides:
   react: "catalog:"
   react-dom: "catalog:"
   rxjs: "catalog:"
-  # graphql 17 (pinned in `catalog:`): force across @apollo/server 5.5.2 (peer ^16.11.0), the one consumer whose
+  # graphql 17 (pinned in `catalog:`): force across @apollo/server 5.5.3 (peer ^16.11.0), the one consumer whose
   # range still excludes 17; graphql-subscriptions 3.1.0 (^15.7.2 || ^16.0.0 || ^17.0.0),
   # graphql-ws, graphql-sse, graphql-scalars and @graphql-tools/* already accept 17. Apollo's
   # code uses graphql's public API, which is 17-compatible (no @defer in this app).
