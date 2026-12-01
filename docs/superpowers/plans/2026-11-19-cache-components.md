@@ -30,16 +30,16 @@ the plot, the controller's M3 walk. M4, closing (Tasks 28-31): `cacheLife` on th
 6.7 that no earlier commit makes false (each earlier task trues the comments and docs it makes false, ruling 176),
 the wrap-up with the sweep and the closing measurements, and the controller's exit-gate walk and closure ledger.
 
-**Tech Stack (exact pins read on 2026-11-20 at `cf5cd27` from the root `package.json`, the `pnpm-workspace.yaml`
+**Tech Stack (exact pins read on 2026-12-01 at `c1603db` from the root `package.json`, the `pnpm-workspace.yaml`
 catalog, `apps/web/package.json` and `.nvmrc`; they are re-read where they live at execution, never from this
-line):** Node 26.13.1 (`.nvmrc`); pnpm 12.22.0 (`packageManager`); turbo 2.11.14-canary.2; @biomejs/biome 2.6.8;
-TypeScript 7.1.0-dev.20261120.1 (catalog); react and react-dom 19.3.0-canary-e04279e7-20261119 (catalog); vitest
-and @vitest/coverage-v8 5.1.1; happy-dom 21.0.4 (catalog); next 16.5.0-canary.58; next-intl 4.15.3 (it links
-use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.15.0; @serwist/next 10.0.0-preview.14; nosecone and
-@nosecone/next 1.16.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
-@playwright/test 1.66.0-alpha-2026-11-20; @axe-core/playwright 4.14.2-018a230.0.sha-018a230 (axe-core 4.14.1
-installed); @testing-library/react 16.3.3; @testing-library/user-event 14.6.13. The plan adds no dependency and
-removes none.
+line):** Node 26.14.0 (`.nvmrc`); pnpm 12.25.1 (`packageManager`); turbo 2.11.14-canary.5; @biomejs/biome 2.6.9;
+TypeScript 7.1.0-dev.20261201.1 (catalog); react and react-dom 19.3.0-canary-f732f2ad-20261201 (catalog); vitest
+and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.5.0-rc.1; next-intl 4.16.2 (it links
+use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.21.0; @serwist/next 10.0.0-preview.14; nosecone and
+@nosecone/next 1.17.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
+@playwright/test 1.66.0-alpha-2026-12-01; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core
+4.14.1-canary.32d9bd5 (catalog, with the two overrides); @testing-library/react 16.3.3; @testing-library/user-event
+14.6.13. The plan adds no dependency and removes none.
 
 **Spec:** `docs/superpowers/specs/2026-11-19-cache-components-design.md` (committed at `a363840`). Governing
 sections: 5 (the request-time principle and the three render passes), 6.1 to 6.7 (the per-layer designs), 7 (the
@@ -48,9 +48,10 @@ defaults this plan executes); section 4 (R1 to R58, and the rehearsal's R60 to R
 tasks cite.
 
 **Plan series:** This is a single plan. It follows the Witness S3 slice closed at `17391b3` (ledger
-`docs/superpowers/ledgers/2026-11-18-witness-s3-line-on-home.md`) and executes only after the owner has read it. The
-spec's status line says: "Spec pending owner read, then the plan `docs/superpowers/plans/2026-11-19-cache-components.md`
-pending owner read, then execution. Nothing in this document is executed before the owner has read the plan."
+`docs/superpowers/ledgers/2026-11-18-witness-s3-line-on-home.md`). The owner read the plan and approved it for
+execution on 2026-12-01: "All of this is approved except that I want to see the screenshots." and, later the same day,
+"I saw the screenshots, everything approved." (the S3 ledger's section "Owner ratification, 2026-12-01"; rulings 89 to
+261 ratified). Execution starts after the pre-flight of 2026-12-01 (rulings 262 to 270).
 
 **Base:** The plan is written against `a363840`: every tree line it quotes (a `file:line`, a quoted line, a count)
 is that commit's. It is added in a later commit, and between `a363840` and that commit only dependency pins and
@@ -66,10 +67,130 @@ quotes; a cite of an installed package names the build it was read on. All 119 c
 the plan, the spec and the rehearsal note) were checked on canary.58: 118 hold at the same lines, and the one that
 moved is the spec's (6.4, spec amendment 42; `cc/P` section 11); the Playwright cites name alpha-2026-11-20 and were
 re-read on it. The rehearsal ran on canary.57 (its counts are named so); the migrated head and the base were
-measured again on canary.58 and read the same (lanes K9a and K9b, `cc/P` section 11). The pre-flight proves that
-only pins and docs moved, with `git diff --name-only a363840 HEAD -- .
-':(exclude)docs' | grep -cvE '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$'`, Expected `0` (above 0
-is a stop-and-report). Task 1's commit subject names the head it measured.
+measured again on canary.58 and read the same (lanes K9a and K9b, `cc/P` section 11). After the plan commit `aef6dbb`
+the branch gained the dependency wave of 2026-12-01, `e6f6f6a` to `cdcfa50` (`e6f6f6a`, `6e779df`, `3cb2941`,
+`7b6608d`, `067c3a1`, `d61cf98` (`next` 16.5.0-canary.58 to 16.5.0-rc.1), `764189f`, `b548996`, `5febf6c`, `ff9c234`,
+`868bfb9`, `21e4ca1`, `460eceb`, `fb85f2a`, `9e7c29c`, `cdcfa50`; ruling 262), and the pre-flight of 2026-12-01:
+`3e1fc26` (the S3 ledger's ratification section), `e785f81` (the solver panel's post-await state in
+`startTransition`), `6a7d450` (the problem-template generator), `0a54618` (`bellmanFord` stops early), `7337cda` (a
+test comment), `00bbd5d` (an empty commit that corrects `5febf6c`'s message), `dc9bf07` (pnpm `permissions` denies
+`@apollo/client`'s agent skills), `c1603db` (`tailwind-merge`), then the docs commit that patches this header. These
+commits change files outside `docs/` that are not pins (ruling 265); "Moved since the plan was written", below,
+grades every cite this plan or the spec makes into them. The head's gate `pf-1201` at `c1603db`: biome 1364 files;
+turbo 21 of 21; web 338 files and 3341 tests; math-engine 5574 and 1 expected fail; coverage 540 files, 10828 and 2
+expected fail; boundaries 1249 files; the whole browser suite chromium 418 expected, 0 unexpected, 2 skipped, mobile
+6; the Line in three engines 44 and 4 skipped; keystroke p75 96.4 ms warm and 95.3 ms cold. The `next` bump to rc.1
+is a K9 trigger: on rc.1 the APIs this plan names were re-read and the 119 cites into the installed `next` checked
+again (73 at the same lines, 46 moved with the same text, 0 changed; `cc/P` section 12); the K2 measure, the
+default-form log run and the `io()` probe were not repeated in the pre-flight, because the migrated tree they were
+measured on (`cc/P` section 11) no longer exists (`cc/P` section 12). The pre-flight proves which files moved, with
+`git diff --name-only a363840 HEAD -- . ':(exclude)docs' | grep -vE
+'(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$'`, Expected exactly these 59 paths in this order (a path
+added or missing is a stop-and-report): `.nvmrc`, `.peak-modern-holds.json`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+`DEVELOPMENT.md`, `README.md`,
+`apps/web/README.md`, `apps/web/app/[locale]/graphs-full/graph-algorithms.test.ts`,
+`apps/web/app/[locale]/graphs-full/graph-algorithms.ts`, `apps/web/components/calculator/solver-panel.test.tsx`,
+`apps/web/components/calculator/solver-panel.tsx`, `apps/web/components/providers/motion-provider.tsx`,
+`apps/web/lib/auth/hooks.test.ts`, `apps/web/lib/utils.ts`, `apps/web/test/setup.ts`, `apps/workers/README.md`,
+`apps/workers/cas-service/src/math.ts`, `packages/database/scripts/env.test.ts`, `packages/graphql/README.md`,
+`packages/graphql/src/index.ts`, `packages/graphql/src/server.ts`,
+`packages/math-engine/src/algorithms/classic/sorting.test.ts`,
+`packages/math-engine/src/algorithms/crypto/bigint.test.ts`,
+`packages/math-engine/src/algorithms/crypto/differential-privacy.test.ts`,
+`packages/math-engine/src/algorithms/crypto/zero-knowledge-proofs.test.ts`,
+`packages/math-engine/src/algorithms/graph/dijkstra.test.ts`,
+`packages/math-engine/src/algorithms/graph/pagerank.test.ts`,
+`packages/math-engine/src/algorithms/ml/meta-learning.test.ts`,
+`packages/math-engine/src/algorithms/ml/transformers/attention.test.ts`,
+`packages/math-engine/src/algorithms/ml/transformers/multi-head-attention.test.ts`,
+`packages/math-engine/src/algorithms/ml/transformers/positional-encoding.test.ts`,
+`packages/math-engine/src/algorithms/ml/transformers/transformer-block.test.ts`,
+`packages/math-engine/src/algorithms/quantum/shor.algorithm.test.ts`,
+`packages/math-engine/src/complex/Complex.numeric.test.ts`, `packages/math-engine/src/complex/Complex.test.ts`,
+`packages/math-engine/src/fourier/fourier-analysis.test.ts`,
+`packages/math-engine/src/game-theory/game-theory.test.ts`,
+`packages/math-engine/src/intent/classify.property.test.ts`, `packages/math-engine/src/intent/views.test.ts`,
+`packages/math-engine/src/matrix/Matrix.test.ts`, `packages/math-engine/src/parser/evaluator-degrees.test.ts`,
+`packages/math-engine/src/parser/evaluator.test.ts`, `packages/math-engine/src/parser/parser.ts`,
+`packages/math-engine/src/problems/problems.test.ts`,
+`packages/math-engine/src/problems/templates/template-engine.ts`,
+`packages/math-engine/src/prover/proof-search.test.ts`, `packages/math-engine/src/stats/fit.test.ts`,
+`packages/math-engine/src/symbolic/integrate-advanced.test.ts`, `packages/math-engine/src/symbolic/integrate.test.ts`,
+`packages/math-engine/src/symbolic/print.test.ts`, `packages/math-engine/src/verify/entry.test.ts`,
+`packages/math-engine/src/verify/interp.test.ts`, `packages/math-engine/src/verify/rational.test.ts`,
+`packages/math-engine/src/verify/roots.property.test.ts`, `packages/math-engine/src/wasm/mock.test.ts`,
+`packages/plot-engine/src/utils/dash.test.ts`, `packages/plot-engine/src/utils/grid-lines.test.ts`, `renovate.json`,
+`vitest.config.ts`. Task 1's commit subject names the head it measured.
+
+**Moved since the plan was written (pre-flight of 2026-12-01; ruling 265):** The inline text keeps the lines and
+builds it was written on, except that the directory and chunk names in a path into an installed package name the build
+installed on 2026-12-01 while the line after them is still the one written; a task that meets one of the cites below
+re-reads the file (section B, Process, last bullet) and uses the line given here.
+
+- Tree lines, `a363840` to `c1603db`: `CHANGELOG.md` `:42` (`### Removed`) is `:52`, `:49` (the `dash.polyline`
+  bullet) is `:59`, `:120` (the "Reference-data API routes adopt `use cache`" line) is `:130`, the 1.5.0 heading `:79`
+  is `:89`, so the lines Task 29 derives move by 10 (`:43` to `:53`, `:50` and `:51` to `:60` and `:61`, `:122` to
+  `:132`); `.nvmrc` holds `26.14.0`. Every other cite into the 59 paths holds (`apps/web/test/setup.ts`, the root
+  `vitest.config.ts`, `packages/graphql/README.md`, `apps/web/README.md`, `DEVELOPMENT.md`,
+  `packages/math-engine/src/fourier/fourier-analysis.test.ts:627`, `apps/web/components/providers/motion-provider.tsx`,
+  `packages/math-engine/src/problems/templates/template-engine.ts`); the other paths carry no cite.
+- The installed `next` 16.5.0-rc.1 (`N:` = `apps/web/node_modules/next/dist/`): the 46 moved cites (43 distinct
+  ranges, as several cites share one) read `N:<file>:<old>` to `:<new>`, grouped by file; the other 73 hold at the same
+  lines. In the minified `N:compiled/next-devtools/index.js` the identifiers were renamed and the elements the plan
+  names sit at `:4040`; `N:server/use-cache/use-cache-wrapper.js:1694-1741` is the cite of canary.56 and canary.57
+  (the spec already names `:1778-1825` for canary.58), and on rc.1 the cited code is at `:1778-1825` too.
+  `N:compiled/next-devtools/index.js:3877` to `:4040`;
+  `N:compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1150` to `:1158`,
+  `N:compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:6511-6520` to `:6537-6546`;
+  `N:docs/01-app/03-api-reference/06-cli/next.md:295-313` to `:296-314`;
+  `N:server/app-render/app-render.js:401-402` to `:402-403`,
+  `N:server/app-render/app-render.js:594-621` to `:595-622`, `N:server/app-render/app-render.js:594` to `:595`,
+  `N:server/app-render/app-render.js:613-621` to `:614-622`, `N:server/app-render/app-render.js:806` to `:807`,
+  `N:server/app-render/app-render.js:848` to `:849`, `N:server/app-render/app-render.js:972` to `:973`,
+  `N:server/app-render/app-render.js:1046-1050` to `:1047-1051`,
+  `N:server/app-render/app-render.js:1694-1696` to `:1695-1697`,
+  `N:server/app-render/app-render.js:2129-2209` to `:2130-2210`,
+  `N:server/app-render/app-render.js:2129-2164` to `:2130-2165`,
+  `N:server/app-render/app-render.js:2131-2133` to `:2132-2134`, `N:server/app-render/app-render.js:2147` to `:2148`,
+  `N:server/app-render/app-render.js:2160-2208` to `:2161-2209`,
+  `N:server/app-render/app-render.js:2160-2164` to `:2161-2165`, `N:server/app-render/app-render.js:2210` to `:2211`,
+  `N:server/app-render/app-render.js:3050-3052` to `:3051-3053`,
+  `N:server/app-render/app-render.js:3053-3057` to `:3054-3058`, `N:server/app-render/app-render.js:3747` to `:3748`,
+  `N:server/app-render/app-render.js:5180-5185` to `:5181-5186`; `N:server/config-shared.d.ts:441` to `:450`,
+  `N:server/config-shared.d.ts:1481` to `:1532`, `N:server/config-shared.d.ts:1820` to `:1871`,
+  `N:server/config-shared.d.ts:1831` to `:1882`; `N:server/config-shared.js:181` to `:182`,
+  `N:server/config-shared.js:181-185` to `:182-186`, `N:server/config-shared.js:210` to `:211`;
+  `N:server/config.js:494-498` to `:497-501`, `N:server/config.js:1107-1121` to `:1139-1153`,
+  `N:server/config.js:1107-1127` to `:1139-1159`, `N:server/config.js:1118` to `:1150`,
+  `N:server/config.js:1586-1592` to `:1620-1626`, `N:server/config.js:1586-1596` to `:1620-1630`,
+  `N:server/config.js:1593-1594` to `:1627-1628`, `N:server/config.js:1594` to `:1628`,
+  `N:server/config.js:1619-1627` to `:1653-1661`; `N:server/use-cache/use-cache-wrapper.js:1694-1741` to `:1778-1825`;
+  `N:compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.node.development.js:1168` to `:1178`,
+  `N:compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.node.development.js:6682` to `:7040`.
+- Playwright alpha-2026-12-01 (`apps/web/package.json:74`; `PW:` = `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/`,
+  `PC:` = `node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/`): in `PC:types/types.d.ts`
+  `:15694-15699` is `:15696-15701`, `:17416` is `:17418`, `:17678` is `:17731`, `:21031` is `:21086`, `:21036` is
+  `:21091`, `:21118-21167` is `:21173-21222`, `:22726` is `:22781`, `:23075` is `:23130`, `:23103-23104` is
+  `:23158-23159`, `:23108` is `:23163`, `:23129-23131` is `:23184-23186`, `:23134` is `:23189`, `:23211` is `:23266`,
+  `:23221` is `:23276`; in `PW:types/test.d.ts` `:1490-1507` is `:1499-1516`, `:4503` is `:4512`, `:4546-4547` is
+  `:4555-4556`, `:4580` is `:4589`, `:11639-11642` is `:11670-11673`; in `PW:lib/runner/index.js` `:4400` is `:4425`,
+  `:4486-4504` is `:4513-4531`, `:6500` is `:6538`, and `:4465-4469` is `:4490-4496`, the one cite whose text changed
+  (the merge also runs `toSpec.ok &&= spec.ok;` and still pushes the tests into the first spec entry). The others hold
+  at the same lines: `PC:types/types.d.ts` `:84`, `:137`, `:327`, `:1007`, `:1118`, `:3543-3581`, `:3575`, `:5582`,
+  `:5780`, `:5797`, `:11310-11321`; `PW:lib/program.js:62-63`; `PW:lib/matchers/expect.js:11497-11507`.
+- Vitest 5.2.0-beta.1 (`V:` = `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/`)
+  and `@vitest/spy` 5.2.0-beta.1: `V:dist/index.d.ts` `:809` (`stubEnv`) is `:811` and `:634` (`hoisted`) is `:636`;
+  `chunks/config.d.BpJq6tRA.d.ts:2698` is `V:dist/chunks/config.d.J3crgLwR.d.ts:2820`; `chunks/run.zBhXlcZQ.js:3080-3089`
+  is `V:dist/chunks/run.DZNZEVd0.js:3703-3712`; `chunks/index.C7Nn66Gy.js` (`:449-458`, `:1199-1235`, `:1219-1233`) is
+  `V:dist/chunks/index.BU-1VmBk.js` at the same lines; `chunks/index.DNcttN5a.js:7251-7259` is
+  `V:dist/chunks/index.notDaLGe.js:7485-7493`. `@vitest/spy` `dist/index.d.ts:183-186` and `:398` and `dist/index.js:277-362`
+  hold. `@types/node` 26.6.11 `path.d.ts` is byte-identical to 26.6.6, so its cites hold. use-intl 4.15.1 is now linked
+  from `use-intl@4.15.1_@types+reac_fcde619c89528fe63b3f92c76bd05a50` and its seven `UI:` cites hold. axe-core
+  4.14.1-canary.32d9bd5: `axe.js:37346` is `:37695` and `:37352` is `:37701` (`duplicate-id-aria` is still
+  `reviewOnFail: true`).
+- Not re-run on the head's builds: the nine Biome claims of plan lines 1567, 2503, 4158, 9974, 13534, 14616, 17366,
+  17676 and 23975 were read on Biome 2.6.8 (the head pins 2.6.9), and plan line 13990's reporter output on Vitest
+  5.1.1; the task that meets one runs it on the installed build first and reports a difference.
 
 **Cumulative deltas (Task 1's baseline to Task 31; rulings 203, 238 and 249):** web `Test Files` +47 and `Tests`
 +123 (Task 3's two fixes add 2 files and 6 tests), coverage the same; the other packages +0; chromium `expected` +124
@@ -101,12 +222,13 @@ scripts or its committed evidence holds the local user name or an absolute path 
 
 ### The owner gate and what never changes
 
-- Nothing in this plan starts before the owner has read it. The spec's fork F0 (adopt Cache Components now, or stay
+- The owner read and approved this plan on 2026-12-01 (Plan series, above). The spec's fork F0 (adopt Cache Components now, or stay
   off it) is the owner's; this plan executes its default, adopt. If the owner chooses to stay off, this plan is not
   executed and a separate one-commit change (delete `experimental.useCache` and the two `'use cache'` directives)
   replaces it.
-- No push, merge, tag, pull request or deploy, by any task or the controller (spec 10, last paragraph: only the
-  owner's explicit "land it"). No branch, worktree or stash change.
+- No task, worker or manager pushes. The orchestrator alone pushes `modernize/2026-11-16` to origin as a backup at
+  green checkpoints (the owner's approval of 2026-12-01, ruling 263); no pull request, merge, tag or deploy without
+  the owner's explicit "land it" (spec 10, last paragraph). No branch, worktree or stash change.
 - Not changed by any task: the Content-Security-Policy (`apps/web/proxy.ts:37-75`, nosecone), `proxy.ts` itself, the
   auth flow and session model (`auth.ts`, `auth.config.ts`, `lib/auth/**`), the precache list and revision logic of
   the service worker (`app/sw.ts`, `app/sw-offline.ts`, `next.config.ts` `withSerwistInit` options), and the
@@ -155,7 +277,7 @@ scripts or its committed evidence holds the local user name or an absolute path 
   tag or worktree change, `git add -A`, `git add .`, `git commit -a`, `git apply`. A mistake is fixed with the Edit
   tool and a new commit. Never run the repository's `clean` script.
 - Shell: Git Bash. Every command runs from the repository root with repo-relative paths, and every Bash block starts
-  with `source .claude/run/2026-11-16/bin/env.sh` (prunes PATH, puts the pinned pnpm 12.22.0 first, `cd`s to the repo
+  with `source .claude/run/2026-11-16/bin/env.sh` (prunes PATH, puts the pinned pnpm 12.25.1 first, `cd`s to the repo
   root; host facts `user-path-length`, `pnpm-self-switch`; ruling 197). A script that needs the absolute root derives
   it at run time (`git rev-parse --show-toplevel`); no plan text, script or committed file holds an absolute path or
   the local user name. An evidence directory is checked with two commands, each expected to print nothing:
@@ -272,8 +394,8 @@ and the `io()` probe of `cc/P` section 7 (K9; ruling 257).
 Every API a task uses is checked in the installed package, with file and line in the report: Next in
 `apps/web/node_modules/next/dist/docs/` (the API authority, `apps/web/AGENTS.md`) and `dist/server`, `dist/build`;
 next-intl in `apps/web/node_modules/next-intl/dist/`; use-intl in
-`node_modules/.pnpm/use-intl@4.15.1_@types+reac_b8527c5f7ee981698310603494473cf3/node_modules/use-intl/dist/`;
-Playwright in `node_modules/.pnpm/playwright@1.66.0-alpha-2026-11-20/node_modules/playwright/types/test.d.ts`; React
+`node_modules/.pnpm/use-intl@4.15.1_@types+reac_fcde619c89528fe63b3f92c76bd05a50/node_modules/use-intl/dist/`;
+Playwright in `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts`; React
 in `apps/web/node_modules/react` and `@types/react`; TypeScript 7 in `apps/web/node_modules/typescript/dist/api/`
 and `dist/ast/`. Never memory. The spike patches (`cc/spike.patch`, `spike3a.patch`, `spike3b.patch`,
 `spike4.patch`, `spike5.patch`; `spike5.patch` is the superset, 19 files) are reference text: a task re-derives
@@ -781,8 +903,8 @@ or committed: Task 1's `apps/web/e2e/zz-kit-red.spec.ts`, Task 3's
 
 No server code reads the clock for rendering. One store owns the browser's clock, one component renders a relative
 time, and gpu-lab's one message-interpolated time gets its own small client component. Every API below was read in
-the installed packages: React 19.3.0-canary `useSyncExternalStore`; use-intl 4.15.1 (the copy next-intl 4.15.3 links,
-`UI:` = `node_modules/.pnpm/use-intl@4.15.1_@types+reac_b8527c5f7ee981698310603494473cf3/node_modules/use-intl/dist/`).
+the installed packages: React 19.3.0-canary `useSyncExternalStore`; use-intl 4.15.1 (the copy next-intl 4.16.2 links,
+`UI:` = `node_modules/.pnpm/use-intl@4.15.1_@types+reac_fcde619c89528fe63b3f92c76bd05a50/node_modules/use-intl/dist/`).
 
 Installed facts the contract rests on:
 
@@ -1030,7 +1152,7 @@ text after `act` has flushed the effects. `test/setup.ts:75-76` runs Testing Lib
 `apps/web/lib/time/use-now.test.ts` (Task 5) imports no next-intl. It follows the precedent
 `app/[locale]/use-supports-webgpu.test.tsx` (React's `act`, `renderToString` from `react-dom/server`, `hydrateRoot`
 from `react-dom/client` with `onRecoverableError` collecting errors) and uses `createElement`, so the file stays
-`.ts`. `Activity` is React's own export (installed `react@19.3.0-canary-e04279e7-20261119`). Its cases:
+`.ts`. `Activity` is React's own export (installed `react@19.3.0-canary-f732f2ad-20261201`). Its cases:
 
 1. `is null on the server, hydrates without a mismatch, then reads the clock`
 2. `returns the system time after a client mount`
@@ -1480,7 +1602,7 @@ Task 8's tests (its red at the base: the stubbed date is not what the base print
   with `vi.stubEnv('BUILD_DATE', '2026-11-19T00:00:00.000Z')`, the 16 entries whose URL is
   `` `${APP_URL}/${locale}` `` or `` `${APP_URL}/${locale}/forum` `` carry `lastModified` equal
   (`toEqual`) to `new Date('2026-11-19T00:00:00.000Z')` and the other 384 carry none; with
-  `vi.stubEnv('BUILD_DATE', undefined)` (Vitest 5.1.1 accepts `undefined`, `vitest/dist/index.d.ts:809`) no entry
+  `vi.stubEnv('BUILD_DATE', undefined)` (Vitest 5.2.0-beta.1 accepts `undefined`, `vitest/dist/index.d.ts:809`) no entry
   carries `lastModified`. At the base both cases fail: the base stamps the current time (`:133` `const now = new
   Date();`) on the 16 entries whatever the variable holds, so the first fails on the value and the second on
   `not.toHaveProperty('lastModified')`.
@@ -1571,7 +1693,7 @@ Conventions every new script follows (read in the existing kit on 2026-11-19):
 - A Bash script starts `#!/usr/bin/env bash`, a comment with its usage line, `set -u`, then
   `RUN="$(git rev-parse --show-toplevel)/.claude/run/2026-11-16"` under a comment that names ruling 197 (the root is
   derived at run time, so no script carries an absolute path), and `source "$RUN/bin/env.sh"` (which prunes PATH,
-  puts pnpm 12.22.0 first and `cd`s to the repository root). A missing argument prints the usage line and exits 2:
+  puts pnpm 12.25.1 first and `cd`s to the repository root). A missing argument prints the usage line and exits 2:
   `[ $# -ge 1 ] || { echo "usage: <name>.sh <label>"; exit 2; }`. The two Node scripts that need the root
   (`dev-page-check.mjs`; Task 1's scratch helper `gate-lines.mjs`) derive it with
   `execFileSync('git', ['rev-parse', '--show-toplevel'])`; `route-table.mjs` reads only the path it is given.
@@ -2460,7 +2582,7 @@ export const ROOT_FILES = [
 ] as const;
 ```
 
-`path.posix.matchesGlob` is in the installed Node 26.13.1 (`@types/node` `path.d.ts:80-87`, "@since v22.5.0") and
+`path.posix.matchesGlob` is in the installed Node 26.14.0 (`@types/node` `path.d.ts:80-87`, "@since v22.5.0") and
 matches braces and a `[locale]` segment in the path (checked on 2026-11-19: `app/[locale]/layout.tsx` matches
 `**/*.{ts,tsx}`, `lib/x.ts` does not match `app/**/*.{ts,tsx}`). Globs never contain `[`, which a glob reads as a
 character class; allowlist entries are exact paths compared with `===`.
@@ -2925,8 +3047,8 @@ it('gives every rule a unique id', () => {
 });
 ```
 
-`describe.each` over objects interpolates `$id` and `$task` into the title (installed Vitest 5.1.1,
-`vitest/dist/chunks/run.zBhXlcZQ.js:3080-3089`). Test counts for the deltas of section B: Task 13 adds 1 web test
+`describe.each` over objects interpolates `$id` and `$task` into the title (installed Vitest 5.2.0-beta.1,
+`vitest/dist/chunks/run.DZNZEVd0.js:3080-3089`). Test counts for the deltas of section B: Task 13 adds 1 web test
 file and 22 tests (3 stripper cases, 3 per rule for 6 rules, 1 for the ids; ruling 189 added the sixth rule, 3 cases);
 Task 19 adds 0 files and 12 tests (3 per rule for 4 rules). After Task 19 the file holds 34 tests over 10 rules.
 
@@ -3265,7 +3387,7 @@ K1).
    `page.getByRole('link', { name: en.nav.home, exact: true })` (`navigation.tsx:170-173`) to `/en`, `settle`;
    `duplicateIds(page)` equals `[]`; `new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze()` (import as
    `e2e/accessibility.spec.ts:1`) has no entry with id `duplicate-id-aria` in `violations` nor in `incomplete`
-   (axe-core 4.14.1 marks the rule `reviewOnFail`). Red before the rename of E9 A3: `examples-heading` twice (R57).
+   (axe-core 4.14.1-canary.32d9bd5 marks the rule `reviewOnFail`). Red before the rename of E9 A3: `examples-heading` twice (R57).
 4. Task 26, two describe blocks (6 chromium cases; rulings 203, 204 and 238):
    - `test.describe('state on return (spec 6.6 A4)')`: one test per E9 A4 row marked "browser" (four rows: 1, 5, 7
      and 12), titled with the row's route and component. Rows 2 and 13 have no test (ruling 203), row 9 is a no-fix
@@ -4521,7 +4643,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   `test/contracts/stack-versions.test.ts`.
 - **Depends on:** 4 (M0 closed). Independent of Tasks 5 to 7.
 - **Consumes:** E2 (`buildEnv` and its comment, the header lines, the `next.config.ts` import and `env` lines, the
-  two sitemap reads and the `:148` spread, Task 8's tests); Vitest 5.1.1 `vi.stubEnv` with `undefined`.
+  two sitemap reads and the `:148` spread, Task 8's tests); Vitest 5.2.0-beta.1 `vi.stubEnv` with `undefined`.
 - **Produces:** `export const buildEnv = { BUILD_DATE: new Date().toISOString() } as const` (read by
   `next.config.ts`; Task 13's `no-render-clock` rule scans only `app/**`, so this module needs no allowlist entry);
   `env: { ...stackEnv, ...buildEnv }`; `app/sitemap.ts` without a clock read, which leaves Task 13's clock rule with
@@ -4816,8 +4938,8 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Depends on:** 8 (the sitemap's clock read gone), 12 (`experimental.useCache` gone).
 - **Consumes:** E5 (the module's exported shape and literal bodies, the six rules of Task 13 with their allowlist,
   the `CLOCK` and `RANDOM` patterns, the literal test file, the step order that shows each rule failing); `sourceFiles`, `lineOf`, `NL` and
-  `SourceFile` from `test/design/scan.ts`; `WEB_ROOT` from `test/design/colour-math.ts:22`; Node 26.13.1
-  `path.posix.matchesGlob`; Vitest 5.1.1 `describe.each` with `$id` and `$task`.
+  `SourceFile` from `test/design/scan.ts`; `WEB_ROOT` from `test/design/colour-math.ts:22`; Node 26.14.0
+  `path.posix.matchesGlob`; Vitest 5.2.0-beta.1 `describe.each` with `$id` and `$task`.
 - **Produces:** `AllowEntry`, `RuleHit`, `ForbiddenRule`, `SCAN_DIRS`, `ROOT_FILES`, `webSourceFiles()`,
   `stripCommentsAndStrings(text)`, `isClientModule(text)`, `regexFinder(pattern)`, `violations(rule, files)` and
   `RULES` with `no-experimental-use-cache`, `no-unstable-cache`, `no-unstable-no-store`, `no-segment-config`,
@@ -5520,8 +5642,8 @@ Tasks 16 to 31 give paths relative to the repository root.
   item 2 (route `/en/graphs-full`, `KEYS` `['document:mousedown', 'document:keydown']`); E6 `settle`,
   `collectPageProblems`; `collectCspViolations`, `cspViolations` (Task 3); `toolsMenuItem` and `en` from
   `e2e/nav-locators.ts`; Task 18's `./activity-probes` import of `activity.spec.ts` as exact text (ruling 210);
-  `vi.spyOn` on a prototype (`@vitest/spy` 5.1.1 `dist/index.js:277-362`) and `vi.stubGlobal` over happy-dom's
-  window getters (`index.DNcttN5a.js:7251-7259`, `index.C7Nn66Gy.js:1219-1233`), read, not run (ruling 209 runs the
+  `vi.spyOn` on a prototype (`@vitest/spy` 5.2.0-beta.1 `dist/index.js:277-362`) and `vi.stubGlobal` over happy-dom's
+  window getters (`index.notDaLGe.js:7251-7259`, `index.BU-1VmBk.js:1219-1233`), read, not run (ruling 209 runs the
   32 tests).
 - **Produces:** in `apps/web/test/activity-kit.ts` (imported as `@/test/activity-kit`), `type FrameQueue = { queued:
   (name?: string) => number; step: (now?: number) => void }`, `queueFrames(): FrameQueue`, `type ListenerLedger = {
@@ -5788,7 +5910,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   the doc comments that name it at `app/[locale]/algorithms/layout.tsx:43` and `app/[locale]/game-theory/layout.tsx:27`,
   which the census's pattern counts; the entry names the files as the tree has them at this task. No other frame id
   needs an entry (E9 A3). `e2e/visual/foundation.spec.ts:460` is the one test that names one of the seven values.
-  axe-core 4.14.1 marks `duplicate-id-aria` `reviewOnFail`, so the block reads both `violations` and `incomplete`
+  axe-core 4.14.1-canary.32d9bd5 marks `duplicate-id-aria` `reviewOnFail`, so the block reads both `violations` and `incomplete`
   (E6). Not covered (ruling 184): the same route mounted twice with different parameters (two `forum/[id]` pages
   under Activity) would repeat a literal id of a dynamic route (`forum/[id]`, `problems/[id]`, `learn/[topic]`,
   `share/[code]`); it is a register row for the page sweep, which Task 31 writes into the closure ledger, and this
@@ -6456,16 +6578,16 @@ when the completion notice arrives. Append to `.claude/run/2026-11-16/cc/exec/cc
 source .claude/run/2026-11-16/bin/env.sh
 git status --short
 git log --oneline -1
-git diff --name-only a363840 HEAD -- . ':(exclude)docs' | grep -cvE '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$'
+git diff --name-only a363840 HEAD -- . ':(exclude)docs' | grep -vE '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$'
 git check-ignore -q .claude/run/2026-11-16/bin/build-check.sh; echo "run dir ignored: exit $?"
 ls docs/superpowers/evidence .claude/run/2026-11-16/bin/build-check.sh .claude/run/2026-11-16/bin/route-table.mjs .claude/run/2026-11-16/bin/server-log-check.sh .claude/run/2026-11-16/bin/http-status.sh .claude/run/2026-11-16/bin/ttfb.sh .claude/run/2026-11-16/bin/dev-check.sh .claude/run/2026-11-16/bin/dev-page-check.mjs .claude/run/2026-11-16/logs/dev-check.winpid .claude/run/2026-11-16/logs/dev-check.next-env.d.ts 2>&1 | grep -c 'No such file or directory'
 mkdir -p .claude/run/2026-11-16/cc/exec/cc-t01
 ```
 
   Expected: `git status --short` prints nothing; `git log` names the commit that adds this plan (or a later
-  controller commit); `0` (since `a363840`, outside `docs/`, only `package.json` files, `pnpm-lock.yaml` and
-  `pnpm-workspace.yaml` changed: ruling 208, only dependency pins moved, so every tree line the plan quotes holds;
-  a number above 0 is a stop-and-report naming the paths that `git diff --name-only` prints); `run dir ignored:
+  controller commit); exactly the 59 paths the header's Base paragraph lists, in that order (ruling 265: the
+  dependency wave and the pre-flight of 2026-12-01 changed those files, and the header's "Moved since the plan was
+  written" grades every cite into them; any other output is a stop-and-report naming the paths); `run dir ignored:
   exit 0` (`.git/info/exclude:18` is `.claude/run/`); the count is `10` (the evidence directory, the seven scripts,
   the pid record and the saved `next-env.d.ts` copy are absent).
 
@@ -7519,7 +7641,10 @@ node $X/gate-lines.mjs cc-t01 > $X/gate.out; echo "gate-lines exit $?"; cat $X/g
   `biome:` and `boundaries:` lines). Orientation, from the gate `deps-1119j`: `turbo: Tasks:    21 successful, 21
   total`; `@nextcalc/web: Test Files  338 passed (338) | Tests  3338 passed (3338)`; `@nextcalc/graphql: ... |
   Tests  718 passed | 1 expected fail (719)`; `@nextcalc/math-engine: ... | Tests  5573 passed | 1 expected fail
-  (5574)`; `coverage: Test Files  540 passed (540) | Tests  10824 passed | 2 expected fail (10826)`. A red exit is a
+  (5574)`; `coverage: Test Files  540 passed (540) | Tests  10824 passed | 2 expected fail (10826)`. At the
+  pre-flight head `c1603db` (gate `pf-1201`): `@nextcalc/web: Test Files  338 passed (338) | Tests  3341 passed
+  (3341)`; `@nextcalc/math-engine: ... | Tests  5574 passed | 1 expected fail (5575)`; `coverage: Test Files  540
+  passed (540) | Tests  10828 passed | 2 expected fail (10830)`; graphql and turbo as above. A red exit is a
   stop-and-report (the base must be green before anything is measured against it).
 
 ```bash
@@ -8919,7 +9044,7 @@ if ('window' in globalThis) {
   `apps/web` reaches a zod schema (`pde-solver.worker.ts`, `compute.worker.ts`, `cubemap.worker.ts` and `app/sw.ts`
   import no zod). Node has no `window` key, and in workerd zod 4.6.7 skips the probe itself under a Cloudflare user
   agent (`util.js:223-226`). The server case deletes the key after `vi.stubGlobal('window', undefined)`, because
-  Vitest 5.1.1's `stubGlobal` defines the key with the value `undefined` (`Object.defineProperty(globalThis, name, {
+  Vitest 5.2.0-beta.1's `stubGlobal` defines the key with the value `undefined` (`Object.defineProperty(globalThis, name, {
   value, writable: true, configurable: true, enumerable: true })`), and the key stays present; `unstubAllGlobals`
   restores the descriptor `stubGlobal` recorded. The fourth case compiles `zod-config.ts` with the installed `tsc`
   under graphql's `--lib esnext --types node`; TypeScript 7 refuses files on the command line beside a
@@ -9748,7 +9873,7 @@ git status --short
   - `renderWithIntl(ui, { locale = 'en', messages = en, ...options }?)` from `apps/web/test/renderWithIntl.tsx:40-55`
     (the real `NextIntlClientProvider` with `timeZone="UTC"` and `onError={throwOnIntlError}`, which throws every
     intl error, `:24-29`).
-  - React 19.3.0-canary-e04279e7-20261119: `useSyncExternalStore` (`apps/web/node_modules/@types/react/index.d.ts:1931`),
+  - React 19.3.0-canary-f732f2ad-20261201: `useSyncExternalStore` (`apps/web/node_modules/@types/react/index.d.ts:1931`),
     `Activity` (`:2022`; runtime `apps/web/node_modules/react/cjs/react.development.js:870`), `act` (`:1911-1912`;
     runtime `:882`).
   - use-intl 4.15.1 `format.relativeTime` and `format.dateTime` (E1, "Installed facts the contract rests on").
@@ -10585,7 +10710,7 @@ git show --stat --format=%h%n%s HEAD
     `updated-label.test.tsx` block under "Test conventions (rulings 178 and 189)".
   - E4: "`i18n/request.ts`: before Task 7, after Task 7, after Task 18" (the object after Task 7, verbatim), and the
     request-config test with its identity mock of `next-intl/server` (Task 7's case).
-  - The installed next-intl 4.15.3: `getRequestConfig(createRequestConfig: (params: GetRequestConfigParams) =>
+  - The installed next-intl 4.16.2: `getRequestConfig(createRequestConfig: (params: GetRequestConfigParams) =>
     RequestConfig | Promise<RequestConfig>): (params: GetRequestConfigParams) => RequestConfig | Promise<RequestConfig>`
     and `GetRequestConfigParams = { locale?: Locale; requestLocale: Promise<string | undefined> }`
     (`apps/web/node_modules/next-intl/dist/types/server/react-server/getRequestConfig.d.ts:8-36`); the react-server
@@ -10944,8 +11069,8 @@ git show --stat --format=%h%n%s HEAD
   import and `env` lines, the two sitemap reads, Task 8's tests); `stackEnv` (`apps/web/lib/stack-env.ts:43-48`, tree);
   `sitemap` and `dynamicContentPaths` (`apps/web/app/sitemap.ts:131`, `:129`, tree); `APP_URL`
   (`apps/web/app/[locale]/seo`, tree) and `routing` (`apps/web/i18n/routing`, tree), both already imported by
-  `sitemap.test.ts:4` and `:6`; Vitest 5.1.1 `vi.stubEnv` and `vi.unstubAllEnvs`
-  (`node_modules/.pnpm/vitest@5.1.1_@opentelemetry_a91cbe85beeeaf1ea3937fadd3fb474c/node_modules/vitest/dist/index.d.ts:809`:
+  `sitemap.test.ts:4` and `:6`; Vitest 5.2.0-beta.1 `vi.stubEnv` and `vi.unstubAllEnvs`
+  (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/index.d.ts:809`:
   `stubEnv: <T extends string>(name: T, value: T extends "PROD" | "DEV" | "SSR" ? boolean | undefined : string | undefined) => VitestUtils;`,
   and `:817` `unstubAllEnvs: () => VitestUtils;`).
 - Produces:
@@ -11290,8 +11415,8 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   allowlist shape of ruling 194); `sourceFiles(dirs, extensions)` and `lineOf(text, index)` from
   `apps/web/test/design/scan.ts:19-43` and `:98-102` (tree; `sourceFiles` walks every directory under the given ones,
   skips `node_modules`, `.next`, `playwright-report` and `test-results`, and returns `{ rel, text }` with `rel`
-  web-root-relative and POSIX, sorted); Playwright 1.66.0-alpha-2026-11-20 `Locator.visible()`
-  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-11-20/node_modules/playwright-core/types/types.d.ts:17416`
+  web-root-relative and POSIX, sorted); Playwright 1.66.0-alpha-2026-12-01 `Locator.visible()`
+  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:17416`
   `visible(): Locator;`; the installed docs prefer it to `filter({ visible: true })`, `:15694-15699`: "Prefer the
   [locator.visible()] shortcut when matching only visible elements"); `String.prototype.matchAll` typed
   `matchAll(regexp: RegExp): RegExpStringIterator<RegExpExecArray>` with `index: number`
@@ -11665,9 +11790,9 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   `export { io } from 'next/dist/server/request/io'`; `apps/web/node_modules/next/dist/server/request/io.d.ts:12`
   `export declare function io(): Promise<void>;`); `registerApolloClient` from `@apollo/client-integration-nextjs`
   (`apps/web/node_modules/@apollo/client-integration-nextjs/dist/index.rsc.d.ts:2`, re-exported from
-  `@apollo/client-react-streaming`), mocked here; Vitest 5.1.1 `mockReset` semantics (the web project sets
+  `@apollo/client-react-streaming`), mocked here; Vitest 5.2.0-beta.1 `mockReset` semantics (the web project sets
   `mockReset: true`, `vitest.config.ts:71`; "Resetting a mock from `vi.fn(impl)` will set implementation to
-  `impl`", `node_modules/.pnpm/@vitest+spy@5.1.1*/node_modules/@vitest/spy/dist/index.d.ts:183-186`), so a hoisted
+  `impl`", `node_modules/.pnpm/@vitest+spy@5.2.0-beta.1*/node_modules/@vitest/spy/dist/index.d.ts:183-186`), so a hoisted
   `vi.fn(impl)` keeps its implementation in every case.
 - Produces: the request-time line at the four session reads (E4 sites 1 to 4), which each site's order case of
   Step 1 pins. That case is the guard: with `experimental.cachedNavigations: false` (Task 12, ruling 247) no
@@ -12204,9 +12329,9 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   (`apps/web/node_modules/next/cache.d.ts:17`; `apps/web/node_modules/next/dist/server/request/io.d.ts:12`
   `export declare function io(): Promise<void>;`); React `cache` as the Vitest (client) build of `react` defines it,
   a pass-through with no memo (`apps/web/node_modules/react/cjs/react.development.js:994-998`
-  `exports.cache = function (fn) { return function () { return fn.apply(null, arguments); }; };`); Vitest 5.1.1
+  `exports.cache = function (fn) { return function () { return fn.apply(null, arguments); }; };`); Vitest 5.2.0-beta.1
   `mockReset` keeps a `vi.fn(impl)` implementation (`vitest.config.ts:71`;
-  `node_modules/.pnpm/@vitest+spy@5.1.1*/node_modules/@vitest/spy/dist/index.d.ts:183-186`). Independent of Task 10
+  `node_modules/.pnpm/@vitest+spy@5.2.0-beta.1*/node_modules/@vitest/spy/dist/index.d.ts:183-186`). Independent of Task 10
   (no shared file).
 - Produces: the request-time line at the four database reads (E4 sites 5 to 8). `resolveProblem` and `getPost` sit
   inside React `cache`, so their one `io()` covers both the page and `generateMetadata` (`problems/[id]/page.tsx:37`
@@ -12707,8 +12832,8 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   - Spec 6.1 as amended (ruling 191): the config block and its comment, whose parenthesis reads "(see
     `instant = false` on the root layout)"; E4 "The root layout's declaration (Task 12) and its exports after Task
     18": the `instant` block for `app/layout.tsx` and the `next.config.ts` block, both quoted in Step 2.
-  - Installed Next 16.5.0-canary.58 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
-    below was re-read on canary.57 and holds at the same line on canary.58, the cite check of `cc/P` section 11):
+  - Installed Next 16.5.0-rc.1 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
+    below was re-read on canary.57 and canary.58 (`cc/P` section 11) and on rc.1, where it holds or moved as the header's "Moved since the plan was written" lists (`cc/P` section 12)):
     - `NextConfig.cacheComponents?: boolean` and `NextConfig.partialPrefetching?: boolean` at the top level
       (`N:server/config-shared.d.ts:1820`, `:1831`, inside `export interface NextConfig {` at `:1481`);
       `ExperimentalConfig.useCache` is `@deprecated use top-level \`cacheComponents\` instead` (`:1336-1338`).
@@ -12863,7 +12988,7 @@ routes. Record both numbers as information, not as a delta. Then the
 build log's first seven lines with the colour codes stripped, exactly (`<n>` varies):
 
 ```
-▲ Next.js 16.5.0-canary.58 (webpack)
+▲ Next.js 16.5.0-rc.1 (webpack)
 ✓ Running next.config.ts took <n>ms
 - Cache Components enabled
 - Partial Prefetching enabled
@@ -13020,7 +13145,7 @@ In progress on branch `modernize/2026-11-16` (the Cache Components slice): the f
 The cell is true from this commit until Task 29 removes the row: the slice is in progress on this branch, the flag
 is on from this commit, and the request locale moves to `next/root-params` in the same slice (Task 18); no task
 between edits the file (section D; ruling 260 (a)). The middle cell's first sentence (the lifted blocker: the
-closed next-intl issue 1493 and the deprecated `requestLocale` of installed next-intl 4.15.3) stays as it is. The
+closed next-intl issue 1493 and the deprecated `requestLocale` of installed next-intl 4.16.2) stays as it is. The
 row stays one line, so `:11` and `:14` keep their numbers and the file's `git diff --stat` count stays 2 (derived:
 both replacements applied to the base's file in a scratch copy on 2026-11-20 give `1 1` in `git diff --no-index
 --numstat`, `cc/plan/polish-PB.md`; the other three files are those of the rehearsal's Task 12 commit, whose four
@@ -13083,7 +13208,7 @@ row sorted among them): `◐ /[locale]/[...rest]`, `◐ /[locale]/forum/[id]`, `
 `○ /manifest.webmanifest`, `○ /robots.txt` and `○ /sitemap.xml` (Task 8's build date keeps the sitemap static;
 observed in the O4 rehearsal of 2026-11-20 with the option), each banner followed by its matched log line indented two spaces,
 then `build-check cc-t12-build: done (log .claude/run/2026-11-16/logs/builds/cc-t12-build/build.log)` and
-`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.5.0-canary.58 (webpack)` to
+`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.5.0-rc.1 (webpack)` to
 `  · optimizePackageImports`, with no `cachedNavigations` line (the option changes no printed line, Interfaces; the
 rehearsal built this state before ruling 247 and the final tree with and without the option, and the route table
 and every line above were the same with and without it). Copy every printed line into the report (Task 15 records
@@ -13359,12 +13484,12 @@ Expected: before the add, `git status --short` prints exactly ` M apps/web/app/[
     (`:34`), and returns web-root-relative POSIX paths sorted with `localeCompare` (`:36`, `:42`).
   - `WEB_ROOT` from `apps/web/test/design/colour-math.ts:22`
     (`export const WEB_ROOT = path.resolve(import.meta.dirname, '../..');`).
-  - Node 26.13.1 `path.posix.matchesGlob(path, pattern): boolean` (installed `@types/node` 26.6.6,
-    `node_modules/.pnpm/@types+node@26.6.6/node_modules/@types/node/path.d.ts:87`).
-  - Vitest 5.1.1 `describe.each` over a `ReadonlyArray<T>`
-    (`node_modules/.pnpm/vitest@5.1.1_@opentelemetry_a91cbe85beeeaf1ea3937fadd3fb474c/node_modules/vitest/dist/chunks/config.d.BpJq6tRA.d.ts:2698`,
+  - Node 26.14.0 `path.posix.matchesGlob(path, pattern): boolean` (installed `@types/node` 26.6.11,
+    `node_modules/.pnpm/@types+node@26.6.11/node_modules/@types/node/path.d.ts:87`).
+  - Vitest 5.2.0-beta.1 `describe.each` over a `ReadonlyArray<T>`
+    (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/chunks/config.d.J3crgLwR.d.ts:2698`,
     `<T>(cases: ReadonlyArray<T>): EachFunctionReturn<T[]>`), whose title interpolates `$id` and `$task` from an
-    object item (`.../vitest/dist/chunks/run.zBhXlcZQ.js:3080-3089`, `formatAttribute`).
+    object item (`.../vitest/dist/chunks/run.DZNZEVd0.js:3080-3089`, `formatAttribute`).
   - E5 in full: the module's exported shape, the literal bodies, the six rules of Task 13 with `CLOCK`, `RANDOM` and
     the three Route Handler allowlist entries, the literal test file, and the step order that shows each rule failing.
   - From earlier tasks: Task 8 removed the clock read at `app/sitemap.ts:133` (`const now = new Date();` at the
@@ -14031,7 +14156,7 @@ and `?? apps/web/test/contracts/forbidden-patterns.ts` (any other line is a stop
     Playwright step that pipes through `tee`) and ruling 190 (the smoke step also runs `e2e/csp.spec.ts` and
     `e2e/request-time.spec.ts`, and the smoke job's header comment says so).
   - Playwright's file arguments are regular expressions matched against the absolute test file paths: installed
-    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-11-20/node_modules/playwright/lib/program.js:62-63`, "Pass
+    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/lib/program.js:62-63`, "Pass
     arguments to filter test files. Each argument is treated as a regular expression. Matching is performed against
     the absolute file paths."
   - The `webServer` `stderr` option defaults to `"pipe"`: installed
@@ -15476,8 +15601,8 @@ which this task's edits of those two files are written against; Task 10's lines 
   `apps/web/app/[locale]/locale-params.ts:10` (unchanged; it awaits the params and calls `notFound()` for a segment
   outside `routing.locales`, `:11-15`); frame-notes decision (b) (ten `setRequestLocale` lines in five modules, six
   test files); spec 6.4, consequences, first bullet; E4's fact that Vitest throws on access to an export a mock
-  factory does not define (E4, "Test convention for Tasks 10 and 11"), here as installed in Vitest 5.1.1:
-  `node_modules/.pnpm/vitest@5.1.1_@opentelemetry_a91cbe85beeeaf1ea3937fadd3fb474c/node_modules/vitest/dist/chunks/index.C7Nn66Gy.js:449-458`
+  factory does not define (E4, "Test convention for Tasks 10 and 11"), here as installed in Vitest 5.2.0-beta.1:
+  `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/chunks/index.BU-1VmBk.js:449-458`
   (`resolveFunctionMock` wraps the factory's object in a `Proxy` whose `get` throws
   `[vitest] No "<name>" export is defined on the "<module>" mock. Did you forget to return it from "vi.mock"?` for a
   key the object lacks); from Task 10's body, in `learn/[topic]/page.test.tsx`: the hoisted `auth`, `io` and `order`,
@@ -16041,7 +16166,7 @@ import { getTranslations } from 'next-intl/server';
 ```text
 refactor(web): drop setRequestLocale; next-intl reads the request locale
 
-setRequestLocale is deprecated in next-intl 4.15.3 in favour of
+setRequestLocale is deprecated in next-intl 4.16.2 in favour of
 next/root-params, and the locale's next home is the [locale] root
 parameter (spec 6.4). Without it, next-intl reads the locale the proxy
 sets on the request, as the nine algorithm pages already do (R44).
@@ -16543,8 +16668,8 @@ describe('i18n request config', () => {
   (`getRequestConfig.d.ts:31`), and `exactOptionalPropertyTypes` forbids `locale: undefined`, so the cases without
   an explicit locale omit `locale` (E4). `Promise.resolve(...)` around the third call gives `rejects` a promise under
   the declared return type `RequestConfig | Promise<RequestConfig>` (`getRequestConfig.d.ts:36`).
-  `vi.fn<() => Promise<string>>()` is Vitest 5.1.1's typed `fn<T extends Procedure | Constructable = Procedure>`
-  (`node_modules/.pnpm/@vitest+spy@5.1.1/node_modules/@vitest/spy/dist/index.d.ts:398`).
+  `vi.fn<() => Promise<string>>()` is Vitest 5.2.0-beta.1's typed `fn<T extends Procedure | Constructable = Procedure>`
+  (`node_modules/.pnpm/@vitest+spy@5.2.0-beta.1/node_modules/@vitest/spy/dist/index.d.ts:398`).
 
   **1d.** In `apps/web/components/layout/navigation.test.tsx` make three edits (E4; ruling 189):
 
@@ -17799,7 +17924,7 @@ git show --stat --oneline HEAD
 - Globs never contain `[`, which a glob reads as a character class; allowlist entries are exact `SourceFile.rel`
   paths compared with `===` (E5).
 - The test file is not edited; its `describe.each` interpolates `$id` and `$task` into each title (installed Vitest
-  5.1.1, `vitest/dist/chunks/run.zBhXlcZQ.js:3080-3089`, E5), which is how the failure titles above read.
+  5.2.0-beta.1, `vitest/dist/chunks/run.DZNZEVd0.js:3080-3089`, E5), which is how the failure titles above read.
 - `getPathname({ href, locale })` builds a document URL and is not a navigation: no rule names it, so Task 18's
   switch (`const target = getPathname({ href: pathname, locale: newLocale });` then `window.location.assign(...)`)
   stays legal, and `.assign(` is not one of the matched calls (E5).
@@ -18341,10 +18466,10 @@ Vitest's web project collects only `**/*.test.{ts,tsx}` (`vitest.config.ts:64`),
 `apps/web/{app,components,lib}/**` (`vitest.config.ts:213-217`), so the module adds no test case and no coverage
 file, the same way `test/renderWithIntl.tsx` adds none. The grounding of its two helpers:
 
-- `queueFrames`: Vitest 5.1.1's happy-dom environment makes `window` the global object (`populateGlobal` ends with
+- `queueFrames`: Vitest 5.2.0-beta.1's happy-dom environment makes `window` the global object (`populateGlobal` ends with
   `global.window = global`,
-  `node_modules/.pnpm/vitest@5.1.1_@opentelemetry_a91cbe85beeeaf1ea3937fadd3fb474c/node_modules/vitest/dist/chunks/index.C7Nn66Gy.js:1199-1235`),
-  and `vi.stubGlobal` defines the value on `globalThis` (`.../dist/chunks/index.DNcttN5a.js:7251-7259`), so one stub
+  `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/chunks/index.BU-1VmBk.js:1199-1235`),
+  and `vi.stubGlobal` defines the value on `globalThis` (`.../dist/chunks/index.notDaLGe.js:7251-7259`), so one stub
   covers both `requestAnimationFrame(...)` and `window.requestAnimationFrame(...)`. `queued(name)` counts only the
   frames whose callback has that function name, for the modules whose own loop sits beside the frames of the real
   motion library.
@@ -18352,11 +18477,11 @@ file, the same way `test/renderWithIntl.tsx` adds none. The grounding of its two
   such as `HTMLCanvasElement.prototype` that elements inherit) and not yet removed, identified as the DOM identifies
   them (type, listener and capture flag), so a re-add after a removal is one listener and a removal is matched
   exactly. `populateGlobal` defines each of `window`'s members on the global object as a getter and setter
-  (`index.C7Nn66Gy.js:1219-1233`), so the ledger replaces `window`'s two methods with `vi.stubGlobal`; every other
+  (`index.BU-1VmBk.js:1219-1233`), so the ledger replaces `window`'s two methods with `vi.stubGlobal`; every other
   host is spied with `vi.spyOn`, as `components/algorithms/UnifiedGraphRenderer.test.tsx:187` spies
   `HTMLCanvasElement.prototype`. `vi.spyOn` finds an inherited method through the prototype chain and defines the
   spy on the object it is given, deleting it again on restore (`spyOn` and `getDescriptor`,
-  `node_modules/.pnpm/@vitest+spy@5.1.1/node_modules/@vitest/spy/dist/index.js:277-362`), so a spy on
+  `node_modules/.pnpm/@vitest+spy@5.2.0-beta.1/node_modules/@vitest/spy/dist/index.js:277-362`), so a spy on
   `HTMLCanvasElement.prototype` shadows `EventTarget.prototype.addEventListener` for canvases only. `count(type, where)` keeps only the listeners whose target `where` accepts (Task 24's
   row 33 leaves out React's own root listener).
 
@@ -21955,10 +22080,10 @@ Every Bash block of this task runs from the repository root and starts with
 API truth (section B), read in the installed packages on 2026-11-19:
 - `AxeBuilder.withRules(rules: string | string[]): this` and `analyze(): Promise<AxeResults>`:
   `apps/web/node_modules/@axe-core/playwright/dist/index.d.ts:21`, `:25` (the package as the lockfile names it,
-  `4.14.2-018a230.0.sha-018a230`, its `package.json` `version`; its `axe-core` links to
-  `node_modules/.pnpm/axe-core@4.14.1/node_modules/axe-core`).
-- `duplicate-id-aria` is `reviewOnFail: true` in that axe-core: `node_modules/.pnpm/axe-core@4.14.1/node_modules/axe-core/axe.js:37346`
-  (`id: 'duplicate-id-aria'`) and `:37352` (`reviewOnFail: true`), so a duplicate lands in `incomplete`, and the block
+  `4.14.2-ff3a772.0.sha-ff3a772`, its `package.json` `version`; its `axe-core` links to
+  `node_modules/.pnpm/axe-core@4.14.1-canary.32d9bd5/node_modules/axe-core`).
+- `duplicate-id-aria` is `reviewOnFail: true` in that axe-core: `node_modules/.pnpm/axe-core@4.14.1-canary.32d9bd5/node_modules/axe-core/axe.js:37695`
+  (`id: 'duplicate-id-aria'`) and `:37701` (`reviewOnFail: true`), so a duplicate lands in `incomplete`, and the block
   reads both arrays.
 - `useId` in a Server Component is not unique across routes: `apps/web/node_modules/next/dist/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1150`
   (`this.identifierCount = 1`) and `:6511-6520` (the id is `"_" + identifierPrefix + "S_" + id.toString(32) + "_"`),
@@ -22160,7 +22285,7 @@ test.describe('no duplicate id after a navigation chain (spec 6.6 A3)', () => {
     await settle(page);
 
     expect(await duplicateIds(page)).toEqual([]);
-    // axe-core 4.14.1 marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
+    // axe-core 4.14.1-canary.32d9bd5 marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
     const axe = await new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze();
     const flagged = [...axe.violations, ...axe.incomplete]
       .filter((result) => result.id === 'duplicate-id-aria')
@@ -22398,7 +22523,7 @@ prints `13 files changed`; the last `git status --short` prints nothing.
   This keeps the entry's `files` true to the tree (the contract's "the entry names the files as the tree has them").
 - The collector counts text in comments (the census's pattern): a comment that names an old literal (`id="..."`) in
   two files would fail the case. Step 3's `git grep` proves none is left.
-- axe-core 4.14.1 marks `duplicate-id-aria` `reviewOnFail`, so the block reads `violations` and `incomplete`; the
+- axe-core 4.14.1-canary.32d9bd5 marks `duplicate-id-aria` `reviewOnFail`, so the block reads `violations` and `incomplete`; the
   deprecated `duplicate-id` rule is not used.
 - Not covered (ruling 184): the same route mounted twice with different parameters (two `forum/[id]` pages under
   Activity) would repeat a literal id of a dynamic route (`forum/[id]`, `problems/[id]`, `learn/[topic]`,
@@ -22920,7 +23045,7 @@ test.describe('kept on return (F2)', () => {
 ```
 
   `Locator.visible()` is the installed visible-only matcher
-  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-11-20/node_modules/playwright-core/types/types.d.ts:17416`):
+  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:17416`):
   a hidden route keeps its DOM, so a CSS locator scoped to `#main-content` could otherwise match its elements.
 
 Run: `pnpm.exe exec biome check --write apps/web/e2e/activity.spec.ts`
@@ -24056,7 +24181,7 @@ Expected: the first prints one hit, inside the "Upstream-Blocked Items" table, t
 with the sentence Task 12 trued (ruling 201) and the resume cell Task 12 wrote once (rulings 259 (c) and 260 (a)):
 
 ```
-docs/ROADMAP.md:11:| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.15.3 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
+docs/ROADMAP.md:11:| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.2 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
 ```
 
 (derived: the base's row with Task 12's two replacements applied in a scratch copy, `cc/plan/polish-PB.md`); the
@@ -24124,7 +24249,7 @@ that asserts the file is gone), or stops.
   Delete line `:11`, the whole table row, which reads exactly as Task 12 left it and Step 1 printed it:
 
 ```markdown
-| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.15.3 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
+| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.2 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
 ```
 
   The table keeps its header, separator and the graphql 17 row. Then insert, after the blank line that follows the
