@@ -20,17 +20,17 @@
     "deploy:workers": "pnpm --filter './apps/workers/*' run deploy"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "@nextcalc/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "5.1.1",
-    "turbo": "2.11.14-canary.2",
+    "turbo": "2.11.14-canary.5",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "packageManager": "pnpm@12.22.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=26.0.0",
-    "pnpm": "12.22.0"
+    "pnpm": "12.25.1"
   }
 }

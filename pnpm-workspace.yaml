@@ -9,7 +9,7 @@ packages:
 # any other version of a catalogued name, and `catalogPrune` drops catalog entries no manifest uses.
 catalog:
   "@hono/zod-validator": 0.9.1
-  "@types/node": 26.6.6
+  "@types/node": 26.6.11
   "@types/three": 0.187.0
   "@webgpu/types": 0.1.74
   fast-check: 4.10.3
@@ -23,9 +23,9 @@ catalog:
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
-  typescript: "7.1.0-dev.20261120.1"
+  typescript: "7.1.0-dev.20261201.1"
   vitest: 5.1.1
-  wrangler: 4.165.0
+  wrangler: 4.170.0
   zod: 4.6.7
 
 catalogMode: strict
@@ -46,11 +46,6 @@ minimumReleaseAgeExclude:
   - fast-check@4.10.3
   - next-intl@4.15.3
   - "@axe-core/playwright@4.14.2-018a230.0.sha-018a230"
-  - "@cloudflare/workerd-darwin-64@1.20261118.1"
-  - "@cloudflare/workerd-darwin-arm64@1.20261118.1"
-  - "@cloudflare/workerd-linux-64@1.20261118.1"
-  - "@cloudflare/workerd-linux-arm64@1.20261118.1"
-  - "@cloudflare/workerd-windows-64@1.20261118.1"
   - "@fastify/busboy@3.2.6"
   - "@graphql-tools/merge@10.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
   - "@graphql-tools/schema@11.0.10-alpha-20261120123655-24cdbdd3e089194892e9a052035d27a649256cdb"
@@ -83,15 +78,15 @@ minimumReleaseAgeExclude:
   - "@sentry/vercel-edge@11.15.0"
   - "@testing-library/jest-dom@8.0.0"
   - "@testing-library/user-event@14.6.13"
-  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261120.1"
-  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261120.1"
-  - "@typescript/typescript-linux-arm@7.1.0-dev.20261120.1"
-  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261120.1"
-  - "@typescript/typescript-linux-x64@7.1.0-dev.20261120.1"
-  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261120.1"
-  - "@typescript/typescript-win32-x64@7.1.0-dev.20261120.1"
+  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261201.1"
+  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261201.1"
+  - "@typescript/typescript-linux-arm@7.1.0-dev.20261201.1"
+  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261201.1"
+  - "@typescript/typescript-linux-x64@7.1.0-dev.20261201.1"
+  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261201.1"
+  - "@typescript/typescript-win32-x64@7.1.0-dev.20261201.1"
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
-  - miniflare@5.20261118.0-beta
+  - miniflare@5.20261129.0-beta
   - minimatch@11.0.9
   - next@16.5.0-canary.58
   - nosecone@1.16.0
@@ -100,28 +95,27 @@ minimumReleaseAgeExclude:
   - react-dom@19.3.0-canary-e04279e7-20261119
   - react@19.3.0-canary-e04279e7-20261119
   - sql-escaper@1.7.0
-  - typescript@7.1.0-dev.20261120.1
-  - workerd@1.20261118.1
-  - wrangler@4.165.0
+  - typescript@7.1.0-dev.20261201.1
+  - wrangler@4.170.0
   - graphql-sse@2.6.4
   - graphql-subscriptions@3.1.0
-  - vite@8.4.0-beta.1
+  - vite@8.4.0
   - lucide-react@1.85.0
   - scheduler@0.28.0-canary-e04279e7-20261119
-  - "@turbo/darwin-64@2.11.14-canary.2"
-  - "@turbo/darwin-arm64@2.11.14-canary.2"
-  - "@turbo/linux-64@2.11.14-canary.2"
-  - "@turbo/linux-arm64@2.11.14-canary.2"
-  - "@turbo/windows-64@2.11.14-canary.2"
-  - "@turbo/windows-arm64@2.11.14-canary.2"
+  - "@turbo/darwin-64@2.11.14-canary.5"
+  - "@turbo/darwin-arm64@2.11.14-canary.5"
+  - "@turbo/linux-64@2.11.14-canary.5"
+  - "@turbo/linux-arm64@2.11.14-canary.5"
+  - "@turbo/windows-64@2.11.14-canary.5"
+  - "@turbo/windows-arm64@2.11.14-canary.5"
   - tailwind-merge@3.7.1-dev.94faec11751644779e2b7b09f21d6f3c91054317
-  - turbo@2.11.14-canary.2
+  - turbo@2.11.14-canary.5
   - "@vitest/coverage-v8@5.1.1"
   - "@vitest/mocker@5.1.1"
   - "@vitest/spy@5.1.1"
   - vitest@5.1.1
   - "@cloudflare/kv-asset-handler@0.5.1"
-  - "@cloudflare/workers-utils@0.55.0"
+  - "@cloudflare/workers-utils@0.60.0"
   - "@eloqnt/extractor@0.1.0"
   - "@eloqnt/messages@0.1.0"
 
@@ -147,7 +141,3 @@ peerDependencyRules:
     # plain ">=" peer ranges under strict semver; the majors line up fine.
     next: "16"
     playwright-core: "1"
-    # @vercel/analytics and @vercel/speed-insights declare nuxt as an (optional) peer,
-    # which still drags in a nuxt graph with an internally mismatched @nuxt/schema
-    # (@nuxt/cli wants ^4.4.6); irrelevant to this Next.js app.
-    "@nuxt/schema": "4"
