@@ -48,8 +48,8 @@ defaults this plan executes); section 4 (R1 to R58, and the rehearsal's R60 to R
 tasks cite.
 
 **Plan series:** This is a single plan. It follows the Witness S3 slice closed at `17391b3` (ledger
-`docs/superpowers/ledgers/2026-11-18-witness-s3-line-on-home.md`). The owner read the plan and approved it for
-execution on 2026-12-01: "All of this is approved except that I want to see the screenshots." and, later the same day,
+`docs/superpowers/ledgers/2026-11-18-witness-s3-line-on-home.md`). In answer to a four-item list, the owner approved it for
+execution on 2026-12-01, once the dependency wave of 2026-12-01 is green: "All of this is approved except that I want to see the screenshots." and, later the same day,
 "I saw the screenshots, everything approved." (the S3 ledger's section "Owner ratification, 2026-12-01"; rulings 89 to
 261 ratified). Execution starts after the pre-flight of 2026-12-01 (rulings 262 to 270).
 
@@ -123,7 +123,7 @@ added or missing is a stop-and-report): `.nvmrc`, `.peak-modern-holds.json`, `CH
 `vitest.config.ts`. Task 1's commit subject names the head it measured.
 
 **Moved since the plan was written (pre-flight of 2026-12-01; ruling 265):** The inline text keeps the lines and
-builds it was written on, except that the directory and chunk names in a path into an installed package name the build
+builds it was written on, except that the directory and chunk names in a path into an installed package, and a version named in the prose beside such a cite, name the build
 installed on 2026-12-01 while the line after them is still the one written; a task that meets one of the cites below
 re-reads the file (section B, Process, last bullet) and uses the line given here.
 
@@ -222,7 +222,7 @@ scripts or its committed evidence holds the local user name or an absolute path 
 
 ### The owner gate and what never changes
 
-- The owner read and approved this plan on 2026-12-01 (Plan series, above). The spec's fork F0 (adopt Cache Components now, or stay
+- The owner approved executing this plan on 2026-12-01, once the dependency wave of 2026-12-01 is green (Plan series, above). The spec's fork F0 (adopt Cache Components now, or stay
   off it) is the owner's; this plan executes its default, adopt. If the owner chooses to stay off, this plan is not
   executed and a separate one-commit change (delete `experimental.useCache` and the two `'use cache'` directives)
   replaces it.
@@ -5042,7 +5042,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   would pass the step (ruling 179); step 2 shows the explicit form exits 1. The check runs even when the tests failed,
   so the nightly run, red on `e2e/math-parity.spec.ts` until its -linux baselines exist
   (`e2e-nightly.yml:45-49`), still reports the count. The steps run at the repository root (none sets
-  `working-directory`), so `e2e-output.log` lands there and is never committed. Nothing is pushed (section B): the
+  `working-directory`), so `e2e-output.log` lands there and is never committed. No task pushes (section B): the
   steps first run on the owner's push. The comment block above the nightly `Run Playwright` step
   (`e2e-nightly.yml:45-49`) stays true and stays.
 
