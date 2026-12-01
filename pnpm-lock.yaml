@@ -293,8 +293,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/plot-engine
       '@nosecone/next':
-        specifier: 1.16.0
-        version: 1.16.0(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))
+        specifier: 1.17.0
+        version: 1.17.0(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))
       '@sentry/nextjs':
         specifier: 11.21.0
         version: 11.21.0(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))(wrangler@4.170.0(@types/node@26.6.11)(vitest@5.2.0-beta.1))
@@ -350,8 +350,8 @@ importers:
         specifier: 4.16.2
         version: 4.16.2(@swc/helpers@0.5.24)(@types/react@19.3.3)(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
       nosecone:
-        specifier: 1.16.0
-        version: 1.16.0
+        specifier: 1.17.0
+        version: 1.17.0
       radix-ui:
         specifier: 1.8.2-rc.1791984254107
         version: 1.8.2-rc.1791984254107(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
@@ -368,8 +368,8 @@ importers:
         specifier: 0.0.1
         version: 0.0.1
       tailwind-merge:
-        specifier: 3.7.2-dev.85af478a33a91e9273f452003488d23281765e22
-        version: 3.7.2-dev.85af478a33a91e9273f452003488d23281765e22
+        specifier: 3.7.2-dev.9ddd74c85c22d2e23c2fb33df7bd43206c3a14f9
+        version: 3.7.2-dev.9ddd74c85c22d2e23c2fb33df7bd43206c3a14f9
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
@@ -2482,8 +2482,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@nosecone/next@1.16.0':
-    resolution: {integrity: sha512-esxIB4FKKHOeYnhC12qpDl0L0N41Q0un7enSk6laed0v3w1ZR3BiFMi8OP7jsebzv1nfuXz1NvQJyzrt8nYQ3g==}
+  '@nosecone/next@1.17.0':
+    resolution: {integrity: sha512-J9amZs75MiCzCago1/miyj/z4Dq73p0RsgX3y4Dp1AGX+Vd9E8IreQqImiVui7GZWYdfCiPPU1B7YUtikzF0EA==}
     engines: {node: '>=22.21.0 <23 || >=24.5.0'}
     peerDependencies:
       next: '>=14'
@@ -6065,8 +6065,8 @@ packages:
     resolution: {integrity: sha512-3pKJwH184Xo/lnH6oyP1q2pMd7HcypqqmRs91/6/i2CGtWwIKGCkOOMTm/zXbgTEWHw1uNpNi/igc3ePOYHb6w==}
     engines: {node: '>=0.10.0'}
 
-  nosecone@1.16.0:
-    resolution: {integrity: sha512-oZRinsNVsOs1Hhlat9CnBMXYER5Iwet/yMnOYLMupdvgqayESI2JMduKSyuv22Gx2Y/2bn+I7cdoVecbxecPBA==}
+  nosecone@1.17.0:
+    resolution: {integrity: sha512-d2DlMG44YhLiBBQ7v8CKO2cl59F3G73SGzvt4H2s8LesmQKQfhTY2vwrwymjtscK1HPUJ213azlPgf24xVNvpQ==}
     engines: {node: '>=22.21.0 <23 || >=24.5.0'}
 
   oauth4webapi@3.8.2:
@@ -6617,8 +6617,8 @@ packages:
     resolution: {integrity: sha512-tTw2sPVgJb/ZO+Uz5Cs1haWg7aL0cw+DvD8mXos+ws5YaelM3IBZ50M717T1+RD5Qq0TdeZ/EI/wVMnAdJA0Eg==}
     engines: {node: '>=22.12.0'}
 
-  tailwind-merge@3.7.2-dev.85af478a33a91e9273f452003488d23281765e22:
-    resolution: {integrity: sha512-4UhdqeFRbb+NmS0SQgPtpmatUbzd5RYZb54dnID5WV6SjexD+tMxFO81ZWb5ZqJ3jTieJyA2FDqKlFGzTl5KrQ==}
+  tailwind-merge@3.7.2-dev.9ddd74c85c22d2e23c2fb33df7bd43206c3a14f9:
+    resolution: {integrity: sha512-9tGIvsZkUC+ago2jV9R8rEyNgJtzaoGcdFINDuQ4xPV3ISzuExT5EXq/+0rOL/9OvQPte5hnqCVK2m+m5amTdg==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -8635,10 +8635,10 @@ snapshots:
   '@next/swc-win32-x64-msvc@16.5.0-rc.1':
     optional: true
 
-  '@nosecone/next@1.16.0(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))':
+  '@nosecone/next@1.17.0(next@16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201))':
     dependencies:
       next: 16.5.0-rc.1(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-01)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-f732f2ad-20261201(react@19.3.0-canary-f732f2ad-20261201))(react@19.3.0-canary-f732f2ad-20261201)
-      nosecone: 1.16.0
+      nosecone: 1.17.0
 
   '@opentelemetry/api@1.9.1': {}
 
@@ -11955,7 +11955,7 @@ snapshots:
     dependencies:
       remove-trailing-separator: 1.1.0
 
-  nosecone@1.16.0: {}
+  nosecone@1.17.0: {}
 
   oauth4webapi@3.8.2: {}
 
@@ -12610,7 +12610,7 @@ snapshots:
       timeout-signal: 2.0.0
       whatwg-mimetype: 5.0.0
 
-  tailwind-merge@3.7.2-dev.85af478a33a91e9273f452003488d23281765e22: {}
+  tailwind-merge@3.7.2-dev.9ddd74c85c22d2e23c2fb33df7bd43206c3a14f9: {}
 
   tailwindcss@4.3.5: {}
 

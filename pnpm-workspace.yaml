@@ -53,6 +53,7 @@ minimumReleaseAgeExclude:
   - "@next/swc-linux-x64-musl@16.5.0-rc.1"
   - "@next/swc-win32-arm64-msvc@16.5.0-rc.1"
   - "@next/swc-win32-x64-msvc@16.5.0-rc.1"
+  - "@nosecone/next@1.17.0"
   - "@playwright/test@1.66.0-alpha-2026-12-01"
   - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261201.1"
   - "@typescript/typescript-darwin-x64@7.1.0-dev.20261201.1"
@@ -67,6 +68,7 @@ minimumReleaseAgeExclude:
   - motion-utils@15.0.0-alpha.0
   - motion@15.0.0-alpha.0
   - next@16.5.0-rc.1
+  - nosecone@1.17.0
   - playwright-core@1.66.0-alpha-2026-12-01
   - playwright@1.66.0-alpha-2026-12-01
   - react-dom@19.3.0-canary-f732f2ad-20261201
@@ -76,7 +78,7 @@ minimumReleaseAgeExclude:
   - lucide-react@1.85.0
   - scheduler@0.28.0-canary-f732f2ad-20261201
   - "@turbo/windows-64@2.11.14-canary.5"
-  - tailwind-merge@3.7.2-dev.85af478a33a91e9273f452003488d23281765e22
+  - tailwind-merge@3.7.2-dev.9ddd74c85c22d2e23c2fb33df7bd43206c3a14f9
   - "@cloudflare/workers-utils@0.60.0"
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
