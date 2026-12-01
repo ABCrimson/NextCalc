@@ -542,7 +542,8 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
       answer: { kind: 'allReals' },
       timeMs: 1,
     });
-    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+    // The action's last commit (setSolution) can land before isPending clears, so the button may still read "Computing…" for one render: wait for it.
+    await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
     await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
     expect(screen.queryByRole('status', { name: /Proved/ })).not.toBeInTheDocument();
     // A new receipt starts from its own default: the refuted one opens (receipt identity keys the view).
