@@ -36,7 +36,6 @@ allowBuilds:
   "@apollo/protobufjs": true
   "@parcel/watcher": true
   "@prisma/engines": true
-  "@sentry/cli": true
   "@swc/core": true
   esbuild: true
   prisma: true
@@ -60,21 +59,6 @@ minimumReleaseAgeExclude:
   - "@next/swc-win32-x64-msvc@16.5.0-rc.1"
   - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-12-01"
-  - "@sentry/browser-utils@11.15.0"
-  - "@sentry/browser@11.15.0"
-  - "@sentry/bundler-plugins@11.15.0"
-  - "@sentry/cloudflare@11.15.0"
-  - "@sentry/core@11.15.0"
-  - "@sentry/feedback@11.15.0"
-  - "@sentry/nextjs@11.15.0"
-  - "@sentry/node@11.15.0"
-  - "@sentry/opentelemetry@11.15.0"
-  - "@sentry/react@11.15.0"
-  - "@sentry/replay-canvas@11.15.0"
-  - "@sentry/replay@11.15.0"
-  - "@sentry/server-runtime-injection@11.15.0"
-  - "@sentry/server-utils@11.15.0"
-  - "@sentry/vercel-edge@11.15.0"
   - "@testing-library/jest-dom@8.0.0"
   - "@testing-library/user-event@14.6.13"
   - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261201.1"

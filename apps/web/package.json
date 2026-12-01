@@ -36,7 +36,7 @@
     "@nextcalc/math-engine": "workspace:*",
     "@nextcalc/plot-engine": "workspace:*",
     "@nosecone/next": "1.16.0",
-    "@sentry/nextjs": "11.15.0",
+    "@sentry/nextjs": "11.21.0",
     "@serwist/next": "10.0.0-preview.14",
     "@tanstack/react-virtual": "3.14.31",
     "@vercel/analytics": "2.1.0-canary.5",
