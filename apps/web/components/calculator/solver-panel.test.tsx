@@ -14,6 +14,7 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Profiler } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolverPanel } from './solver-panel';
 
@@ -337,6 +338,30 @@ describe('SolverPanel — async hygiene', () => {
     expect(screen.queryByRole('region', { name: 'Step-by-step solution' })).not.toBeInTheDocument();
   });
 
+  it('never commits the result beside a busy "Computing…" button', async () => {
+    const user = userEvent.setup();
+    // Profiler's onRender runs in every commit of the panel, so this sees each committed DOM state,
+    // not only the ones a later query happens to catch.
+    const torn: string[] = [];
+    const onRender = () => {
+      const shown = document.querySelector('[aria-label="Step-by-step solution"]') !== null;
+      const busy = document.querySelector('button[aria-busy="true"]');
+      if (shown && busy !== null) torn.push(busy.textContent ?? '');
+    };
+    render(
+      <Profiler id="solver-panel" onRender={onRender}>
+        <SolverPanel />
+      </Profiler>,
+    );
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: '2*x + 3 = 7' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+    await screen.findByRole('region', { name: 'Step-by-step solution' });
+    await screen.findByRole('button', { name: 'Show Steps' });
+    expect(torn).toEqual([]);
+  });
+
   it('gives no MathRenderer a raw-TeX aria-label', async () => {
     const user = userEvent.setup();
     // The limit tab's final answer is the last step's TeX, so it carries a backslash.
@@ -542,7 +567,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
       answer: { kind: 'allReals' },
       timeMs: 1,
     });
-    // The action's last commit (setSolution) can land before isPending clears, so the button may still read "Computing…" for one render: wait for it.
+    // findByRole retries until the button reads "Show Steps"; the result now commits with isPending false, so the first lookup finds it.
     await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
     await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
     expect(screen.queryByRole('status', { name: /Proved/ })).not.toBeInTheDocument();

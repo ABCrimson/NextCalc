@@ -1298,6 +1298,9 @@ export function SolverPanel() {
     const solveId = latestSolveId.current;
     const isCurrent = () => latestSolveId.current === solveId;
 
+    // State set after an `await` in this action is not marked as part of the transition, so every
+    // such setter runs inside startTransition again: the result then commits together with
+    // isPending turning false, never beside a busy "Computing…" button.
     startTransition(async () => {
       setError(null);
       setSolution(null);
@@ -1313,7 +1316,7 @@ export function SolverPanel() {
         if (mode === 'limit') {
           const point = parseLimitPoint(limitPoint);
           if (point === null) {
-            if (isCurrent()) setError(t('limitTab.invalidPoint'));
+            if (isCurrent()) startTransition(() => setError(t('limitTab.invalidPoint')));
             return;
           }
 
@@ -1331,12 +1334,14 @@ export function SolverPanel() {
 
           if (!isCurrent()) return;
 
-          setSolution({
-            problem: validated,
-            mode,
-            steps: renderedSteps,
-            finalLatex,
-            timeMs: elapsed,
+          startTransition(() => {
+            setSolution({
+              problem: validated,
+              mode,
+              steps: renderedSteps,
+              finalLatex,
+              timeMs: elapsed,
+            });
           });
           return;
         }
@@ -1388,13 +1393,15 @@ export function SolverPanel() {
 
           if (!isCurrent()) return;
 
-          setSolution({
-            problem: validated,
-            mode,
-            steps,
-            finalLatex: `${resultLatex} + C`,
-            timeMs: elapsed,
-            finalRaw: resultStr,
+          startTransition(() => {
+            setSolution({
+              problem: validated,
+              mode,
+              steps,
+              finalLatex: `${resultLatex} + C`,
+              timeMs: elapsed,
+              finalRaw: resultStr,
+            });
           });
           return;
         }
@@ -1470,19 +1477,21 @@ export function SolverPanel() {
 
         if (!isCurrent()) return;
 
-        setSolution({
-          problem: validated,
-          mode,
-          steps: renderedSteps,
-          finalLatex,
-          timeMs: elapsed,
-          ...(finalRaw ? { finalRaw } : {}),
-          ...(receipt === undefined ? {} : { receipt }),
-          ...(claimKind === undefined ? {} : { claimKind }),
+        startTransition(() => {
+          setSolution({
+            problem: validated,
+            mode,
+            steps: renderedSteps,
+            finalLatex,
+            timeMs: elapsed,
+            ...(finalRaw ? { finalRaw } : {}),
+            ...(receipt === undefined ? {} : { receipt }),
+            ...(claimKind === undefined ? {} : { claimKind }),
+          });
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'An unexpected error occurred.';
-        if (isCurrent()) setError(sanitizeErrorMessage(msg));
+        if (isCurrent()) startTransition(() => setError(sanitizeErrorMessage(msg)));
       }
     });
   }, [input, mode, variable, limitPoint, limitDirection, t, solverMessages]);
