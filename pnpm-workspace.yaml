@@ -43,8 +43,6 @@ allowBuilds:
   workerd: true
 
 minimumReleaseAgeExclude:
-  - fast-check@5.0.0-beta
-  - "@fastify/busboy@3.2.6"
   - "@apollo/server@5.5.3"
   - "@next/env@16.5.0-rc.1"
   - "@next/swc-darwin-arm64@16.5.0-rc.1"
@@ -55,10 +53,7 @@ minimumReleaseAgeExclude:
   - "@next/swc-linux-x64-musl@16.5.0-rc.1"
   - "@next/swc-win32-arm64-msvc@16.5.0-rc.1"
   - "@next/swc-win32-x64-msvc@16.5.0-rc.1"
-  - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-12-01"
-  - "@testing-library/jest-dom@8.0.0"
-  - "@testing-library/user-event@14.6.13"
   - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261201.1"
   - "@typescript/typescript-darwin-x64@7.1.0-dev.20261201.1"
   - "@typescript/typescript-linux-arm@7.1.0-dev.20261201.1"
@@ -67,41 +62,22 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-arm64@7.1.0-dev.20261201.1"
   - "@typescript/typescript-win32-x64@7.1.0-dev.20261201.1"
   - miniflare@5.20261129.0-beta
-  - minimatch@11.0.9
   - framer-motion@15.0.0-alpha.0
   - motion-dom@15.0.0-alpha.0
   - motion-utils@15.0.0-alpha.0
   - motion@15.0.0-alpha.0
   - next@16.5.0-rc.1
-  - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-12-01
   - playwright@1.66.0-alpha-2026-12-01
   - react-dom@19.3.0-canary-f732f2ad-20261201
   - react@19.3.0-canary-f732f2ad-20261201
-  - sql-escaper@1.7.0
   - typescript@7.1.0-dev.20261201.1
   - wrangler@4.170.0
-  - graphql-sse@2.6.4
-  - graphql-subscriptions@3.1.0
-  - vite@8.4.0
   - lucide-react@1.85.0
   - scheduler@0.28.0-canary-f732f2ad-20261201
-  - "@turbo/darwin-64@2.11.14-canary.5"
-  - "@turbo/darwin-arm64@2.11.14-canary.5"
-  - "@turbo/linux-64@2.11.14-canary.5"
-  - "@turbo/linux-arm64@2.11.14-canary.5"
   - "@turbo/windows-64@2.11.14-canary.5"
-  - "@turbo/windows-arm64@2.11.14-canary.5"
-  - tailwind-merge@3.7.2-dev.97fc68f55f6204f4081d420006bce04c975def78
-  - turbo@2.11.14-canary.5
-  - "@vitest/coverage-v8@5.2.0-beta.1"
-  - "@vitest/mocker@5.2.0-beta.1"
-  - "@vitest/spy@5.2.0-beta.1"
-  - vitest@5.2.0-beta.1
-  - "@cloudflare/kv-asset-handler@0.5.1"
+  - tailwind-merge@3.7.2-dev.85af478a33a91e9273f452003488d23281765e22
   - "@cloudflare/workers-utils@0.60.0"
-  - "@eloqnt/extractor@0.1.0"
-  - "@eloqnt/messages@0.1.0"
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).

@@ -368,8 +368,8 @@ importers:
         specifier: 0.0.1
         version: 0.0.1
       tailwind-merge:
-        specifier: 3.7.2-dev.97fc68f55f6204f4081d420006bce04c975def78
-        version: 3.7.2-dev.97fc68f55f6204f4081d420006bce04c975def78
+        specifier: 3.7.2-dev.85af478a33a91e9273f452003488d23281765e22
+        version: 3.7.2-dev.85af478a33a91e9273f452003488d23281765e22
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
@@ -6617,8 +6617,8 @@ packages:
     resolution: {integrity: sha512-tTw2sPVgJb/ZO+Uz5Cs1haWg7aL0cw+DvD8mXos+ws5YaelM3IBZ50M717T1+RD5Qq0TdeZ/EI/wVMnAdJA0Eg==}
     engines: {node: '>=22.12.0'}
 
-  tailwind-merge@3.7.2-dev.97fc68f55f6204f4081d420006bce04c975def78:
-    resolution: {integrity: sha512-Vo3Wrn6UthWX2cp0sOQbbR3badvcRuMpksn3Te5Mk90ZU1AXGqt+qSvP64WVuEqpEe2j81ADvW1bjxJ/9pAkbw==}
+  tailwind-merge@3.7.2-dev.85af478a33a91e9273f452003488d23281765e22:
+    resolution: {integrity: sha512-4UhdqeFRbb+NmS0SQgPtpmatUbzd5RYZb54dnID5WV6SjexD+tMxFO81ZWb5ZqJ3jTieJyA2FDqKlFGzTl5KrQ==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -12610,7 +12610,7 @@ snapshots:
       timeout-signal: 2.0.0
       whatwg-mimetype: 5.0.0
 
-  tailwind-merge@3.7.2-dev.97fc68f55f6204f4081d420006bce04c975def78: {}
+  tailwind-merge@3.7.2-dev.85af478a33a91e9273f452003488d23281765e22: {}
 
   tailwindcss@4.3.5: {}
 

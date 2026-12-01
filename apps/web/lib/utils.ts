@@ -4,7 +4,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
 /**
  * tailwind-merge with the Tailwind CSS v4 line-height rule.
  *
- * The default config of tailwind-merge 3.7.2-dev.97fc68f keeps a `font-size` -> `leading` entry in
+ * The default config of tailwind-merge 3.7.2-dev.85af478 keeps a `font-size` -> `leading` entry in
  * `conflictingClassGroups` "for compatibility although Tailwind CSS v4 doesn't need it": a later
  * `text-sm` drops an earlier `leading-none`. Upstream notes that in Tailwind v4 a font size without a
  * line-height modifier does not override an earlier `leading-*`, and that overriding the entry with
