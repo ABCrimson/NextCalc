@@ -42,6 +42,15 @@ allowBuilds:
   sharp: true
   workerd: true
 
+# Agent skills a dependency ships (`skills/<name>/SKILL.md`) are linked into `.claude/skills` only once
+# approved. @apollo/client ships `skills/apollo-client/SKILL.md`; third-party agent instructions do not
+# enter this repository unread, so its skills are denied (`false` stops pnpm offering them again).
+# `permissions` exists now, so `pnpm approve-builds` writes new build decisions here rather than to
+# `allowBuilds` (a package's `permissions.<pkg>.build` outranks its `allowBuilds` entry).
+permissions:
+  "@apollo/client":
+    skills: false
+
 minimumReleaseAgeExclude:
   - "@apollo/server@5.5.3"
   - "@next/env@16.5.0-rc.1"
