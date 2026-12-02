@@ -1,15 +1,16 @@
 /**
  * zod's eval probe never runs in the browser. zod 4.6.7 tries `new Function("")` when the first
- * object schema is built (zod/v4/core/util.js `allowsEval`); the enforced CSP (proxy.ts) reports
- * that call as an `eval` violation although zod swallows the throw. `@nextcalc/contracts/zod-config`
- * turns zod's JIT off in the browser before any schema module's body runs; the server keeps it.
+ * object schema is built (zod/v4/core/util.js `allowsEval`); the enforced production CSP
+ * (proxy.ts) reports that call as an `eval` violation although zod swallows the throw.
+ * `@nextcalc/contracts/zod-config` turns zod's JIT off in the browser before any schema module's
+ * body runs; the server keeps it.
  */
 
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const contracts = resolve(import.meta.dirname, '../../../../packages/contracts');
 
@@ -69,7 +70,7 @@ describe('zod on the server', () => {
 
 describe('@nextcalc/contracts', () => {
   // The browser and the server both load this package's schema modules, so one that builds a zod
-  // object without the switch runs zod's eval probe in the browser, which the enforced CSP reports.
+  // object without the switch runs zod's eval probe in the browser, which the enforced production CSP reports.
   it('imports the switch in every module that builds zod schemas', () => {
     const dir = join(contracts, 'src');
     const missing = readdirSync(dir)
@@ -86,10 +87,13 @@ describe('@nextcalc/contracts', () => {
   });
 
   // packages/graphql compiles this package's source with lib ["ESNext"] and Node's types, no DOM,
-  // so the switch's guard may name only what ECMAScript declares.
-  it('typechecks the switch without DOM types', { timeout: 30_000 }, () => {
+  // so the switch's guard may name only what ECMAScript declares. The tsc run is a cold cost, so
+  // it is paid in the hook, under the hook's own timeout, and the case asserts only its result.
+  let typecheck: ReturnType<typeof spawnSync>;
+
+  beforeAll(() => {
     const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
-    const result = spawnSync(
+    typecheck = spawnSync(
       process.execPath,
       [
         join(typescript, 'bin/tsc'),
@@ -109,7 +113,10 @@ describe('@nextcalc/contracts', () => {
       ],
       { cwd: join(contracts, '../graphql'), encoding: 'utf8' },
     );
-    expect(result.stdout).toBe('');
-    expect(result.status).toBe(0);
+  }, 120_000);
+
+  it('typechecks the switch without DOM types', () => {
+    expect(typecheck.stdout).toBe('');
+    expect(typecheck.status).toBe(0);
   });
 });

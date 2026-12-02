@@ -4,9 +4,10 @@
  * zod 4.6.7 decides per object schema, when it is built, whether to compile a
  * parser with `new Function`; the first object schema first probes
  * `new Function("")`. The web app's enforced CSP (apps/web/proxy.ts) has no
- * `'unsafe-eval'`, so the browser blocks the probe and reports it as an `eval`
- * violation, although zod swallows the throw and falls back to its interpreted
- * parser. With `jitless` set zod skips the probe and the compile.
+ * `'unsafe-eval'` outside development, so the browser blocks the probe and
+ * reports it as an `eval` violation, although zod swallows the throw and falls
+ * back to its interpreted parser. With `jitless` set zod skips the probe and
+ * the compile.
  *
  * Every module that builds a zod schema and can reach a browser bundle imports
  * this one; an import runs before the importing module's body, so the switch
