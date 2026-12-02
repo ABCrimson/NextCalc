@@ -62,13 +62,19 @@ export function scriptNonce(policy: string): string | null {
 /** An inline script as served: its lower-cased `type` (or `''`), its `nonce` and the first 80 characters of its text. */
 export type InlineScript = { type: string; nonce: string | null; head: string };
 
-/** An opening `<script` tag up to its `>`, then the element's text up to `</script>`. */
-const SCRIPT_ELEMENT = /<script(\s[^>]*)?>([\s\S]*?)<\/script>/g;
-/** Whitespace, a name, `=` and a double-quoted value: React serialises every attribute that way. */
-const ATTRIBUTE = /\s([^\s"'=<>/]+)="([^"]*)"/g;
+/**
+ * An opening `<script` tag (any case, the name ended by whitespace, `/` or `>`) up to its `>`, then
+ * the element's text up to an end tag as the HTML tokenizer ends it: `</script` followed by
+ * whitespace, `/` or `>`.
+ */
+const SCRIPT_ELEMENT = /<script(?=[\s/>])([^>]*)>([\s\S]*?)<\/script[\s/>]/gi;
+/** Whitespace or `/`, a name, `=` and a double-quoted value: React serialises every attribute that way. */
+const ATTRIBUTE = /[\s/]([^\s"'=<>/]+)="([^"]*)"/g;
 
 /**
- * Every `<script>` element without a `src` attribute in a served HTML document, in document order.
+ * Every `<script>` element without a `src` attribute in a served HTML document, in document order,
+ * ended as the HTML tokenizer ends it (case-insensitive; `</script` followed by whitespace, `/` or
+ * `>`). Of a repeated attribute the first is kept, as HTML keeps it.
  * It reads the served text, never the DOM: a browser hides a script's `nonce` attribute from the DOM
  * after parsing.
  */
@@ -77,7 +83,8 @@ export function inlineScripts(html: string): InlineScript[] {
   for (const [, tag = '', text = ''] of html.matchAll(SCRIPT_ELEMENT)) {
     const attributes = new Map<string, string>();
     for (const [, name = '', value = ''] of tag.matchAll(ATTRIBUTE)) {
-      attributes.set(name.toLowerCase(), value);
+      const key = name.toLowerCase();
+      if (!attributes.has(key)) attributes.set(key, value);
     }
     if (attributes.has('src')) continue;
     scripts.push({
@@ -89,10 +96,15 @@ export function inlineScripts(html: string): InlineScript[] {
   return scripts;
 }
 
-/** The types a browser executes: none, `module`, and the JavaScript MIME types of the HTML standard. */
+/**
+ * The types whose inline text script-src governs: none, `module`, the JavaScript MIME types of the
+ * HTML standard, `importmap` and `speculationrules`.
+ */
 const EXECUTABLE_TYPES: ReadonlySet<string> = new Set([
   '',
   'module',
+  'importmap',
+  'speculationrules',
   'text/javascript',
   'application/javascript',
   'application/ecmascript',
@@ -112,9 +124,9 @@ const EXECUTABLE_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * True for a type the browser executes: absent or empty, `module`, or a JavaScript MIME type. A data
- * block such as the JSON-LD script of `app/[locale]/layout.tsx` (`application/ld+json`) is not one,
- * so it needs no nonce (spec 7).
+ * True for a type whose inline text script-src governs: absent or empty, `module`, a JavaScript MIME
+ * type, `importmap` or `speculationrules`. A data block such as the JSON-LD script of
+ * `app/[locale]/layout.tsx` (`application/ld+json`) is not one, so it needs no nonce (spec 7).
  */
 export function isExecutable(type: string): boolean {
   return EXECUTABLE_TYPES.has(type.trim().toLowerCase());
