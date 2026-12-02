@@ -32,10 +32,10 @@ the wrap-up with the sweep and the closing measurements, and the controller's ex
 
 **Tech Stack (exact pins read on 2026-12-01 at `c1603db` from the root `package.json`, the `pnpm-workspace.yaml`
 catalog, `apps/web/package.json` and `.nvmrc`; they are re-read where they live at execution, never from this
-line):** Node 26.14.0 (`.nvmrc`); pnpm 12.25.1 (`packageManager`); turbo 2.11.14-canary.5; @biomejs/biome 2.6.9;
+line; turbo, next and @sentry/nextjs are the pins of 2026-12-02, after the pin-rc4 bump):** Node 26.14.0 (`.nvmrc`); pnpm 12.25.1 (`packageManager`); turbo 2.11.14-canary.7; @biomejs/biome 2.6.9;
 TypeScript 7.1.0-dev.20261201.1 (catalog); react and react-dom 19.3.0-canary-f732f2ad-20261201 (catalog); vitest
-and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.5.0-rc.1; next-intl 4.16.2 (it links
-use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.21.0; @serwist/next 10.0.0-preview.14; nosecone and
+and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.5.0-rc.4; next-intl 4.16.2 (it links
+use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.22.0; @serwist/next 10.0.0-preview.14; nosecone and
 @nosecone/next 1.17.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
 @playwright/test 1.66.0-alpha-2026-12-01; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core
 4.14.1-canary.32d9bd5 (catalog, with the two overrides); @testing-library/react 16.3.3; @testing-library/user-event
@@ -12874,8 +12874,8 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   - Spec 6.1 as amended (ruling 191): the config block and its comment, whose parenthesis reads "(see
     `instant = false` on the root layout)"; E4 "The root layout's declaration (Task 12) and its exports after Task
     18": the `instant` block for `app/layout.tsx` and the `next.config.ts` block, both quoted in Step 2.
-  - Installed Next 16.5.0-rc.1 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
-    below was re-read on canary.57 and canary.58 (`cc/P` section 11) and on rc.1, where it holds or moved as the header's "Moved since the plan was written" lists (`cc/P` section 12)):
+  - Installed Next 16.5.0-rc.4 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
+    below was re-read on canary.57 and canary.58 (`cc/P` section 11) and on rc.1, where it holds or moved as the header's "Moved since the plan was written" lists (`cc/P` section 12); on rc.4 (2026-12-02) the pin lane re-read only the APIs of its own report table, and a scout's file diff found the runtime and the `.d.ts` files identical to rc.1):
     - `NextConfig.cacheComponents?: boolean` and `NextConfig.partialPrefetching?: boolean` at the top level
       (`N:server/config-shared.d.ts:1820`, `:1831`, inside `export interface NextConfig {` at `:1481`);
       `ExperimentalConfig.useCache` is `@deprecated use top-level \`cacheComponents\` instead` (`:1336-1338`).
@@ -13030,7 +13030,7 @@ routes. Record both numbers as information, not as a delta. Then the
 build log's first seven lines with the colour codes stripped, exactly (`<n>` varies):
 
 ```
-▲ Next.js 16.5.0-rc.1 (webpack)
+▲ Next.js 16.5.0-rc.4 (webpack)
 ✓ Running next.config.ts took <n>ms
 - Cache Components enabled
 - Partial Prefetching enabled
@@ -13250,7 +13250,7 @@ row sorted among them): `◐ /[locale]/[...rest]`, `◐ /[locale]/forum/[id]`, `
 `○ /manifest.webmanifest`, `○ /robots.txt` and `○ /sitemap.xml` (Task 8's build date keeps the sitemap static;
 observed in the O4 rehearsal of 2026-11-20 with the option), each banner followed by its matched log line indented two spaces,
 then `build-check cc-t12-build: done (log .claude/run/2026-11-16/logs/builds/cc-t12-build/build.log)` and
-`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.5.0-rc.1 (webpack)` to
+`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.5.0-rc.4 (webpack)` to
 `  · optimizePackageImports`, with no `cachedNavigations` line (the option changes no printed line, Interfaces; the
 rehearsal built this state before ruling 247 and the final tree with and without the option, and the route table
 and every line above were the same with and without it). Copy every printed line into the report (Task 15 records
