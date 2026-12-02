@@ -193,12 +193,12 @@ re-reads the file (section B, Process, last bullet) and uses the line given here
   5.1.1; the task that meets one runs it on the installed build first and reports a difference.
 
 **Cumulative deltas (Task 1's baseline to Task 31; rulings 203, 238 and 249):** web `Test Files` +47 and `Tests`
-+123 (Task 3's two fixes add 2 files and 6 tests), coverage the same; the other packages +0; chromium `expected` +124
-(Task 3 +106, Task 4 +4, Task 18 +2, Tasks 21 to 24 +5, Task 25 +1, Task 26 +6); mobile +0. Task 26 adds one test
++123 (Task 3's two fixes add 2 files and 6 tests), coverage the same; the other packages +0; chromium `expected` +128
+(Task 3 +110, Task 4 +4, Task 18 +2, Tasks 21 to 24 +5, Task 25 +1, Task 26 +6); mobile +0. Task 26 adds one test
 file and two cases: its row 10 case goes into Task 6's `profile-overview.test.tsx` (ruling 204). `e2e/activity.spec.ts`
 holds 14 cases from Task 26 on (2 + 5 + 1 + 6). The rehearsal's final tree read web 385 files and 3461 tests against
 the base's 338 and 3338 (lane P, with ruling 249's guard and its fourth zod case; lanes Z1 and W1a read 3460 with
-three zod cases) and chromium 542 against 418 (lanes M and P).
+three zod cases) and chromium 542 against 418 (lanes M and P, with the rehearsal's 106 CSP cases; the committed tree has 110, so 546 against 418, ruling 490).
 
 ## How to read this plan
 
@@ -208,7 +208,7 @@ files, interfaces, the spec rows it realises, its gate and its hazards; the task
 `spec 6.3` cites a section of `docs/superpowers/specs/2026-11-19-cache-components-design.md`, `R44` a row of its
 section 4, `K2` a row of its section 9, `F2` a row of its section 11, and "item 4" an item of its section 10. The spec is cited as amended in the commit
 that adds this plan (the 52 amendments listed in `cc/plan/spec-amendments.md`, of rulings 175 to 260, applied by
-`cc/plan/spec-amend.mjs`), never as its text at `a363840` where the two differ. `N:`
+`cc/plan/spec-amend.mjs`; entries 53 and 54 of the same file, of 2026-12-02, record the two facts rulings 306 and 490 correct), never as its text at `a363840` where the two differ. `N:`
 is `apps/web/node_modules/next/dist/`; `UI:` is the `dist/` directory of the use-intl 4.15.1 that next-intl links
 (E1 gives the full path). Paths under `.claude/run/2026-11-16/` are the run directory of this
 modernization run (git-ignored): the run kit in `bin/`, gate logs in `logs/gates/<label>/`, browser runs in
@@ -497,7 +497,7 @@ path, numbers); the controller rules and records the ruling in the ledger.
   errors filters exactly these two URL paths and nothing else.
 - On the development server the same two components load their development scripts,
   `va.vercel-scripts.com/v1/script.debug.js` and `va.vercel-scripts.com/v1/speed-insights/script.debug.js`
-  (`@vercel/analytics` 2.1.0-canary.5 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.0
+  (`@vercel/analytics` 2.1.0-canary.5 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1
   `dist/next/index.mjs:77-78`), which the policy's `script-src` refuses (`apps/web/proxy.ts:40-46`).
   `dev-page-check.mjs` drops a console error whose text holds one of these four URLs, and one console line by its
   shape, text that starts with `[GraphQL Error] ForumPosts: ` and contains `clientVersion` (the forum's posts query
@@ -675,7 +675,7 @@ addendum the ones it edited.
 | `apps/web/lib/validations/zod-config.test.ts` | Create | 3 | new: four cases, the browser never calls the Function constructor, no `window` key keeps the JIT, every contracts schema module imports the switch, the switch typechecks without DOM types (rulings 227 and 249) |
 | `apps/web/e2e/csp-probe.ts` | Create | 3 | `collectCspViolations`, `cspViolations`, `scriptNonce`, `inlineScripts`, `isExecutable` and their types (E6) |
 | `apps/web/e2e/csp.spec.ts` | Create | 3 | the nonce on every executable inline script of every sitemap path in `en` and `de`, the five `◐` URLs, one client navigation; the policy read with `headerValue` (E6; ruling 200) |
-| `apps/web/e2e/request-time.spec.ts` | Create | 4 | renders `share/[code]`, `forum/user/[id]`, `learn/[topic]`, `problems/[id]` in every suite run; statuses only (E6) |
+| `apps/web/e2e/request-time.spec.ts` | Create | 4 | renders `share/[code]`, `forum/user/[id]`, `learn/[topic]`, `problems/[id]` in every suite run; statuses and rendered bodies (E6, ruling 490) |
 | `apps/web/lib/time/use-now.ts` | Create | 5 | `useNow` and `NOW_TICK_MS`: the browser clock as one external store (E1) |
 | `apps/web/lib/time/use-now.test.ts` | Create | 5 | seven store cases, the Activity hide and show among them, no next-intl (E1, rulings 178 and 189) |
 | `apps/web/components/ui/relative-time.tsx` | Create | 5 | `RelativeTime`, `RelativeTimeProps`, `ABSOLUTE_DATE`; nothing for an unparseable instant, a future one read as now (E1, ruling 189) |
@@ -1679,11 +1679,12 @@ and no task edits them. Task 1's Step 2 corrects the other two, from the diffs i
 240), before anything is measured:
 
 - `e2e-run.sh`: the summary reads every test of every project by its own `status` (the JSON reporter merges a
-  spec's projects into one entry whose `ok` is the first project's only), lists each unexpected or flaky test with
+  spec's projects into one entry: its `ok` is false when any project's test failed (`toSpec.ok &&= spec.ok;`, `playwright/lib/runner/index.js:4493` on alpha-2026-12-01) but names no project and does not count a flaky test, and `tests[0]` is the first project's), lists each unexpected or flaky test with
   its project name, and the script exits nonzero unless both project runs exited 0 and no report holds an
   unexpected or flaky test or a top-level error. Every whole-suite and one-spec run prints its exit after it:
   `; echo "e2e-run exit $?"` after a plain run, `; echo "e2e-run exit ${PIPESTATUS[0]}"` after a run piped to
   `tee` (section B, Gates; ruling 259 (e)); a green run reads `e2e-run exit 0`.
+- (The scripts on disk are the record where a copy printed in Task 1's body differs: after the review of Task 1 the kit's comments say what Playwright does (`ok` false when any project fails, naming none) and `dev-check.sh`'s comments give its real waits, below; every command is the body's, and the body's diffs and its `dev-check.sh` keep the earlier comment lines.)
 - `e2e-fails.mjs`: the same walk over every project, a diff printed with both sides (the reference's `-` lines and
   the received `+` lines), and exit 1 when a test is unexpected or flaky, when the report's stats count one the
   walk did not find, or when the report holds an error.
@@ -1735,7 +1736,7 @@ Conventions every new script follows (read in the existing kit on 2026-11-19):
   `cc/spike-build-2.log:17-18` shows the banners): `- Cache Components enabled`, `- Partial Prefetching enabled`,
   `is deprecated`, `is no longer needed`, and the phrase "without a corresponding" followed by a space and
   `partialPrefetching` in backticks.
-- Prints on success, then exits 0 (the counts do not decide the exit; the task's `Expected:` gives each value):
+- Prints on success, then exits 0 (the counts and the route-table script's exit do not decide the exit; the task's `Expected:` gives each value; a log with no route table prints `route table: no "Route (app)" block in <file>` in place of the table lines, then the `done` line):
 
 ```
 web build exit 0
@@ -1849,7 +1850,7 @@ server-log check <label>: next-encountered 0 unstable-value 0 (<n> lines read)
 http-status <label>: 11 probes, 0 unanswered
 ```
 
-- Failure: `http-status <label>: server did not answer on 3005` (exit 1), or the table followed by
+- Failure: `PORT 3005 WAS TAKEN: another server answered; run is invalid` (exit 1, when the server log holds `EADDRINUSE`), `http-status <label>: server did not answer on 3005` (exit 1), or the table followed by
   `http-status <label>: 11 probes, <k> unanswered` with k above 0 (exit 1). Parity with the base (item 12) is the E7
   check, not this script's exit.
 
@@ -1880,7 +1881,7 @@ ttfb <label> /en/forum whole <w> ms (the same 50 requests, time to the whole res
   A mixed status list reads `status 200 x49, 500 x1` (codes ascending). The base answers 200 on all three paths
   (`cc/H-spike-sources.md`, the rows `/en`, `/en/learn` and `/en/forum` of its status table). Each saved line holds
   three fields (lane M's sample: `200 0.011952 0.012143`).
-- Failure: `ttfb <label>: server did not answer on 3005` (exit 1), or the six lines with a `000` in a status list
+- Failure: `PORT 3005 WAS TAKEN: another server answered; run is invalid` (exit 1, when the server log holds `EADDRINUSE`), `ttfb <label>: server did not answer on 3005` (exit 1), or the six lines with a `000` in a status list
   (exit 1).
 - The K2 reading (the controller's, Tasks 15, 20, 27 and 31; section B, K2; rulings 188 and 236): for `/en` and
   `/en/learn`, the migrated whole-response median minus the base whole-response median, divided by the base one, is
@@ -1919,15 +1920,15 @@ ttfb <label> /en/forum whole <w> ms (the same 50 requests, time to the whole res
   the start it saves the tracked `apps/web/next-env.d.ts`, which the development server rewrites, to
   `.claude/run/2026-11-16/logs/dev-check.next-env.d.ts` (a copy left by a start whose stop never ran is kept, never
   replaced); every stop that frees 3006 puts it back and proves it with `git diff --exit-code` (ruling 225). It
-  waits up to 180 s for `/en`, requests `/en`,
+  waits for `/en` (new tries start for 180 s, each curl has `--max-time 180`, so the wait ends after up to about 360 s), requests `/en`,
   `/en/forum` and `/en/learn` once each with `--max-time 180` (the first compile of a route is slow), waits 5 s, and
   counts the `Next.js encountered` lines in the log in two parts (ruling 252): a line that holds
   `during prerendering or a navigation` is a child page's navigation insight (F6; at the M1 tree the one line
   `Route "/[locale]/learn": Next.js encountered URL data during prerendering or a navigation`, which the root's
   `instant = false` does not silence), counted as `navigation-insights` and never a failure; every other such line
   is a request-time error, counted as `next-encountered`, which fails the check and refuses the hold. It then stops the tree it started: `taskkill` with that id and
-  the tree and force flags (written `//PID`, `//T`, `//F` in Git Bash), removes the pid file and waits up to 15 s
-  for 3006 to refuse connections. It never ends a listener by port. With `DEV_CHECK_HOLD=1` and no failure it leaves
+  the tree and force flags (written `//PID`, `//T`, `//F` in Git Bash), removes the pid file and waits for 3006
+  to refuse connections (fifteen tries, each a probe of up to 3 s and a 1 s sleep: about 15 s when the port refuses at once, up to about 60 s for a listener that accepts and never answers). It never ends a listener by port. With `DEV_CHECK_HOLD=1` and no failure it leaves
   the server running and the pid file in place, so that `dev-page-check.mjs` can load the pages (spec 8, M1 gate;
   F6), and the caller then runs `dev-check.sh stop`.
 - The stop mode ends only the tree whose Windows id is in the pid file, and only while that process still owns the
@@ -1949,7 +1950,7 @@ dev-check <label>: stopped
   With `DEV_CHECK_HOLD=1` the last line is instead
   `dev-check <label>: held on http://localhost:3006 (windows pid <w>); stop with bash .claude/run/2026-11-16/bin/dev-check.sh stop`.
 - Failure: `dev-check <label>: port 3006 is in use; nothing started` (exit 2, before anything starts);
-  `dev-check <label>: dev server did not answer on 3006 within 180 s` (exit 1, after the stop). A status other than
+  `dev-check <label>: dev server did not answer on 3006 within 180 s` (exit 1, after the stop and up to about 360 s). A status other than
   200 or a `next-encountered` count above 0 prints every line above with its value and exits 1 (a held run is then
   not held: the server is stopped); the `navigation-insights` count `<k>` never changes the exit (ruling 252). When the port still answers after the stop, the last line is
   `dev-check <label>: 3006 is still in use after the stop` (exit 1); when the restored `next-env.d.ts` still differs
@@ -1994,7 +1995,7 @@ dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0
   known-noise scripts of section B (`/_vercel/insights/script.js`, `/_vercel/speed-insights/script.js`) and the two
   URLs the same two components load in development instead (`va.vercel-scripts.com/v1/script.debug.js`,
   `va.vercel-scripts.com/v1/speed-insights/script.debug.js`; `@vercel/analytics` 2.1.0-canary.5
-  `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.0 `dist/next/index.mjs:77-78`), which the app's
+  `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1 `dist/next/index.mjs:77-78`), which the app's
   `script-src` refuses (`apps/web/proxy.ts:40-46`). One console line is dropped by its shape (ruling 230): text that
   starts with `[GraphQL Error] ForumPosts: ` and contains `clientVersion`, the forum's posts query failing on the
   closed database port (Apollo's error link logs `[GraphQL Error] <operation>: <message>`,
@@ -3108,8 +3109,8 @@ followed by `LOCALE_NAMES[locale]`);
 client navigations go through the Tools menu with `toolsMenuItem(page, en.nav.<route>)` (`nav-locators.ts:21-24`),
 which `cc/spike5-new-files/apps/web/e2e/zz-spike5.spec.ts:140` and `:146` drove successfully; app modules are
 imported the way `e2e/smoke.spec.ts:2-4` imports them (`@/...` or a relative path). Each spec file opens with a doc
-comment that names the spec rows it realises. Playwright API used (`@playwright/test` 1.66.0-alpha-2026-11-20,
-`apps/web/package.json:74`; the playwright-core `types.d.ts` lines below are the same as in alpha-2026-11-19): `Locator.visible()` for visible-only matching
+comment that names the spec rows it realises. Playwright API used (`@playwright/test` 1.66.0-alpha-2026-12-01,
+`apps/web/package.json:74`; the playwright-core `types.d.ts` lines below were read in alpha-2026-11-20 and are the same as in alpha-2026-11-19; the header's Moved-since list gives each on alpha-2026-12-01): `Locator.visible()` for visible-only matching
 (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:17416`;
 the `visible` option of `Locator.filter` at `:15694-15699` reads "Prefer the locator.visible() shortcut when matching
 only visible elements", so no spec of this plan writes `filter({ visible: true })`), `page.addInitScript`, `page.goto` returning the main document's `Response`,
@@ -3128,9 +3129,9 @@ test of the file, the blocks Tasks 21 to 26 append among them, gets 90 s. A bloc
 each test of Tasks 21 to 24 calls `test.setTimeout(120_000)`; the blocks of Tasks 25 and 26 set none and run under
 the file's 90 s.
 
-Chromium case counts each task adds (section B's browser deltas): Task 3 +106, Task 4 +4, Task 18 +2, Task 21 +1,
+Chromium case counts each task adds (section B's browser deltas): Task 3 +110 (+4 at the M0 close fix e3ea170, ruling 490), Task 4 +4, Task 18 +2, Task 21 +1,
 Task 22 +1, Task 23 +1, Task 24 +2, Task 25 +1, Task 26 +6 (the 4 A4 rows that keep a browser test in E9 and the 2
-kept-state tests of F2; rulings 203, 204 and 238). In all, +124 by Task 31 (lane M: 542 against the base's 418).
+kept-state tests of F2; rulings 203, 204 and 238). In all, +128 by Task 31 (lane M read 542 against the base's 418 with 106 CSP cases; the committed 110 give 546).
 
 #### e2e/csp-probe.ts (Task 3 creates it; `activity.spec.ts` imports two of its exports from Task 18 on, and the blocks of Tasks 21 to 26 call them; no later task edits it)
 
@@ -3178,7 +3179,7 @@ adds one. The other bodies use only `collectCspViolations` and `cspViolations` (
 
 #### e2e/csp.spec.ts (Task 3; fails 4 cases at the base, passes from Task 3's two fixes on, at every later commit)
 
-Fix first (ruling 227; fork F9): at the base this spec fails 4 of its 106 cases (lane Z2: `chromium expected 102
+Fix first (ruling 227; fork F9): at the base this spec fails 4 of the 106 cases it had in the rehearsal (the M0 close added 4 passing ones, 110 in all, ruling 490; lane Z2: `chromium expected 102
 unexpected 4`). `/en/forum` and `/de/forum` serve Apollo's server-data inline script without the nonce, and
 `/en/worksheet` and `/de/worksheet` report a `script-src` `eval` violation from zod's `new Function("")` probe. Task 3
 fixes both before it commits the spec, each test first: `ApolloWrapper` takes a `nonce` prop that reaches
@@ -3186,22 +3187,23 @@ fixes both before it commits the spec, each test first: `ApolloWrapper` takes a 
 `'window' in globalThis` (the browser window, the one realm the page's policy binds; false in Node, workerd and
 workers, and typed without DOM names, because `@nextcalc/graphql` compiles `packages/contracts/src` with
 `lib: ["ESNext"]`; ruling 249). The policy is not widened and the spec carries no exception list; the spec lands in Task 3's third commit
-and passes at the head it is committed on (lane F1a: 106 of 106).
+and passes at the head it is committed on (lane F1a: 106 of 106; 110 of 110 after the M0 close, ruling 490).
 
 - The URL list, computed in the spec file:
   - `SITEMAP_PATHS`: `sitemap()` imported from `../app/sitemap`, each entry's `url` reduced to its pathname, kept
     when its first segment is `en` or `de` (`de` is the "one more locale"; Task 18's switch uses it too). At the base
     that is 50 routes (36 static, `app/sitemap.ts:60-110` and `app/sitemap.test.ts:18`, plus 14 topics) in 2 locales: 100 paths. Because the list
     is the sitemap itself, a route a later commit adds to the sitemap joins it without an edit.
+  - `PRIVATE_PATHS`, the pages the sitemap leaves out on purpose (`PRIVATE_ROUTES` of `app/sitemap.ts`) that a signed-out visitor reaches without a redirect (not `isProtectedPath`): sign-in and the offline page, in `en` and `de`: 4 paths (added at the M0 close, commit e3ea170, ruling 490).
   - `PARTIAL_URLS`, one per `◐` route of item 6: `/en/no-such-page` (`[...rest]`), `/en/forum/1` (`forum/[id]`,
     the id `e2e/forum-detail.spec.ts:25` uses), `/en/forum/user/nonexistent` (`forum/user/[id]`),
     `/en/problems/nonexistent` (`problems/[id]`), `/en/share/nonexistent-code` (`share/[code]`). These routes are
     `ƒ` at the base; the list is the same at every commit.
-- One test per path of both lists, titled with the path followed by
+- One test per path of the three lists, titled with the path followed by
   `: policy nonce on every executable inline script, no violation`. Steps: `collectCspViolations(page)`;
   `const response = await page.goto(path)`; `response` is not null (a null throws with the path in its message);
   `const policy = await response.headerValue('content-security-policy')` is not null and `scriptNonce(policy)` is
-  not null; every entry of `inlineScripts(await response.text())` with
+  not null and `policy` does not contain `'unsafe-eval'` (a production policy; commit e3ea170); every entry of `inlineScripts(await response.text())` with
   `isExecutable(type)` has `nonce` equal to that nonce (the offenders' `head` values are collected and asserted
   `toEqual([])`, so a failure names them); after `page.waitForLoadState('networkidle')`, `cspViolations(page)`
   equals `[]`. No status is asserted: an unknown page answers 200 and `/en/forum/1` renders the forum's error state
@@ -3212,7 +3214,7 @@ and passes at the head it is committed on (lane F1a: 106 of 106).
   `toolsMenuItem(page, en.nav.solver)` clicked; `page.waitForURL(/[/]en[/]solver$/)`; `networkidle`; the marker is
   still set (a client navigation, checked as `e2e/density.spec.ts:68` and `:80-82` check it); `cspViolations(page)`
   equals `[]`.
-- Count: 100 + 5 + 1 = 106 chromium cases.
+- Count: 100 + 4 + 5 + 1 = 110 chromium cases (`SITEMAP_PATHS` 100; `PRIVATE_PATHS` 4: sign-in and the offline page in `en` and `de`; `PARTIAL_URLS` 5; navigation 1).
 - From Task 14 on, the CI smoke job runs this file and `e2e/request-time.spec.ts` beside `e2e/smoke.spec.ts`
   (ruling 190; E8), so the nonce gate runs in CI on every pull request (K1's fallback) and the CI server-log check
   sees every route these files visit. Neither file reads a value that exists only on this host: the base URL comes
@@ -3221,19 +3223,22 @@ and passes at the head it is committed on (lane F1a: 106 of 106).
 
 #### e2e/request-time.spec.ts (Task 4; passes at the base and at every later commit)
 
-- Four tests, one per URL, each titled with the URL followed by ` answers ` and the status; each asserts only
-  `response.status()` of `page.goto(url)`, with the value the base gives (R53, `cc/spike4-head-table.md`, spec 7's
-  "Unvisited routes" row):
+- Four tests, one per URL, each titled with the URL followed by ` answers ` and the status; each asserts
+  `response.status()` of `page.goto(url)` equal to the value the base gives (R53, `cc/spike4-head-table.md`, spec 7's
+  "Unvisited routes" row) and what the body renders under the kit's unreachable database (ruling 490; the committed
+  file, `apps/web/e2e/request-time.spec.ts`, is the record): no `locale-error-boundary` element unless the row says
+  `error boundary`, and the heading the row names:
 
-| URL | Status |
-|---|---|
-| `/en/share/nonexistent-code` | 200 |
-| `/en/forum/user/nonexistent` | 200 |
-| `/en/learn/` followed by `TOPICS[0].slug` (`TOPICS` from `@/lib/learn/topics`; `calculus` at the base, `lib/learn/topics.ts:27`) | 200 |
-| `/en/problems/nonexistent` | 200 |
+| URL | Status | Body renders |
+|---|---|---|
+| `/en/share/nonexistent-code` | 200 | the not-found page (level-2 heading `en.error.notFound.title`) |
+| `/en/forum/user/nonexistent` | 200 | the locale error boundary |
+| `/en/learn/` followed by `TOPICS[0].slug` (`TOPICS` from `@/lib/learn/topics`; `calculus` at the base, `lib/learn/topics.ts:27`) | 200 | the page (level-1 heading `TOPICS[0].topic`) |
+| `/en/problems/nonexistent` | 200 | the locale error boundary |
 
 - Its purpose is that every whole-suite run renders these four routes, so that run's server-log check covers them
-  (spec 6.3). The learn URL's status is not in the spike's table: Task 4 confirms 200 at the base before it commits,
+  whatever `e2e/csp.spec.ts`'s path lists become (that spec loads the same four URLs but asserts no status; spec
+  6.3), and that a body which turns into an error under the same 200 is seen (ruling 490). The learn URL's status is not in the spike's table: Task 4 confirms 200 at the base before it commits,
   and another value is a stop-and-report.
 
 #### e2e/activity-probes.ts (Task 18 creates it; Tasks 21 and 25 add to it; Tasks 22 to 24 and 26 import it)
@@ -3560,7 +3565,7 @@ Where each line comes from:
 
 - Gate: the four exit lines are `logs/gates/<label>/summary.txt`. `biome:` is the `Checked <n> files` of
   `biome.log` with its ANSI escapes stripped and its timing dropped; it and the `boundaries:` line are recorded as
-  information only (ruling 182, below). `turbo:` is the `Tasks:` line of `turbo.log`.
+  information only (ruling 182, below). `turbo:` is the `Tasks:` line of `turbo.log`. The block has no line for the database package: its 23 `node:test` tests (`@nextcalc/database:test`, `tsx --test scripts/*.test.ts`) run inside the turbo exit and are counted in its `Tasks:` total (21 at the M0 close), and their count (`ℹ tests 23`, `ℹ pass 23`) appears only in `turbo.log`.
   The package lines join each package's `Test Files` and `Tests` lines of `turbo.log` (prefix
   `@nextcalc/<pkg>:test:`, timings dropped) with ` | `, one line per package in the alphabetical order above (turbo
   prints them in completion order; at `deps-1119j` graphql and math-engine each carry `1 expected fail`). The two
@@ -3705,7 +3710,7 @@ as a regular expression matched against the absolute test file paths
 (`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/lib/program.js:62-63`, the file
 the same as in alpha-2026-11-19), the form
 the existing step uses for one file (`ci.yml:185`); no other file under `apps/web/e2e` matches the three paths, so
-they select exactly the three files. The two files add 110 chromium cases to the smoke job (E6: 106 and 4);
+they select exactly the three files. The two files add 114 chromium cases to the smoke job (E6: 110 and 4);
 the job's `timeout-minutes: 30` (`ci.yml:139`) stays. Indentation is the files' own (six spaces before `- name:`,
 two before a job comment).
 
@@ -4179,7 +4184,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   `RUN:cc/i-count.mjs:13-15` (the regular expressions that `route-table.mjs` copies: three at those lines, the
   top-level row, the group header and the child row); `RUN:cc/spike4-curl.sh:5` (the eleven URLs of R53 and their
   order); `RUN:cc/spike4-start.sh:10-12` (the background start and the Windows id, read again until it names the
-  development server); `@playwright/test` 1.66.0-alpha-2026-11-20 (`apps/web/package.json:74`; every line below
+  development server); `@playwright/test` 1.66.0-alpha-2026-12-01 (`apps/web/package.json:74`; every line below
   was read in alpha-2026-11-19 and holds in alpha-2026-11-20 except `lib/runner/index.js:6496`, now `:6500`), resolved by
   `dev-page-check.mjs` through `createRequire` (`chromium`, `browser.newPage`, the `console` and `pageerror` events,
   `goto` with `waitUntil: "networkidle"`: `playwright-core/types/types.d.ts:22726`, `:11310-11321`, `:1007`, `:1118`,
@@ -4385,7 +4390,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Realises:** spec 7 "CSP" row; spec 8 M0 as amended (`e2e/csp.spec.ts` exists and passes once the head's two
   nonce defects are fixed, R60, F9); item 3; K1 (the head's two defects) and K1's guard ("one URL of each `◐`
   route").
-- **Steps (outline):** the spec fails 4 of its 106 cases at the base (lane Z2: `/en/forum` and `/de/forum`,
+- **Steps (outline):** the spec fails 4 of the 106 cases it had in the rehearsal (110 since the M0 close, ruling 490) at the base (lane Z2: `/en/forum` and `/de/forum`,
   Apollo's un-nonced server-data script; `/en/worksheet` and `/de/worksheet`, zod's `eval` probe), so the two fixes
   come first, each test first, and the spec lands after them (ruling 227).
   1. The Apollo fix, red: `apollo-provider.test.tsx` and the new `layout.test.tsx` case fail (the prop and the
@@ -4425,7 +4430,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
      client navigation`.
 - **Gate:** the fast loops of Steps 2 and 4 with typecheck and Biome (Step 4's typecheck over the four packages);
   the four-exit gate; the one-spec run of
-  `e2e/csp.spec.ts`: `chromium expected 106 unexpected 0 flaky 0 skipped 0` (lane F1a, with both fixes); the bundle
+  `e2e/csp.spec.ts`: `chromium expected 110 unexpected 0 flaky 0 skipped 0` (lane F1a read 106 with both fixes, before the M0 close added the four private paths, ruling 490); the bundle
   check; `dev-page-check cc-t03-dev errors 0` with the two stop lines; the whole browser suite; `server-log-check.sh`
   zero on `cc-t03-csp` and `cc-t03-e2e`. From this task on, `e2e/csp.spec.ts` is green in every whole-suite run
   (item 3) and every `dev-page-check` reads `errors 0`.
@@ -4438,11 +4443,11 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   with Task 3's fixes and Task 4's spec), the first four-exit gate on a tree with these fixes, read all four exits 0,
   `Tasks:    21 successful, 21 total`, web `340 passed (340)` and `3344 passed (3344)` against `cc-t01`'s 338 and
   3338, coverage `542 passed (542)` and `10830 passed | 2 expected fail (10832)`, every other package +0; chromium
-  +106 (`SITEMAP_PATHS` 100: the sitemap's 50 routes, 36 static and 14 topics, in `en` and `de`; `PARTIAL_URLS` 5;
+  +110 (`SITEMAP_PATHS` 100: the sitemap's 50 routes, 36 static and 14 topics, in `en` and `de`; `PRIVATE_PATHS` 4, added at the M0 close, ruling 490; `PARTIAL_URLS` 5;
   the client-navigation test 1); mobile +0 (the mobile project runs `mobile.spec` only).
 - **Hazards:** E6's count rests on the tree: 50 routes per locale
   (`app/sitemap.test.ts:18` asserts `(36 + TOPICS.length) * routing.locales.length` entries and `:19` asserts 400,
-  with 8 locales), so the list is 100 paths and the spec 106 cases. The worker prints the computed
+  with 8 locales), so the sitemap list is 100 paths and the spec 110 cases (100 + 4 + 5 + 1). The worker prints the computed
   `SITEMAP_PATHS.length` in the report; a value other than 100 is a stop-and-report. The base's four failing cases
   are the fixes' failing test (ruling 227); a violation or a missing nonce after both fixes is K1 (stop), and the
   answer is never an exception list in the spec nor a wider policy (`'unsafe-eval'` would reopen string-to-code
@@ -4490,7 +4495,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   browser suite; `server-log-check.sh` zero on `cc-t04-rt` and `cc-t04-e2e`.
 - **Expected deltas:** Biome and boundaries exit 0 with no diagnostics (ruling 182); web, coverage and the other
   packages +0; chromium +4 (one per URL); mobile +0.
-- **Hazards:** the spec asserts statuses only, never bodies (an unknown page answers 200 at the base, ruling 173).
+- **Hazards:** the spec asserts each status and what each body renders (ruling 490) (an unknown page answers 200 at the base, ruling 173).
   `share/[code]`, `forum/user/[id]` and `problems/[id]` reach the database on the closed port 1, which logs
   `prisma:error` lines (Known noise; E4 sites 1, 8 and 6). The import of `TOPICS` brings only type imports (`lib/learn/topics.ts:1-2`). No comment or doc is
   made false.
@@ -4667,7 +4672,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
      four-exit gate (`cc-t08`).
   6. Commit `feat(web): the sitemap's lastModified is the build date`.
 - **Gate:** the four-exit gate; `build-check.sh` (route table unchanged, `ƒ 55, ◐ 0, ○ 3, ● 1`, with
-  `○ /sitemap.xml`); the one-spec run of `e2e/csp.spec.ts` (`chromium expected 106 unexpected 0`);
+  `○ /sitemap.xml`); the one-spec run of `e2e/csp.spec.ts` (`chromium expected 110 unexpected 0`);
   `server-log-check.sh cc-t08-csp` zero.
 - **Expected deltas:** Biome and boundaries exit 0 with no diagnostics (ruling 182); web `Test Files` +0 and `Tests`
   +3 (two sitemap cases, one
@@ -4916,7 +4921,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   default (`N:server/config.js:1586-1596`), and on, every response renders twice to embed a runtime prefetch, which
   the rehearsal measured at +169% on the whole response of `/en`, a document of 145 KB gzipped against 76 KB and a
   navigation request of 46 ms against 2.5 ms; off, the whole response is within +3 to +4% of the base, and the route
-  table, `csp.spec.ts` (106 of 106) and the server log do not move. The option changes no printed build line (E4).
+  table, `csp.spec.ts` (110 of 110) and the server log do not move. The option changes no printed build line (E4).
   It is experimental and absent from the installed docs (K9): never delete the line or set it to `true` in this
   slice. The
   `e2e/line-performance.spec.ts:178` timeout is Known noise. Comments and docs this commit trues (ruling 176):
@@ -4997,8 +5002,8 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   file as in alpha-2026-11-19); the
   Playwright `webServer` default `stderr: "pipe"` (E8; `playwright.config.ts:105-110` after Task 1, `:99-104` at `a363840`, sets none and stays so).
 - **Produces:** the smoke step `Run the smoke, CSP and request-time specs`, which runs the three files (ruling 190:
-  K1's fallback runs the nonce gate in CI on every build; the two files add 110 chromium cases to the smoke job,
-  106 and 4, E8), and the smoke job's header comment that says so; three steps named `Check the server log for
+  K1's fallback runs the nonce gate in CI on every build; the two files add 114 chromium cases to the smoke job,
+  110 and 4, E8), and the smoke job's header comment that says so; three steps named `Check the server log for
   request-time errors` (the smoke job and the Line job of `ci.yml`, the nightly job), each failing on one
   `Next.js encountered` or `unstable value` line in `e2e-output.log` and on a missing log, so the smoke job's check
   also reads the server output of the routes `e2e/csp.spec.ts` and `e2e/request-time.spec.ts` visit; Tasks 30 and
@@ -5032,7 +5037,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Gate:** the four-exit gate; steps 1, 2 and 4's checks. No build and no browser run (CI runs these steps; this
   host never runs a workflow).
 - **Expected deltas:** Biome and boundaries exit 0 with no diagnostics (ruling 182); web, coverage and the other
-  packages +0; chromium on this host +0 (the CI smoke job gains 110 cases, which no gate on this host counts).
+  packages +0; chromium on this host +0 (the CI smoke job gains 114 cases, which no gate on this host counts).
 - **Hazards:** step names, commands, `env` and the upload steps stay as they are; only `shell`, the
   `2>&1 | tee -a e2e-output.log` tail and the check steps are new, with E8's one exception: the smoke step's name
   and command gain the two spec files, and the smoke job's header comment (`ci.yml:126-135`), which names only
@@ -5138,7 +5143,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Gate (the M1 gate; advance to M2 only on it):** four exits 0 and every test-count line equal to Task 14's
   reported counts (Biome and boundaries with no diagnostics, their `Checked` lines information, ruling 182);
   `banner "Cache Components enabled": 1`, `banner "Partial Prefetching enabled": 1`, the three warnings 0,
-  `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium `expected <baseline + 110> unexpected 0 flaky 0
+  `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium `expected <baseline + 114> unexpected 0 flaky 0
   skipped 2`, mobile `expected 6`; three engines `unexpected 0`; keystroke warm and cold p75 at or under 150 ms;
   five server-log lines `next-encountered 0 unstable-value 0`; the default-form run (ruling 250): its build as
   `cc-t15-build`, its suite with the walk's counts and `unexpected 0` (or `unexpected 1` with `expected` one lower
@@ -5164,7 +5169,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   31 (item 9).
 - **Expected deltas:** against Task 14: web, coverage and the other packages +0 (the gate is re-run, nothing is
   added before the commit); Biome and boundaries exit 0 with no diagnostics (ruling 182); chromium against
-  `D:baseline.md`: +110 (Task 3's 106 and Task 4's 4); mobile +0; three engines +0.
+  `D:baseline.md`: +114 (Task 3's 110 and Task 4's 4); mobile +0; three engines +0.
 - **Hazards:** K2 over its bound is a stop for the controller and a report to the owner (ruling 251): spec 9's
   fallback, `experimental.cachedNavigations: false` (it defaults on under the flag, `N:server/config.js:1586-1596`),
   is in the tree from Task 12 (ruling 247), and no further fallback is applied without the owner (the spec's K2 row
@@ -6269,9 +6274,9 @@ Tasks 16 to 31 give paths relative to the repository root.
      each placeholder line and keeps the heading (ruling 255 (d)); commit
      `docs(evidence): closing measurements (Task 30)`.
 - **Gate:** the four-exit gate; `build-check.sh cc-t30-build` (both banners 1, the three warnings 0, item 6's route
-  table); the whole browser suite `cc-t30-e2e` (chromium 0 unexpected and expected Task 1's baseline + 124 (106, 4,
-  2, 5, 1, 6; lane M read 542 against 418), mobile 6, skipped 2, `e2e-run exit 0`; `activity.spec.ts` with its 14
-  cases, rulings 203 and 238, `csp.spec.ts` 106, `request-time.spec.ts` 4 and `offline.spec.ts` inside it);
+  table); the whole browser suite `cc-t30-e2e` (chromium 0 unexpected and expected Task 1's baseline + 128 (110, 4,
+  2, 5, 1, 6; lane M read 542 against 418 with 106 CSP cases), mobile 6, skipped 2, `e2e-run exit 0`; `activity.spec.ts` with its 14
+  cases, rulings 203 and 238, `csp.spec.ts` 110, `request-time.spec.ts` 4 and `offline.spec.ts` inside it);
   `cc-t30-3eng` 0 unexpected (44, `Y2` repaired by Task 1; an unexpected `Y2` is a stop); `cc-t30-pf` warm and cold
   p75 at or under 150 ms; `http-status.sh cc-t30-http` 11 probes, 0 unanswered, and an empty parity diff (exact
   again from Task 18 on, ruling 235; any printed line is a stop); server-log check 0 on `cc-t30-e2e`, `cc-t30-3eng`, `cc-t30-pf` and `cc-t30-http`; the sweep
@@ -6478,7 +6483,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   in their order); `.claude/run/2026-11-16/cc/spike4-start.sh:10-12` (the background start, `P=$!`,
   `W=$(cat /proc/$P/winpid)`; read at once, that id can still name the forked `bash.exe`, so `dev-check.sh` reads it
   again until it names the development server); for the two repair commits and the kit's correction, the
-  installed Playwright that `apps/web/package.json:74` declares, `@playwright/test` 1.66.0-alpha-2026-11-20 (every
+  installed Playwright that `apps/web/package.json:74` declares, `@playwright/test` 1.66.0-alpha-2026-12-01 (every
   Playwright line cited in this list was read in alpha-2026-11-19 and holds at the same line in alpha-2026-11-20,
   except `lib/runner/index.js:6496`, now `:6500` with the same text; compared on 2026-11-20):
   `playwright-core/types/types.d.ts:21031` (`clock.pauseAt`) and `:21036` (`clock.resume`),
@@ -6737,8 +6742,8 @@ git status --short
 
 - [ ] **Step 2: The kit: the two corrected scripts, the seven new ones, and their failure paths.**
 
-  The kit's `e2e-run.sh` and `e2e-fails.mjs` read a spec's `ok`, which the JSON reporter takes from the first
-  project only (the Consumes cites), so a failure in Firefox or WebKit was not listed, and `e2e-run.sh` exited 0
+  The kit's `e2e-run.sh` and `e2e-fails.mjs` read a spec's `ok`, whose merged entry names no project and shows
+  the first project's error only (the Consumes cites), so a failure in Firefox or WebKit was not listed, and `e2e-run.sh` exited 0
   whatever Playwright returned (rulings 229 and 240). Copy both first:
 
 ```bash
@@ -6893,7 +6898,10 @@ Expected: not "webkit"
 1 failing
 e2e-fails exit 1
 
-0 failing
+## zz-kit-red.spec.ts:4 kit red in webkit only
+
+
+1 failing
 old e2e-fails exit 0
 home page rendered error boundaries (expect 0): 0
 chromium exit 0
@@ -6904,8 +6912,8 @@ e2e-run exit 0
 e2e-fails exit 0
 ```
 
-  (the red runs two tests in three projects, the `E7` case passing in all three; the old script's `0 failing` and
-  exit 0 on the same report is the defect; `git status --short --untracked-files=all` prints nothing between the red
+  (the red runs two tests in three projects, the `E7` case passing in all three; the old script's `1 failing`, with no project and no
+  message, and exit 0 on the same report is the defect (ruling 295); `git status --short --untracked-files=all` prints nothing between the red
   and the green). Source: lane F1b ran this red and green with a spec named `zz-f1b-red.spec.ts` and the title
   `F1b red in webkit only` (the names here are that run's with `F1b` read as `kit`); with the both-sides edit added,
   the corrected `e2e-fails.mjs` printed the same five lines, `1 failing` and exit 1 on that saved report, since no
@@ -7165,7 +7173,7 @@ exit 0
 # Usage: bash .claude/run/2026-11-16/bin/dev-check.sh <label>   (DEV_CHECK_HOLD=1 leaves the server running)
 #        bash .claude/run/2026-11-16/bin/dev-check.sh stop
 # Starts `next dev` on port 3006 with every service variable overridden (never `pnpm dev`, whose script pins
-# 3005), waits up to 180 s for /en, requests /en, /en/forum and /en/learn once each, and counts the
+# 3005), waits for /en (new tries start for 180 s; a try may run up to 180 s more, so up to about 360 s), requests /en, /en/forum and /en/learn once each, and counts the
 # `Next.js encountered` lines of e2e/<label>/dev-server.log (E3; spec 7, development server): a line that holds
 # `during prerendering or a navigation` is a child page's navigation insight (F6), counted apart and never a failure;
 # any other such line is a request-time error: it fails the check and refuses the hold (ruling 252). A lane never ends a
@@ -7201,7 +7209,8 @@ port_busy() {
 is_ours() {
   DEV_CHECK_PID="$1" powershell -NoProfile -Command '(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq [int]$env:DEV_CHECK_PID }).CommandLine' | tr -d '\r' | grep -qF -- 'dev --port 3006'
 }
-# Waits up to 15 s for 3006 to stop accepting connections; returns 0 once it does.
+# Waits for 3006 to stop accepting connections; returns 0 once it does. Fifteen tries, each a probe (up to 3 s) and
+# a 1 s sleep: about 15 s while the port refuses at once, up to about 60 s for a listener that accepts and never answers.
 wait_free() {
   local _
   for _ in $(seq 1 15); do port_busy || return 0; sleep 1; done
@@ -7293,7 +7302,8 @@ trap 'stop_started' EXIT
 T0=$SECONDS
 UP=0
 while [ $((SECONDS - T0)) -lt 180 ]; do
-  # The first request compiles /en, so one curl may wait up to the whole budget.
+  # The first request compiles /en, so one curl may wait up to 180 s; a try that starts just before the 180 s
+  # budget ends can run 180 s more, so the loop's worst case is about 360 s.
   curl -s -o /dev/null --max-time 180 http://localhost:3006/en && { UP=1; break; }
   sleep 1
 done
@@ -7477,7 +7487,7 @@ process.exit(total === 0 ? 0 : 1);
   doc and no element at all when there is no issue, so the package exposes no stable attribute for it (ruling 199:
   "or left out"); the console and page errors are the reading. Its noise list drops four URLs, the two known-noise
   scripts of section B and the two URLs the same two components load in development instead
-  (`@vercel/analytics` 2.1.0-canary.5 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.0
+  (`@vercel/analytics` 2.1.0-canary.5 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1
   `dist/next/index.mjs:77-78`), which `apps/web/proxy.ts:40-46` (`script-src` without that host) refuses, and one
   console line (ruling 230): a line that starts with `[GraphQL Error] ForumPosts: ` and contains `clientVersion`,
   the forum's posts query failing against the database `dev-check.sh` closes (Apollo's error link,
@@ -8545,7 +8555,7 @@ git status --short
 **Interfaces:**
 - Consumes:
   - E6, `e2e/csp-probe.ts` (the five exports, their two types and their behaviour) and `e2e/csp.spec.ts` (the two
-    lists, the titles, the steps, the count 106).
+    lists, the titles, the steps, the count 110).
   - `sitemap(): MetadataRoute.Sitemap`, the default export of `apps/web/app/sitemap.ts:131`. Its imports load in the
     Playwright process: `@/i18n/routing` (`defineRouting` from `next-intl/routing`, which `e2e/smoke.spec.ts:3` already
     imports through `../i18n/routing`), `@/lib/auth/protected-routes` (imported by `e2e/smoke.spec.ts:2`),
@@ -8608,7 +8618,7 @@ git status --short
   - `type InlineScript = { type: string; nonce: string | null; head: string }`
   - `inlineScripts(html: string): InlineScript[]`
   - `isExecutable(type: string): boolean`
-  - `e2e/csp.spec.ts`: 106 chromium cases, the CSP gate of every later whole-suite run and of Tasks 12, 15, 18, 20,
+  - `e2e/csp.spec.ts`: 110 chromium cases, the CSP gate of every later whole-suite run and of Tasks 12, 15, 18, 20,
     27, 30 and 31 (item 3); from Task 14 on CI's smoke job runs it too (ruling 190, E8).
 
 API truth (section B), read in the installed `@playwright/test` (`apps/web/package.json:74`; read in 1.66.0-alpha-2026-11-19
@@ -8627,7 +8637,7 @@ The repository's TypeScript options include `noUncheckedIndexedAccess`, `exactOp
 `verbatimModuleSyntax` (`packages/tsconfig/base.json:10`, `:17`, `:26`), so an index read is `string | undefined` and every type import is
 `import type`. `apps/web/tsconfig.json:13` includes `**/*.ts`, so web's `typecheck` compiles both new e2e files.
 
-At the base the spec of steps 5 to 9 fails 4 of its 106 cases (lane Z2 ran it there: `chromium exit 1`,
+At the base the spec of steps 5 to 9 fails 4 of its cases (106 when lane Z2 ran it there, 110 since the M0 close, ruling 490: `chromium exit 1`,
 `chromium expected 102 unexpected 4 flaky 0 skipped 0`): `/en/forum` and `/de/forum`, whose served HTML holds Apollo's
 server-data inline script without the nonce (offender head
 `(window[Symbol.for("ApolloSSRDataTransport")] ??= []).push({"rehydrate":{...`), and `/en/worksheet` and
@@ -8826,6 +8836,8 @@ pnpm.exe exec turbo run typecheck --filter=@nextcalc/web; echo "typecheck exit $
   Re-read first: `apps/web/lib/validations/worksheet.ts`, `packages/contracts/src/worksheet.ts`,
   `packages/contracts/package.json`, and the three zod lines of **Interfaces**.
 
+  The M0 close changed this file after the task (commit 3e78517, ruling 490); the file in the tree is the record.
+
   Create `apps/web/lib/validations/zod-config.test.ts` exactly:
 
 ```ts
@@ -8970,6 +8982,8 @@ git status --short --untracked-files=all
 
 - [ ] **Step 4: The zod fix, green, and its mutation reds.**
 
+  The M0 close changed this file after the task (commit 3e78517, ruling 490); the file in the tree is the record.
+
   Create `packages/contracts/src/zod-config.ts` exactly:
 
 ```ts
@@ -9103,6 +9117,8 @@ pnpm.exe exec vitest run --project @nextcalc/web components/providers/apollo-pro
   failing test of the fixes of steps 1 to 4; on the tree those steps leave it passes, and step 7 proves that its
   comparison bites.
 
+  The M0 close changed this file after the task (commit 4678f8e, ruling 490); the file in the tree is the record.
+
   Create `apps/web/e2e/csp-probe.ts` exactly:
 
 ```ts
@@ -9229,6 +9245,8 @@ export function isExecutable(type: string): boolean {
 }
 ```
 
+  The M0 close changed this file after the task (commit e3ea170, ruling 490); the file in the tree is the record.
+
   Create `apps/web/e2e/csp.spec.ts` exactly:
 
 ```ts
@@ -9353,7 +9371,7 @@ grep -rl "${Z##*/}" apps/web/.next/server/app --include=page_client-reference-ma
     (every value equals Task 1's `cc-t01-build`: the two fixes add a `headers()` read to a layout whose routes are
     already `ƒ`; lane F1a's build with both fixes printed the same route table and one `is deprecated` warning).
   - `e2e-run.sh`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`,
-    `chromium expected 106 unexpected 0 flaky 0 skipped 0 duration <s>s` (lane F1a: 27 s; at the base, without
+    `chromium expected 110 unexpected 0 flaky 0 skipped 0 duration <s>s` (lane F1a read 106 in 27 s, before the M0 close added the four private paths, ruling 490; at the base, without
     steps 1 to 4, the same run read `expected 102 unexpected 4`), then `e2e-run exit 0` (lane O2).
   - `server-log check cc-t03-csp: next-encountered 0 unstable-value 0 (<n> lines read)`, exit 0.
   - The two counts: `105` (the 100 sitemap paths and the 5 partial URLs) and `50` (the `de` half). Write
@@ -9461,11 +9479,11 @@ cat .claude/run/2026-11-16/logs/gates/cc-t03/summary.txt
 
   Expected:
   - `e2e-run.sh`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
-    `chromium expected <Task 1's cc-t01-e2e expected + 106> unexpected 0 flaky 0 skipped 2 duration <s>s`,
+    `chromium expected <Task 1's cc-t01-e2e expected + 110> unexpected 0 flaky 0 skipped 2 duration <s>s`,
     `mobile expected 6 unexpected 0 flaky 0 skipped 0 duration <s>s` (+0: the mobile projects run `mobile.spec` only,
     `playwright.config.ts:88` and `:94` at `a363840`, `:94` and `:100` after Task 1), then `e2e-run exit 0` (lane
     O2). Lane Z2's run at the base read the same total with 4 unexpected (the four cases named
-    above the steps); lane F1a's run with both fixes and Task 4's spec read Task 1's count + 106 + 4 with 0
+    above the steps); lane F1a's run with both fixes and Task 4's spec read Task 1's count + 106 + 4 (+ 110 + 4 since the M0 close, ruling 490) with 0
     unexpected. If the only unexpected case is
     `e2e/line-performance.spec.ts:178` (section B, Known noise), run the one-worker keystroke gate on this tree after
     the block. The block's gate has rebuilt `.next` under another environment than the kit's (its turbo build), so
@@ -9605,7 +9623,7 @@ git log --oneline -3
 **Hazards:**
 - E6's count rests on the tree: 50 routes per locale (`app/sitemap.test.ts:18` asserts
   `(36 + TOPICS.length) * routing.locales.length` entries and `:19` asserts 400, with 8 locales in
-  `i18n/routing.ts`), so the list is 100 paths and the spec 106 cases. Step 6 prints the count; a value other than
+  `i18n/routing.ts`), so the sitemap list is 100 paths and the spec 110 cases (100 + 4 + 5 + 1). Step 6 prints the count; a value other than
   100 is a stop-and-report. The titles are unique (no partial URL is a sitemap path), which Playwright requires.
 - At the base the spec fails exactly the four cases named above the steps; steps 1 to 4 fix both causes. A
   violation or a missing nonce on the tree those steps leave is K1: stop, commit nothing, report the paths. The fix
@@ -9661,7 +9679,7 @@ git log --oneline -3
 
 **Interfaces:**
 - Consumes:
-  - E6, `e2e/request-time.spec.ts` (four URLs, the title shape `<url> answers <status>`, the statuses, status only).
+  - E6, `e2e/request-time.spec.ts` (four URLs, the title shape `<url> answers <status>`, the statuses, status and rendered body).
   - `TOPICS` from `@/lib/learn/topics` (`apps/web/lib/learn/topics.ts:25`, `export const TOPICS = [`, closed at
     `:124` by `] as const satisfies readonly TopicDefinition[];`, so `TOPICS[0]` is a defined tuple element under
     `noUncheckedIndexedAccess`; its first slug is `slug: 'calculus',` at `:27`). The module's only imports are
@@ -9678,47 +9696,71 @@ git log --oneline -3
 
 API truth (section B): `Page.goto` returns `Promise<null|Response>` and `Response.status(): number`, in
 `node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:3543-3581`
-and `:23211` (the installed `@playwright/test` 1.66.0-alpha-2026-11-20, `apps/web/package.json:74`; the same lines
-as in alpha-2026-11-19).
+and `:23266` (the installed `@playwright/test` 1.66.0-alpha-2026-12-01, `apps/web/package.json:74`; `:3543-3581`
+are the lines of alpha-2026-11-20 and 11-19 too, and `:23266` is their `:23211`).
 
 - [ ] **Step 1: Write the spec (no red at the base).**
 
   Re-read first: `apps/web/lib/learn/topics.ts:1-30`, `apps/web/e2e/smoke.spec.ts:1-8`, the spec's row (spec 7
   "Unvisited routes": "loads `/en/share/nonexistent-code`, `/en/forum/user/nonexistent`,
-  `/en/learn/<first slug of TOPICS>` and `/en/problems/nonexistent`, asserting only the status the head gives"), and
+  `/en/learn/<first slug of TOPICS>` and `/en/problems/nonexistent`, asserting the status the head gives and what the body renders (the page, the not-found page or the locale error boundary; ruling 490)"), and
   `.claude/run/2026-11-16/cc/spike4-head-table.md` (R53's base statuses), and E4's site table rows 1, 3, 6 and 8
   (the session and database reads these four routes make). Spec 7's last paragraph (as amended) makes
   this spec an exception to tests-first: it passes at the head and keeps passing, so it has no red at the base. Make
   the scratch directory `.claude/run/2026-11-16/cc/exec/cc-t04/` and start `report.md` there.
+
+  As committed after the M0 close fix f2a7f7b (ruling 490).
 
   Create `apps/web/e2e/request-time.spec.ts` exactly:
 
 ```ts
 import { expect, test } from '@playwright/test';
 import { TOPICS } from '@/lib/learn/topics';
+import { en } from './nav-locators';
 
 /**
  * Request-time coverage (spec 7 "Unvisited routes" row; spec 6.3's last paragraph; spec 10 items 4
- * and 12). No other spec loads these four routes, and each reads the session, the database or both
- * during its request render. Loading them in every suite run puts their render in that run's
- * server log, which the server-log check reads for `Next.js encountered` and `unstable value`.
+ * and 12). Each of these four routes reads the session, the database or both during its request
+ * render. `e2e/csp.spec.ts` loads the same four URLs but asserts no status; this spec pins the
+ * status each one answers and keeps all four in every suite run's server log, which the
+ * server-log check reads for `Next.js encountered` and `unstable value`, whatever the CSP spec's
+ * path lists become.
  *
- * Each case asserts only the status the head gives, never the body: an unknown page answers 200 at
- * the head (ruling 173), and the suite runs with the database unreachable.
+ * Each case pins the status the head gives (an unknown page answers 200 at the head, ruling 173) and
+ * what the body renders, since every page body streams after that 200 (app/[locale]/loading.tsx): a
+ * render that throws shows app/[locale]/error.tsx under the same status, and a request-time error
+ * matches neither server-log pattern. The suite runs with the database unreachable, so the forum
+ * profile and the problem page render the error boundary (the closed-database lines of Known
+ * noise); the share page renders the not-found page and the learn topic renders its page.
  */
 
-const CASES = [
-  { url: '/en/share/nonexistent-code', status: 200 },
-  { url: '/en/forum/user/nonexistent', status: 200 },
-  { url: `/en/learn/${TOPICS[0].slug}`, status: 200 },
-  { url: '/en/problems/nonexistent', status: 200 },
-] as const;
+/** What each case's body shows: the page itself, the not-found page or the locale error boundary. */
+type Renders = 'page' | 'not-found' | 'error-boundary';
 
-for (const { url, status } of CASES) {
+const CASES: readonly { url: string; status: number; renders: Renders }[] = [
+  { url: '/en/share/nonexistent-code', status: 200, renders: 'not-found' },
+  { url: '/en/forum/user/nonexistent', status: 200, renders: 'error-boundary' },
+  { url: `/en/learn/${TOPICS[0].slug}`, status: 200, renders: 'page' },
+  { url: '/en/problems/nonexistent', status: 200, renders: 'error-boundary' },
+];
+
+for (const { url, status, renders } of CASES) {
   test(`${url} answers ${status}`, async ({ page }) => {
     const response = await page.goto(url);
     if (response === null) throw new Error(`${url}: page.goto returned no response`);
     expect(response.status()).toBe(status);
+    const boundaries = page.getByTestId('locale-error-boundary').visible();
+    await expect(boundaries).toHaveCount(renders === 'error-boundary' ? 1 : 0);
+    if (renders === 'page') {
+      await expect(
+        page.getByRole('heading', { level: 1, name: TOPICS[0].topic, exact: true }),
+      ).toBeVisible();
+    }
+    if (renders === 'not-found') {
+      await expect(
+        page.getByRole('heading', { level: 2, name: en.error.notFound.title, exact: true }),
+      ).toBeVisible();
+    }
   });
 }
 ```
@@ -9791,7 +9833,7 @@ cat .claude/run/2026-11-16/logs/gates/cc-t04/summary.txt
   - `e2e-run.sh`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
     `chromium expected <Task 3's cc-t03-e2e expected + 4> unexpected 0 flaky 0 skipped 2 duration <s>s`,
     `mobile expected 6 unexpected 0 flaky 0 skipped 0 duration <s>s` (+0), then `e2e-run exit 0` (lane O2). Lane F1a's whole-suite run in clone z, with
-    Task 3's two fixes, its spec and this spec, read `chromium exit 0`, `mobile exit 0` and Task 1's count + 106 + 4
+    Task 3's two fixes, its spec and this spec, read `chromium exit 0`, `mobile exit 0` and Task 1's count + 106 + 4 (+ 110 + 4 since the M0 close, ruling 490)
     with `unexpected 0`; lane Z2's run without the fixes read the same total with Task 3's four base cases unexpected,
     which Task 3 now fixes before its spec lands. If the only
     unexpected case is `e2e/line-performance.spec.ts:178` (section B, Known noise), run the one-worker keystroke gate
@@ -9844,7 +9886,7 @@ git status --short
   `1 file changed`; the last `git status --short` prints nothing.
 
 **Hazards:**
-- The spec asserts statuses only, never bodies (an unknown page answers 200 at the base, ruling 173). A later task
+- The spec asserts each status and what each body renders (ruling 490) (an unknown page answers 200 at the base, ruling 173). A later task
   that changes one of these statuses on purpose changes it here in its own commit; this task never does.
 - `share/[code]`, `forum/user/[id]` and `problems/[id]` reach the database on the closed port 1 (E4 sites 1, 8 and 6),
   which logs `prisma:error` lines (Known noise); `learn/[topic]` reads the session (E4 site 3), and signed out it
@@ -11333,7 +11375,7 @@ value is a stop-and-report: the build loaded the config more than once and the s
 Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh cc-t08-csp e2e/csp.spec.ts; echo "e2e-run exit $?"`,
 then `bash .claude/run/2026-11-16/bin/server-log-check.sh cc-t08-csp`
 Expected: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`,
-`chromium expected 106 unexpected 0 flaky 0 skipped 0 duration <s>s` (`e2e/csp.spec.ts` imports `sitemap()`, which
+`chromium expected 110 unexpected 0 flaky 0 skipped 0 duration <s>s` (`e2e/csp.spec.ts` imports `sitemap()`, which
 now reads the variable at call time; Playwright's process has no `BUILD_DATE` and the spec uses only `url`), then
 `e2e-run exit 0`; then `server-log check cc-t08-csp: next-encountered 0 unstable-value 0 (<n> lines read)`, exit 0.
 
@@ -14181,7 +14223,7 @@ and `?? apps/web/test/contracts/forbidden-patterns.ts` (any other line is a stop
   - The repository's `yaml` package for the green check: `node_modules/.pnpm/yaml@2.9.0/node_modules/yaml`.
 - Produces (Tasks 30 and 31 read them as item 4's CI half):
   - in `ci.yml`'s `smoke` job, the step `Run the smoke, CSP and request-time specs` (runs `e2e/smoke.spec.ts`,
-    `e2e/csp.spec.ts` and `e2e/request-time.spec.ts`, 110 more chromium cases in that job: 106 and 4, E6) and the
+    `e2e/csp.spec.ts` and `e2e/request-time.spec.ts`, 114 more chromium cases in that job: 110 and 4, E6) and the
     header comment that names the three files;
   - three steps named `Check the server log for request-time errors` (the `smoke` and `line-e2e` jobs of `ci.yml`,
     the `e2e` job of `e2e-nightly.yml`), each failing on one `Next.js encountered` or `unstable value` line in
@@ -14540,7 +14582,7 @@ Expected (each count is Task 13's reported count plus the N given here):
 - `boundaries.log`: `Checked <n> files in 11 packages, no issues found`, copied as information.
 
 No build and no browser run: CI runs these steps, and this host never runs a workflow. Chromium on this host +0
-(the CI smoke job gains 110 cases, which no gate on this host counts).
+(the CI smoke job gains 114 cases, which no gate on this host counts).
 
 - [ ] **Step 6: Commit.**
 
@@ -14790,8 +14832,8 @@ Expected (each browser run is followed on the terminal, not in its `.out` file, 
 `${PIPESTATUS[0]}` of a run piped to `tee` is the script's own exit, where `$?` would be `tee`'s; lane O5 recorded
 `e2e-run exit 0` for the three runs, `rehearsal/O5-T15.md`):
 - `e2e.out`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
-  `chromium expected <baseline + 110> unexpected 0 flaky 0 skipped 2 duration <s>s` (`baseline.md`'s chromium
-  expected plus Task 3's 106 and Task 4's 4; it equals `cc-t12-e2e`'s), `mobile expected 6 unexpected 0 flaky 0
+  `chromium expected <baseline + 114> unexpected 0 flaky 0 skipped 2 duration <s>s` (`baseline.md`'s chromium
+  expected plus Task 3's 110 and Task 4's 4; it equals `cc-t12-e2e`'s), `mobile expected 6 unexpected 0 flaky 0
   skipped 0 duration <s>s`; then `e2e-run exit 0`;
 - `3eng.out`: `chromium exit 0` and `chromium expected <cc-t12-3eng's expected> unexpected 0 flaky 0 skipped
   <cc-t12-3eng's skipped>` (three engines +0 against `baseline.md`); then `e2e-run exit 0`;
@@ -15157,7 +15199,7 @@ The rulings, each written into the same ledger row with its evidence:
   `navigation-insights 1`, the `/[locale]/learn` line `m1.md` records under F6 (ruling 252), which Task 18's root
   parameters remove (Task 20 expects 0). A different insight count is ruled here with its lines, not a stop.
 - The M1 gate, every clause (spec 8 M1): four exits 0 with the counts of Task 14; both banners 1, the three warnings
-  0, `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium `expected <baseline + 110> unexpected 0 flaky 0
+  0, `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium `expected <baseline + 114> unexpected 0 flaky 0
   skipped 2`, mobile `expected 6`; three engines `unexpected 0`; `e2e-run exit 0` after each of the four browser
   runs (the Known-noise case below excepted); keystroke warm and cold p75 at or under 150 ms;
   five server-log lines at `next-encountered 0 unstable-value 0`; the default-form run (ruling 250): its build as
@@ -17466,7 +17508,7 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
   `chromium expected <T17 chromium expected + 2> unexpected 0 flaky 0 skipped 2 duration <s>s`,
   `mobile expected 6 unexpected 0 flaky 0 skipped 0 duration <s>s`, `e2e-run exit 0` (lane O6).
   `e2e/offline.spec.ts`, `e2e/csp.spec.ts`
-  (106 cases, unedited: the two nonce'd theme scripts, the JSON-LD block, `Analytics` and `SpeedInsights` moved
+  (110 cases, unedited: the two nonce'd theme scripts, the JSON-LD block, `Analytics` and `SpeedInsights` moved
   unchanged) and `e2e/request-time.spec.ts` are inside it. If the only unexpected case is
   `e2e/line-performance.spec.ts:178`'s timeout, the run counts as green when the keystroke run below is green
   (section B, Known noise); the report names it. Then
@@ -19364,8 +19406,8 @@ bash .claude/run/2026-11-16/bin/server-log-check.sh cc-t21-red
   before it passing, with `Expected: < 5` and a received value of about 60 (the hidden page's particle loop keeps
   requesting frames at the display rate; lane W3b read `Received: 61` at this assertion when it was written
   `toBe(0)`; the matcher's message, `Expected: < 5` over `Received:` and the value, is
-  `lib/matchers/expect.js:11497-11507` of the installed `playwright` 1.66.0-alpha-2026-11-20 (the same lines in
-  alpha-2026-11-19), the package
+  `lib/matchers/expect.js:11497-11507` of the installed `playwright` 1.66.0-alpha-2026-12-01 (the same lines in
+  alpha-2026-11-20 and alpha-2026-11-19), the package
   `@playwright/test` of that version runs). Restore the line with the reverse Edit, then:
 
 ```bash
@@ -21936,7 +21978,7 @@ bash .claude/run/2026-11-16/bin/server-log-check.sh cc-t24-e2e
   `server-log check cc-t24-spec: next-encountered 0 unstable-value 0 (<n> lines read)`; the whole suite
   `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
   `chromium expected <Task 20's whole-suite expected + 5> unexpected 0 flaky 0 skipped 2 duration <s>s` (Tasks 21,
-  22 and 23 one case each, this task two; against Task 1's baseline `cc-t01-e2e`, + 117: Task 3's 106, Task 4's 4,
+  22 and 23 one case each, this task two; against Task 1's baseline `cc-t01-e2e`, + 121: Task 3's 110, Task 4's 4,
   Task 18's 2 and these 5; lane W3b counted the same total at this state), `mobile expected 6 unexpected 0 flaky 0
   skipped 0 duration <s>s`, `e2e-run exit 0` (lane O8 read it after both runs),
   `0 failing`, `server-log check cc-t24-e2e: next-encountered 0 unstable-value 0 (<n> lines read)`, exit 0. A
@@ -24578,11 +24620,11 @@ E3's ten rows in this order: `○ /_not-found`, `◐ /[locale]/[...rest]`, `◐ 
 Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh cc-t30-e2e; echo "e2e-run exit $?"`
 Expected: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
 `chromium expected <Task 28's whole-suite expected + 0> unexpected 0 flaky 0 skipped 2 ...` (against Task 1's
-baseline `cc-t01-e2e`, + 124: Task 3's 106, Task 4's 4, Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6),
+baseline `cc-t01-e2e`, + 128: Task 3's 110, Task 4's 4, Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6),
 `mobile expected 6 unexpected 0 flaky 0 skipped 0 ...`, `e2e-run exit 0` (the kit exits nonzero on any unexpected
 case of any project, ruling 229). Inside it: `e2e/activity.spec.ts` with its 14 cases (rulings 203 and 238),
-`csp.spec.ts` (106 cases), `request-time.spec.ts` (4), `offline.spec.ts`. Lane M read this shape on the final tree
-three times: `chromium expected 542 unexpected 0 flaky 0 skipped 2` twice (Task 1's 418 + 124), and once
+`csp.spec.ts` (110 cases), `request-time.spec.ts` (4), `offline.spec.ts`. Lane M read this shape on the final tree
+three times: `chromium expected 542 unexpected 0 flaky 0 skipped 2` twice (Task 1's 418 + 124 with the rehearsal's 106 CSP cases; the committed tree reads 418 + 128 = 546), and once
 `expected 541 unexpected 1` with the one case `line-performance.spec.ts:178` (section B, Known noise: green only when
 it is the only unexpected case and Step 4's one-worker run is green). Then
 `node .claude/run/2026-11-16/bin/e2e-fails.mjs .claude/run/2026-11-16/e2e/cc-t30-e2e/chromium.json` prints `0 failing`.
@@ -24747,9 +24789,9 @@ paragraph; ruling 259 (g); lane O12 read the clone's count the same way).
   |---|---|---|---|
   | 1. Config and the build | `git grep -n "cacheComponents: true" -- apps/web/next.config.ts`; `git grep -n "partialPrefetching: true" -- apps/web/next.config.ts`; `git grep -n useCache -- apps/web/next.config.ts`; then `closing.md` `## Production build` | one hit, one hit, no output; `web build exit 0`, both banners 1, the three warnings 0 | firsthand |
   | 2. The gate and its deltas | `diff <(sed -n '/^## Gate/,/^## Production build/p' docs/superpowers/evidence/2026-11-19-cache-components/baseline.md) <(sed -n '/^## Gate/,/^## Production build/p' docs/superpowers/evidence/2026-11-19-cache-components/closing.md)` | the four exit lines equal; each package's `Test Files` and `Tests` difference equals the sum of the deltas the task reports name for that package (the ledger lists each task's delta beside the total, and an unexplained difference is a finding): web `Test Files` +47 and `Tests` +123, coverage the same, every other package +0 (the bodies' deltas, Task 3 to Task 28; the rehearsal's final tree with the zod guard's typecheck case read web 385 and 3461 against Task 1's 338 and 3338, ruling 249); the `biome:` and `boundaries:` file counts are information (ruling 182) | firsthand |
-  | 3. The nonce | `closing.md` `## Browser suite`; `node .claude/run/2026-11-16/bin/e2e-fails.mjs .claude/run/2026-11-16/e2e/cc-t30-e2e/chromium.json` | `chromium ... unexpected 0`; `0 failing`. `e2e/csp.spec.ts`'s 106 cases and every `e2e/activity.spec.ts` case assert `cspViolations(page)` equal to `[]`, so no `securitypolicyviolation` fired in the whole chromium run | firsthand |
+  | 3. The nonce | `closing.md` `## Browser suite`; `node .claude/run/2026-11-16/bin/e2e-fails.mjs .claude/run/2026-11-16/e2e/cc-t30-e2e/chromium.json` | `chromium ... unexpected 0`; `0 failing`. `e2e/csp.spec.ts`'s 110 cases and every `e2e/activity.spec.ts` case assert `cspViolations(page)` equal to `[]`, so no `securitypolicyviolation` fired in the whole chromium run | firsthand |
   | 4. The request-time line | `closing.md` `## Server log` (Task 30's four lines and the default-form run's two, Step 3) and Step 3's `cc-t31-ttfb` check; `git grep -n "Check the server log for request-time errors" -- .github/workflows/ci.yml .github/workflows/e2e-nightly.yml`; `git grep -n "e2e/smoke.spec.ts e2e/csp.spec.ts e2e/request-time.spec.ts" -- .github/workflows/ci.yml` | six lines `next-encountered 0 unstable-value 0`, `cc-t31-default-e2e`'s among them: on the shipped config the log shows no line for a missing `io()`, so that run, on a build without the `cachedNavigations` line, is the one of the six that could (spec 10 item 4 as amended; ruling 250); three step hits (the smoke and Line jobs of `ci.yml`, the nightly run) and one smoke run line (ruling 190, E8) | firsthand for the local checks and the workflow text; CI-deferred for the CI runs themselves |
-  | 5. The browser suite | `closing.md` `## Browser suite`, `## Line in three engines`, `## Keystroke gate` | chromium 0 unexpected, skipped 2, and `expected` equal to `baseline.md`'s + 124 (Task 3's 106, Task 4's 4, Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6; lane M read 542 against Task 1's 418); mobile `expected 6 unexpected 0`; the three-engine line 0 unexpected; warm and cold p75 at or under 150 ms; `offline.spec.ts` inside the green run (`git grep -n "test(" -- apps/web/e2e/offline.spec.ts` names its cases, none in `e2e-fails.mjs`'s output) | firsthand |
+  | 5. The browser suite | `closing.md` `## Browser suite`, `## Line in three engines`, `## Keystroke gate` | chromium 0 unexpected, skipped 2, and `expected` equal to `baseline.md`'s + 128 (Task 3's 110, Task 4's 4, Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6; lane M read 542 against Task 1's 418 with 106 CSP cases); mobile `expected 6 unexpected 0`; the three-engine line 0 unexpected; warm and cold p75 at or under 150 ms; `offline.spec.ts` inside the green run (`git grep -n "test(" -- apps/web/e2e/offline.spec.ts` names its cases, none in `e2e-fails.mjs`'s output) | firsthand |
   | 6. The route table | `closing.md` `## Production build` and Step 3's `cc-t31-build` | `route table: 59 patterns: ƒ 49, ◐ 5, ○ 4, ● 1` with E3's ten rows in order, the same in both builds | firsthand |
   | 7. No deprecated locale API, no forbidden pattern | `pnpm.exe exec vitest run --project @nextcalc/web test/contracts/forbidden-patterns.test.ts test/contracts/route-ids.test.ts test/contracts/e2e-selectors.test.ts`; `git grep -nE "setRequestLocale|experimental\.useCache|unstable_cache|unstable_noStore" -- apps/web ":!*.test.*" ":!apps/web/test/contracts/forbidden-patterns.ts"` | all three files passed; the grep prints nothing and exits 1 (the excluded file is the gate's rules module, whose four rules name these APIs in their descriptions, patterns and samples, Tasks 13 and 19: lane O12 read 11 such lines there and no other line without the exclusion at the rehearsal's ledger commit, and the grep with the exclusion prints nothing there, exit 1, fix round R5); a printed line is a finding unless it matches the forbidden-pattern gate's allowlist entry and reason | firsthand |
   | 12. HTTP status parity | `diff <(grep '^| /' docs/superpowers/evidence/2026-11-19-cache-components/baseline.md) <(grep '^| /' docs/superpowers/evidence/2026-11-19-cache-components/closing.md)` | no output: the parity is exact against the base (ruling 235). The eleven statuses equal the base's, `/wasm/nope` and `/favicons/nope.png` included: they answered 200 between Tasks 12 and 17 and 404 again from Task 18 on, so a printed line, those two rows included, is a finding that stops the close. An unknown asset path's body differs by design (F7) and the diff does not read bodies. Lane W1b read an empty diff at the rehearsal's final tree | firsthand |
@@ -25378,7 +25420,7 @@ Settled by the orchestrator's rulings, so no row above leaves latitude on them:
   `docs/ROADMAP.md:11`. Ruling 202: the cleanup kit is the module `apps/web/test/activity-kit.ts` (Task 21 creates
   it, Task 24 extends it), imported as `@/test/activity-kit`; no splicing. Ruling 203: E9 A4 rows 2 and 13 are
   no-test rows; Task 26 adds 6 chromium cases after ruling 238 (row 9 a no-fix row), `activity.spec.ts` holds 14,
-  the cumulative chromium delta is +124.
+  the cumulative chromium delta is +128.
   Ruling 204: a later body is written against an earlier body's text (Task 17 against 10, 18 against 7, 10 and 11,
   19 against 13, 26 against 6). Ruling 205: `packages/graphql/README.md:274` says worksheets render per request;
   its first sentence, on `CHANGELOG.md:120`, is replaced by ruling 216 (below). Ruling 206: Task 31's final whole-branch
