@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { TOPICS } from '@/lib/learn/topics';
+import { en } from './nav-locators';
 
 /**
  * Request-time coverage (spec 7 "Unvisited routes" row; spec 6.3's last paragraph; spec 10 items 4
@@ -9,21 +10,40 @@ import { TOPICS } from '@/lib/learn/topics';
  * server-log check reads for `Next.js encountered` and `unstable value`, whatever the CSP spec's
  * path lists become.
  *
- * Each case asserts only the status the head gives, never the body: an unknown page answers 200 at
- * the head (ruling 173), and the suite runs with the database unreachable.
+ * Each case pins the status the head gives (an unknown page answers 200 at the head, ruling 173) and
+ * what the body renders, since every page body streams after that 200 (app/[locale]/loading.tsx): a
+ * render that throws shows app/[locale]/error.tsx under the same status, and a request-time error
+ * matches neither server-log pattern. The suite runs with the database unreachable, so the forum
+ * profile and the problem page render the error boundary (the closed-database lines of Known
+ * noise); the share page renders the not-found page and the learn topic renders its page.
  */
 
-const CASES = [
-  { url: '/en/share/nonexistent-code', status: 200 },
-  { url: '/en/forum/user/nonexistent', status: 200 },
-  { url: `/en/learn/${TOPICS[0].slug}`, status: 200 },
-  { url: '/en/problems/nonexistent', status: 200 },
-] as const;
+/** What each case's body shows: the page itself, the not-found page or the locale error boundary. */
+type Renders = 'page' | 'not-found' | 'error-boundary';
 
-for (const { url, status } of CASES) {
+const CASES: readonly { url: string; status: number; renders: Renders }[] = [
+  { url: '/en/share/nonexistent-code', status: 200, renders: 'not-found' },
+  { url: '/en/forum/user/nonexistent', status: 200, renders: 'error-boundary' },
+  { url: `/en/learn/${TOPICS[0].slug}`, status: 200, renders: 'page' },
+  { url: '/en/problems/nonexistent', status: 200, renders: 'error-boundary' },
+];
+
+for (const { url, status, renders } of CASES) {
   test(`${url} answers ${status}`, async ({ page }) => {
     const response = await page.goto(url);
     if (response === null) throw new Error(`${url}: page.goto returned no response`);
     expect(response.status()).toBe(status);
+    const boundaries = page.getByTestId('locale-error-boundary').visible();
+    await expect(boundaries).toHaveCount(renders === 'error-boundary' ? 1 : 0);
+    if (renders === 'page') {
+      await expect(
+        page.getByRole('heading', { level: 1, name: TOPICS[0].topic, exact: true }),
+      ).toBeVisible();
+    }
+    if (renders === 'not-found') {
+      await expect(
+        page.getByRole('heading', { level: 2, name: en.error.notFound.title, exact: true }),
+      ).toBeVisible();
+    }
   });
 }
