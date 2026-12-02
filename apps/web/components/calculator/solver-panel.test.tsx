@@ -497,6 +497,20 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     await user.click(screen.getByRole('button', { name: 'Show Steps' }));
   }
 
+  /**
+   * The answer slot's TeX, waited for. The seal and the slot's MathRenderer commit together, but
+   * MathRenderer writes KaTeX's output (with the MathML annotation that carries the TeX) in an
+   * effect, after its dynamic import of katex resolves, so a wait on the seal does not cover it.
+   */
+  async function answerTex(): Promise<string> {
+    const slot = screen.getByRole('region', { name: 'Final answer' });
+    return waitFor(() => {
+      const tex = slot.querySelector('annotation')?.textContent;
+      if (!tex) throw new Error('the answer slot holds no typeset TeX yet');
+      return tex;
+    });
+  }
+
   it('refutes an all-reals claim for the cubic: no verified answer, Refuted, no copy', async () => {
     await solve('x^3 - 3*x^2 + 2*x = 0', { kind: 'allReals' });
     await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
@@ -642,9 +656,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     );
     // P15: the complete-complex label is shown beside the seal.
     expect(screen.getByText('All solutions, complex included')).toBeInTheDocument();
-    const slot = screen.getByRole('region', { name: 'Final answer' });
-    const tex = slot.querySelector('annotation')?.textContent ?? '';
-    expect(tex).toContain(String.raw`x = 1i \;,\quad x = -1i`);
+    expect(await answerTex()).toContain(String.raw`x = 1i \;,\quad x = -1i`);
   });
 
   it('shows no derivation step of a refuted answer (WL-2, ruling 45 a, P7)', async () => {
@@ -684,6 +696,9 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     // No step to expand or collapse, so no toggle (RW-1).
     expect(screen.queryByRole('button', { name: /^(Expand|Collapse) all steps$/ })).toBeNull();
     const details = document.querySelector('details');
+    // Wait for the receipt's struck-through output to be typeset, so the reads below are not
+    // vacuous: every MathRenderer of this commit writes its TeX on the same katex promise.
+    await waitFor(() => expect(details?.querySelector('annotation')).not.toBeNull());
     const outside = [...document.querySelectorAll('*')].filter(
       (el) =>
         details?.contains(el) !== true &&
@@ -708,7 +723,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     });
     await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
     const slot = screen.getByRole('region', { name: 'Final answer' });
-    const tex = slot.querySelector('annotation')?.textContent ?? '';
+    const tex = await answerTex();
     expect(tex).toContain(String.raw`\times 10^{99}`);
     expect(tex).not.toMatch(/\de[+-]?\d/);
     expect(slot.textContent).not.toMatch(/\de[+-]?\d/);
@@ -719,10 +734,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     await waitFor(() =>
       expect(screen.getByRole('status', { name: /Checked/ })).toBeInTheDocument(),
     );
-    const tex =
-      screen.getByRole('region', { name: 'Final answer' }).querySelector('annotation')
-        ?.textContent ?? '';
-    expect(tex).toContain(String.raw`x = 1 \times 10^{100}`);
+    expect(await answerTex()).toContain(String.raw`x = 1 \times 10^{100}`);
   });
 
   it('joins the live-region verdict and sentence with the localized separator (WL-6)', async () => {
