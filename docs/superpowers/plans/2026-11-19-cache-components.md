@@ -1684,7 +1684,7 @@ and no task edits them. Task 1's Step 2 corrects the other two, from the diffs i
   unexpected or flaky test or a top-level error. Every whole-suite and one-spec run prints its exit after it:
   `; echo "e2e-run exit $?"` after a plain run, `; echo "e2e-run exit ${PIPESTATUS[0]}"` after a run piped to
   `tee` (section B, Gates; ruling 259 (e)); a green run reads `e2e-run exit 0`.
-- (The scripts on disk are the record where a copy printed in Task 1's body differs: after the review of Task 1 the kit's comments say what Playwright does (`ok` false when any project fails, naming none) and `dev-check.sh`'s comments give its real waits, below; every command is the body's, and the body's diffs and its `dev-check.sh` keep the earlier comment lines.)
+- (The scripts on disk are the record where a copy printed in Task 1's body differs: after the review of Task 1 the kit's comments say what Playwright does (`ok` false when any project fails, naming none); every command is the body's, the seven files the body prints whole equal the scripts on disk, and only its two diffs (`e2e-run.sh`, `e2e-fails.mjs`) keep the earlier comment line `ok is the first project's only`.)
 - `e2e-fails.mjs`: the same walk over every project, a diff printed with both sides (the reference's `-` lines and
   the received `+` lines), and exit 1 when a test is unexpected or flaky, when the report's stats count one the
   walk did not find, or when the report holds an error.
@@ -6743,7 +6743,7 @@ git status --short
 - [ ] **Step 2: The kit: the two corrected scripts, the seven new ones, and their failure paths.**
 
   The kit's `e2e-run.sh` and `e2e-fails.mjs` read a spec's `ok`, whose merged entry names no project and shows
-  the first project's error only (the Consumes cites), so a failure in Firefox or WebKit was not listed, and `e2e-run.sh` exited 0
+  the first project's error only (the Consumes cites), so a failure in Firefox or WebKit was listed with no project and no message (the old `e2e-fails.mjs` prints `1 failing` and exits 0 on the red below, ruling 295), and `e2e-run.sh` exited 0
   whatever Playwright returned (rulings 229 and 240). Copy both first:
 
 ```bash
@@ -9483,7 +9483,7 @@ cat .claude/run/2026-11-16/logs/gates/cc-t03/summary.txt
     `mobile expected 6 unexpected 0 flaky 0 skipped 0 duration <s>s` (+0: the mobile projects run `mobile.spec` only,
     `playwright.config.ts:88` and `:94` at `a363840`, `:94` and `:100` after Task 1), then `e2e-run exit 0` (lane
     O2). Lane Z2's run at the base read the same total with 4 unexpected (the four cases named
-    above the steps); lane F1a's run with both fixes and Task 4's spec read Task 1's count + 106 + 4 (+ 110 + 4 since the M0 close, ruling 490) with 0
+    above the steps); lane F1a's run with both fixes and Task 4's spec read Task 1's count + 106 + 4 (Task 1's count + 110 + 4 since the M0 close, ruling 490) with 0
     unexpected. If the only unexpected case is
     `e2e/line-performance.spec.ts:178` (section B, Known noise), run the one-worker keystroke gate on this tree after
     the block. The block's gate has rebuilt `.next` under another environment than the kit's (its turbo build), so
@@ -9833,7 +9833,7 @@ cat .claude/run/2026-11-16/logs/gates/cc-t04/summary.txt
   - `e2e-run.sh`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
     `chromium expected <Task 3's cc-t03-e2e expected + 4> unexpected 0 flaky 0 skipped 2 duration <s>s`,
     `mobile expected 6 unexpected 0 flaky 0 skipped 0 duration <s>s` (+0), then `e2e-run exit 0` (lane O2). Lane F1a's whole-suite run in clone z, with
-    Task 3's two fixes, its spec and this spec, read `chromium exit 0`, `mobile exit 0` and Task 1's count + 106 + 4 (+ 110 + 4 since the M0 close, ruling 490)
+    Task 3's two fixes, its spec and this spec, read `chromium exit 0`, `mobile exit 0` and Task 1's count + 106 + 4 (Task 1's count + 110 + 4 since the M0 close, ruling 490)
     with `unexpected 0`; lane Z2's run without the fixes read the same total with Task 3's four base cases unexpected,
     which Task 3 now fixes before its spec lands. If the only
     unexpected case is `e2e/line-performance.spec.ts:178` (section B, Known noise), run the one-worker keystroke gate
@@ -24624,7 +24624,7 @@ baseline `cc-t01-e2e`, + 128: Task 3's 110, Task 4's 4, Task 18's 2, Tasks 21 to
 `mobile expected 6 unexpected 0 flaky 0 skipped 0 ...`, `e2e-run exit 0` (the kit exits nonzero on any unexpected
 case of any project, ruling 229). Inside it: `e2e/activity.spec.ts` with its 14 cases (rulings 203 and 238),
 `csp.spec.ts` (110 cases), `request-time.spec.ts` (4), `offline.spec.ts`. Lane M read this shape on the final tree
-three times: `chromium expected 542 unexpected 0 flaky 0 skipped 2` twice (Task 1's 418 + 124 with the rehearsal's 106 CSP cases; the committed tree reads 418 + 128 = 546), and once
+three times: `chromium expected 542 unexpected 0 flaky 0 skipped 2` twice (Task 1's 418 + 124 with the rehearsal's 106 CSP cases; with the committed 110 the same shape gives 418 + 128 = 546), and once
 `expected 541 unexpected 1` with the one case `line-performance.spec.ts:178` (section B, Known noise: green only when
 it is the only unexpected case and Step 4's one-worker run is green). Then
 `node .claude/run/2026-11-16/bin/e2e-fails.mjs .claude/run/2026-11-16/e2e/cc-t30-e2e/chromium.json` prints `0 failing`.
