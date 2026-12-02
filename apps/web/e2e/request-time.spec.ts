@@ -3,9 +3,11 @@ import { TOPICS } from '@/lib/learn/topics';
 
 /**
  * Request-time coverage (spec 7 "Unvisited routes" row; spec 6.3's last paragraph; spec 10 items 4
- * and 12). No other spec loads these four routes, and each reads the session, the database or both
- * during its request render. Loading them in every suite run puts their render in that run's
- * server log, which the server-log check reads for `Next.js encountered` and `unstable value`.
+ * and 12). Each of these four routes reads the session, the database or both during its request
+ * render. `e2e/csp.spec.ts` loads the same four URLs but asserts no status; this spec pins the
+ * status each one answers and keeps all four in every suite run's server log, which the
+ * server-log check reads for `Next.js encountered` and `unstable value`, whatever the CSP spec's
+ * path lists become.
  *
  * Each case asserts only the status the head gives, never the body: an unknown page answers 200 at
  * the head (ruling 173), and the suite runs with the database unreachable.
