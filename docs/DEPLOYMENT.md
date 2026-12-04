@@ -228,7 +228,7 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 6 jobs on every push to `main`
 | Job | What It Does | Timeout |
 |-----|-------------|---------|
 | **Lint** | `pnpm exec biome ci --error-on-warnings --reporter=github .` -- one Biome run that lints and format-checks every file in the repository; any warning fails it; then `pnpm exec turbo boundaries` (a `lib` package must not depend on an `app` package) | 10 min |
-| **Typecheck** | `pnpm turbo run typecheck typecheck:root` -- TypeScript 7 native (the Go-based compiler, `7.2.0-dev` line) gates **all 10 code packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
+| **Typecheck** | `pnpm turbo run typecheck typecheck:root` -- TypeScript 7 native (the Go-based compiler; the `7.2.0-dev` line today) has gated **all 10 code packages** since 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
 | **Build** | `pnpm turbo run build` (requires `AUTH_SECRET` env var) | 20 min |
 | **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run //#coverage`, which runs every Vitest project from the root and enforces the per-package coverage thresholds in the root `vitest.config.ts` | 15 min |
 | **Browser smoke** | Builds the web app and runs `e2e/smoke.spec.ts` in Chromium against it, with dummy service variables (nothing reaches a real service) | 30 min |
