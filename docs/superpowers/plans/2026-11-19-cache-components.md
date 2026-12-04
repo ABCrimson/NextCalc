@@ -554,7 +554,7 @@ Under K2's fallback the server-log check does not see a missing `io()` (ruling 2
 encountered" line the check counts is printed only by a runtime prefetch render: the embedded one, which the option
 switches off, or a runtime-prefetch request, which no request of the probe made and no request this app makes asks
 for (a document request, a link's prefetch, a client navigation: R63; spec 6.3 and section 5's table as amended,
-ruling 260 (d)) (`N:server/app-render/app-render.js` `:594-621`, `:1046-1050`).
+ruling 260 (d)) (`N:server/app-render/app-render.js` `:595-622`, `:1047-1051`).
 The rehearsal removed `await io();` at E4's site 3 (`learn/[topic]/page.tsx`) and planted a clock read below
 `await cookies()` in a page: with the option at its default both printed their line on the document request (the
 clock also on a client navigation); with it off every server-log check read 0, a link prefetch printed nothing in
@@ -8051,7 +8051,7 @@ git show --stat --oneline HEAD
 - The count `warning "is no longer needed"` also matches `N:server/config.js:213-215` (the deprecated
   `experimental.instrumentationHook`, `experimental.after` and `experimental.rootParams` options); the app's
   `next.config.ts` sets none of them at the base (`git grep` finds only `useCache` at `:59`), so the count reads the
-  `useCache` warning of `:1116` only.
+  `useCache` warning of `:1146` only.
 - The scripts are git-ignored (`.git/info/exclude:18`); a scratch label such as `cc-t01-red` lives under
   `.claude/run/2026-11-16/e2e/` and is never committed. `dev-check.sh` keeps the started server's Windows process
   id in `.claude/run/2026-11-16/logs/dev-check.winpid` until its `stop` ends that server, and the saved
@@ -22637,11 +22637,11 @@ API truth (section B), read in the installed Next docs on 2026-11-19:
 `apps/web/node_modules/next/dist/docs/app/guides/preserving-ui-state.md:19` ("Next.js preserves up to 3
 routes"), `:35` ("When React state should reset on hide, update it in a `useLayoutEffect` cleanup"), `:111` ("To reset
 the open/closed state on hide, use a `useLayoutEffect` cleanup as in the dropdown example"), `:113` ("For controlled
-dialogs rendered through a portal, reset the open state in the component that owns it"), `:216-234` (the stale status
+dialogs rendered through a portal, reset the open state in the component that owns it"), `:216-260` (the stale status
 message reset in a `useLayoutEffect` cleanup, gated by a flag the submit sets), `:262` (the same approach applies to
 `useActionState`). A `useActionState` result cannot be set from outside the hook, so every fix below keeps the
 action's state and gates its display on a flag that the dispatch sets and the layout-effect cleanup clears (the
-guide's `shouldReset` pattern at `:216-234`), or closes a dialog in the cleanup of the component that owns its open
+guide's `shouldReset` pattern at `:216-260`), or closes a dialog in the cleanup of the component that owns its open
 state (`:111-113`).
 
 - [ ] **Step 1: Tests first: the four A4 browser tests and the two Vitest cases (red).**
@@ -23134,7 +23134,7 @@ the mutation is in the spec file, not in the product; lane O9 noted 0 and 0 with
 
   Each fix follows the installed guide: an open dialog closes in a `useLayoutEffect` cleanup in the component that
   owns its open state (`preserving-ui-state.md:111-113`); an action result is shown only while a flag set by the
-  dispatch is true, and the cleanup clears it (`:216-236`). What may survive (E9's column, ruling 192) is left alone.
+  dispatch is true, and the cleanup clears it (`:216-260`). What may survive (E9's column, ruling 192) is left alone.
   After each row, run that row's case (the `-g` title or the Vitest file) and see it green before the next row. A
   browser row's case runs on a build of the edited tree: `bash .claude/run/2026-11-16/bin/build-check.sh
   cc-t26-rowN-build` (`web build exit 0`), then `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh
@@ -23503,7 +23503,7 @@ git status --short
   and `null` by default, so Task 6's case renders signed out as Task 6 wrote it, and the A4 case sets the owner ADMIN
   in its own `beforeEach` and clears it in `afterEach`.
 - A `useActionState` result cannot be set from outside the hook; the fixes keep it and gate its display (the guide's
-  flag pattern, `preserving-ui-state.md:216-234`). Activity re-runs effects on show, so an effect that copies a result
+  flag pattern, `preserving-ui-state.md:216-260`). Activity re-runs effects on show, so an effect that copies a result
   into state would show it again; gating the display on the flag covers that.
 - Row 9 (`drill-mode.tsx`) is a no-fix row (ruling 238): the practice page chooses the drill from its search
   parameters (`practice/page.tsx` reads `useSearchParams()` and `searchParams.get('mode') === 'drill'`), so the drill
@@ -23519,8 +23519,8 @@ git status --short
   "Encountered two children with the same key"), and the reconciler then never deletes the older edit dialog, whose
   open portal stays in the document with React's hide style and blocks the reopened one (rehearsal log F2-row10,
   probe B).
-- Strict Mode in development runs each layout effect's cleanup once at mount; every flag starts false and a dispatch
-  sets it, and the dialogs start closed, so that extra cleanup changes nothing visible.
+- Strict Mode in development runs each layout effect's cleanup once at mount and again on show (guide :295);
+  flags start false, a dispatch sets and hide clears them, dialogs start closed: nothing visible changes.
 - K4: a page the guide's remedies cannot fix is reported with the remedies tried; the controller applies
   `useRouter().bfcacheId` as a key (`preserving-ui-state.md:21`), and past three such pages stops and reports to the
   owner.
