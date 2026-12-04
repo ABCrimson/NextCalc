@@ -457,7 +457,7 @@ test.describe('S2 foundation (spec 6.2)', () => {
       const hairlines = {
         card: main.locator('div.group.border').first(),
         badge: main.locator('div.group.border p.rounded-full.border').first(),
-        tips: main.locator('section[aria-labelledby="tips-heading"] div.border').first(),
+        tips: main.locator('section[aria-labelledby="solver-tips-heading"] div.border').first(),
       };
       for (const [name, element] of Object.entries(hairlines)) {
         expect(await computed(element, 'borderTopColor'), name).toBe(rule);

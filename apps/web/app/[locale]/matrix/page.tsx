@@ -104,9 +104,9 @@ export default async function MatrixPage() {
         </section>
 
         {/* Example Usage section */}
-        <section className="mt-12" aria-labelledby="examples-heading">
+        <section className="mt-12" aria-labelledby="matrix-examples-heading">
           <h2
-            id="examples-heading"
+            id="matrix-examples-heading"
             className="text-2xl font-semibold mb-6 font-serif text-foreground"
           >
             {t('exampleUsage')}

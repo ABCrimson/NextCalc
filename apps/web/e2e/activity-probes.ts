@@ -190,3 +190,14 @@ export async function framesInOneSecond(page: Page): Promise<number> {
   await page.waitForTimeout(1_000);
   return (await count()) - before;
 }
+
+/** Every id value that more than one element of the document carries, with its count (zz-spike5.spec.ts:45-51, no limit). */
+export async function duplicateIds(page: Page): Promise<Array<[string, number]>> {
+  return page.evaluate(() => {
+    const counts = new Map<string, number>();
+    for (const element of Array.from(document.querySelectorAll('[id]'))) {
+      counts.set(element.id, (counts.get(element.id) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).filter(([, count]) => count > 1);
+  });
+}

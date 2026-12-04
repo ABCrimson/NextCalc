@@ -456,13 +456,17 @@ export default function ChaosTheoryPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label id="iterations-label" htmlFor="iterations" className="text-foreground">
+                    <Label
+                      id="chaos-iterations-label"
+                      htmlFor="chaos-iterations"
+                      className="text-foreground"
+                    >
                       {t('iterations')}:{' '}
                       <span className="text-sky-700 dark:text-sky-400 font-mono">{iterations}</span>
                     </Label>
                     <Slider
-                      id="iterations"
-                      aria-labelledby="iterations-label"
+                      id="chaos-iterations"
+                      aria-labelledby="chaos-iterations-label"
                       min={10}
                       max={500}
                       step={10}

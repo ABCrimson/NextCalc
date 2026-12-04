@@ -257,8 +257,11 @@ export default async function UnitsPage() {
         </section>
 
         {/* Example conversions */}
-        <section className="mt-14 space-y-4" aria-labelledby="examples-heading">
-          <h2 id="examples-heading" className="text-2xl font-semibold font-serif text-foreground">
+        <section className="mt-14 space-y-4" aria-labelledby="units-examples-heading">
+          <h2
+            id="units-examples-heading"
+            className="text-2xl font-semibold font-serif text-foreground"
+          >
             {t('exampleConversions')}
           </h2>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -277,9 +280,9 @@ export default async function UnitsPage() {
         </section>
 
         {/* Features */}
-        <section className="mt-14" aria-labelledby="features-heading">
+        <section className="mt-14" aria-labelledby="units-features-heading">
           <h2
-            id="features-heading"
+            id="units-features-heading"
             className="text-2xl font-semibold mb-6 font-serif text-foreground"
           >
             {t('featuresTitle')}

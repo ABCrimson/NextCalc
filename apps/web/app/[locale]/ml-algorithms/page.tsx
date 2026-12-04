@@ -356,14 +356,14 @@ export default function MLAlgorithmsPage() {
                 <CardContent className="space-y-6">
                   {/* Sequence Length */}
                   <div className="space-y-2">
-                    <Label id="seq-length-label" htmlFor="seq-length">
+                    <Label id="seq-length-label" htmlFor="ml-algorithms-seq-length">
                       {t('seqLength')}:{' '}
                       <span className="text-purple-700 dark:text-purple-400 font-mono">
                         {seqLength}
                       </span>
                     </Label>
                     <Slider
-                      id="seq-length"
+                      id="ml-algorithms-seq-length"
                       aria-labelledby="seq-length-label"
                       min={4}
                       max={32}
@@ -378,14 +378,14 @@ export default function MLAlgorithmsPage() {
 
                   {/* Number of Heads */}
                   <div className="space-y-2">
-                    <Label id="num-heads-label" htmlFor="num-heads">
+                    <Label id="num-heads-label" htmlFor="ml-algorithms-num-heads">
                       {t('numHeads')}:{' '}
                       <span className="text-purple-700 dark:text-purple-400 font-mono">
                         {numHeads}
                       </span>
                     </Label>
                     <Slider
-                      id="num-heads"
+                      id="ml-algorithms-num-heads"
                       aria-labelledby="num-heads-label"
                       min={1}
                       max={8}

@@ -294,9 +294,9 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
         </section>
 
         {/* Example calculations */}
-        <section className="mt-14" aria-labelledby="examples-heading">
+        <section className="mt-14" aria-labelledby="complex-examples-heading">
           <h2
-            id="examples-heading"
+            id="complex-examples-heading"
             className="text-2xl font-semibold mb-6 text-foreground font-serif"
           >
             {t('exampleCalcs')}
@@ -370,8 +370,11 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
         </section>
 
         {/* Tips section */}
-        <section className="mt-14" aria-labelledby="tips-heading">
-          <h2 id="tips-heading" className="text-2xl font-semibold mb-6 text-foreground font-serif">
+        <section className="mt-14" aria-labelledby="complex-tips-heading">
+          <h2
+            id="complex-tips-heading"
+            className="text-2xl font-semibold mb-6 text-foreground font-serif"
+          >
             {t('tips')}
           </h2>
           <div

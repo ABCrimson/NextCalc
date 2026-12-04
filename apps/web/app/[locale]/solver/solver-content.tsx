@@ -229,9 +229,9 @@ export function SolverPageContent() {
         {/* ---------------------------------------------------------------- */}
         {/* Example equations                                                 */}
         {/* ---------------------------------------------------------------- */}
-        <section className="mt-14" aria-labelledby="examples-heading">
+        <section className="mt-14" aria-labelledby="solver-examples-heading">
           <m.h2
-            id="examples-heading"
+            id="solver-examples-heading"
             className="text-2xl font-semibold mb-6 font-serif text-foreground"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}
@@ -289,9 +289,9 @@ export function SolverPageContent() {
         {/* ---------------------------------------------------------------- */}
         {/* Tips                                                              */}
         {/* ---------------------------------------------------------------- */}
-        <section className="mt-14" aria-labelledby="tips-heading">
+        <section className="mt-14" aria-labelledby="solver-tips-heading">
           <m.h2
-            id="tips-heading"
+            id="solver-tips-heading"
             className="text-2xl font-semibold mb-6 font-serif text-foreground"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}

@@ -856,14 +856,14 @@ export function PageRankExplorer({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label id="iterations-label" htmlFor="iterations">
+                  <Label id="pagerank-iterations-label" htmlFor="pagerank-iterations">
                     Iterations
                   </Label>
                   <span className="text-sm font-mono text-muted-foreground">{iterations}</span>
                 </div>
                 <Slider
-                  id="iterations"
-                  aria-labelledby="iterations-label"
+                  id="pagerank-iterations"
+                  aria-labelledby="pagerank-iterations-label"
                   min={5}
                   max={50}
                   step={5}

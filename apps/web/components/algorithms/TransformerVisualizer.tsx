@@ -947,7 +947,7 @@ export function TransformerVisualizer({
               {/* Number of Heads */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="num-heads" className="text-sm">
+                  <Label htmlFor="transformers-num-heads" className="text-sm">
                     {t('config.heads')}
                   </Label>
                   <span className="text-sm font-mono text-muted-foreground shrink-0">
@@ -955,7 +955,7 @@ export function TransformerVisualizer({
                   </span>
                 </div>
                 <Slider
-                  id="num-heads"
+                  id="transformers-num-heads"
                   min={1}
                   max={16}
                   step={1}
@@ -997,7 +997,7 @@ export function TransformerVisualizer({
               {/* Sequence Length */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="seq-length" className="text-sm">
+                  <Label htmlFor="transformers-seq-length" className="text-sm">
                     {t('config.sequenceLength')}
                   </Label>
                   <span className="text-sm font-mono text-muted-foreground shrink-0">
@@ -1005,7 +1005,7 @@ export function TransformerVisualizer({
                   </span>
                 </div>
                 <Slider
-                  id="seq-length"
+                  id="transformers-seq-length"
                   min={4}
                   max={16}
                   step={1}

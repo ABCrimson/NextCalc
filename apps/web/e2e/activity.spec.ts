@@ -3,9 +3,11 @@
  * collects Content-Security-Policy violations and page problems from before its first load
  * and ends with none (K1). Later tasks append their describe blocks below this one.
  */
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import {
   collectPageProblems,
+  duplicateIds,
   frameSnapshot,
   framesInOneSecond,
   globalListeners,
@@ -278,6 +280,40 @@ test.describe('hidden route: /en (A2 batch 4)', () => {
     expect(await slashPrevented(page)).toBe(reference);
     await expect(page.locator('#line-input')).not.toBeFocused();
     expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('line-input');
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('no duplicate id after a navigation chain (spec 6.6 A3)', () => {
+  test('home, /matrix, /solver and home again leave no id value twice in the document', async ({
+    page,
+  }) => {
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+    await page.goto('/en');
+    await expect(page.locator('#main-content')).toBeVisible();
+    await settle(page);
+    // Each hop is a client navigation, so the routes left behind stay mounted and hidden (Activity).
+    await (await toolsMenuItem(page, en.nav.matrix)).click();
+    await page.waitForURL(/[/]en[/]matrix$/);
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.solver)).click();
+    await page.waitForURL(/[/]en[/]solver$/);
+    await settle(page);
+    await page.getByRole('link', { name: en.nav.home, exact: true }).click();
+    await page.waitForURL(/[/]en$/);
+    await settle(page);
+
+    expect(await duplicateIds(page)).toEqual([]);
+    // axe-core 4.14.1-canary.2bd3ec7 marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
+    const axe = await new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze();
+    const flagged = [...axe.violations, ...axe.incomplete]
+      .filter((result) => result.id === 'duplicate-id-aria')
+      .flatMap((result) => result.nodes.map((node) => node.html));
+    expect(flagged).toEqual([]);
+
     expect(await cspViolations(page)).toEqual([]);
     expect(problems.pageErrors).toEqual([]);
     expect(problems.consoleErrors).toEqual([]);
