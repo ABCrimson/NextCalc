@@ -178,7 +178,7 @@ re-reads the file (section B, Process, last bullet) and uses the line given here
   (the merge also runs `toSpec.ok &&= spec.ok;` and still pushes the tests into the first spec entry). The others hold
   at the same lines: `PC:types/types.d.ts` `:84`, `:137`, `:327`, `:1007`, `:1118`, `:3543-3581`, `:3575`, `:5582`,
   `:5780`, `:5797`, `:11310-11321`; `PW:lib/program.js:62-63`; `PW:lib/matchers/expect.js:11497-11507`.
-- Vitest 5.2.0-beta.1 (`V:` = `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/`)
+- Vitest 5.2.0-beta.1 (`V:` = `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/`)
   and `@vitest/spy` 5.2.0-beta.1: `V:dist/index.d.ts` `:809` (`stubEnv`) is `:811` and `:634` (`hoisted`) is `:636`;
   `chunks/config.d.BpJq6tRA.d.ts:2698` is `V:dist/chunks/config.d.J3crgLwR.d.ts:2820`; `chunks/run.zBhXlcZQ.js:3080-3089`
   is `V:dist/chunks/run.DZNZEVd0.js:3703-3712`; `chunks/index.C7Nn66Gy.js` (`:449-458`, `:1199-1235`, `:1219-1233`) is
@@ -11112,7 +11112,7 @@ git show --stat --format=%h%n%s HEAD
   `sitemap` and `dynamicContentPaths` (`apps/web/app/sitemap.ts:131`, `:129`, tree); `APP_URL`
   (`apps/web/app/[locale]/seo`, tree) and `routing` (`apps/web/i18n/routing`, tree), both already imported by
   `sitemap.test.ts:4` and `:6`; Vitest 5.2.0-beta.1 `vi.stubEnv` and `vi.unstubAllEnvs`
-  (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/index.d.ts:809`:
+  (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/index.d.ts:809`:
   `stubEnv: <T extends string>(name: T, value: T extends "PROD" | "DEV" | "SSR" ? boolean | undefined : string | undefined) => VitestUtils;`,
   and `:817` `unstubAllEnvs: () => VitestUtils;`).
 - Produces:
@@ -13529,7 +13529,7 @@ Expected: before the add, `git status --short` prints exactly ` M apps/web/app/[
   - Node 26.14.0 `path.posix.matchesGlob(path, pattern): boolean` (installed `@types/node` 26.6.11,
     `node_modules/.pnpm/@types+node@26.6.11/node_modules/@types/node/path.d.ts:87`).
   - Vitest 5.2.0-beta.1 `describe.each` over a `ReadonlyArray<T>`
-    (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/chunks/config.d.J3crgLwR.d.ts:2698`,
+    (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/chunks/config.d.J3crgLwR.d.ts:2698`,
     `<T>(cases: ReadonlyArray<T>): EachFunctionReturn<T[]>`), whose title interpolates `$id` and `$task` from an
     object item (`.../vitest/dist/chunks/run.DZNZEVd0.js:3080-3089`, `formatAttribute`).
   - E5 in full: the module's exported shape, the literal bodies, the six rules of Task 13 with `CLOCK`, `RANDOM` and
@@ -15646,7 +15646,7 @@ which this task's edits of those two files are written against; Task 10's lines 
   outside `routing.locales`, `:11-15`); frame-notes decision (b) (ten `setRequestLocale` lines in five modules, six
   test files); spec 6.4, consequences, first bullet; E4's fact that Vitest throws on access to an export a mock
   factory does not define (E4, "Test convention for Tasks 10 and 11"), here as installed in Vitest 5.2.0-beta.1:
-  `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/chunks/index.BU-1VmBk.js:449-458`
+  `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/chunks/index.BU-1VmBk.js:449-458`
   (`resolveFunctionMock` wraps the factory's object in a `Proxy` whose `get` throws
   `[vitest] No "<name>" export is defined on the "<module>" mock. Did you forget to return it from "vi.mock"?` for a
   key the object lacks); from Task 10's body, in `learn/[topic]/page.test.tsx`: the hoisted `auth`, `io` and `order`,
@@ -18512,7 +18512,7 @@ file, the same way `test/renderWithIntl.tsx` adds none. The grounding of its two
 
 - `queueFrames`: Vitest 5.2.0-beta.1's happy-dom environment makes `window` the global object (`populateGlobal` ends with
   `global.window = global`,
-  `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_77f86fedab6be58a4304fcdb54818614/node_modules/vitest/dist/chunks/index.BU-1VmBk.js:1199-1235`),
+  `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/chunks/index.BU-1VmBk.js:1199-1235`),
   and `vi.stubGlobal` defines the value on `globalThis` (`.../dist/chunks/index.notDaLGe.js:7251-7259`), so one stub
   covers both `requestAnimationFrame(...)` and `window.requestAnimationFrame(...)`. `queued(name)` counts only the
   frames whose callback has that function name, for the modules whose own loop sits beside the frames of the real
