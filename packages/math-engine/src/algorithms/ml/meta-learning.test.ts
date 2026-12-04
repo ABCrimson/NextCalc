@@ -497,6 +497,16 @@ describe('Meta-Learning Algorithms', () => {
         { numRuns: 100 },
       );
     });
+
+    it('stays within [-1, 1] when rounding overshoots on near-antiparallel vectors', () => {
+      const a = [-2.8685851953850866e-31, -7.99445258052394e-39];
+      const b = [1.586032930135623e-16, 5.47324238930731e-24];
+
+      const sim = cosineSimilarity(a, b);
+
+      expect(sim).toBeGreaterThanOrEqual(-1);
+      expect(sim).toBeLessThanOrEqual(1);
+    });
   });
 
   describe('Few-Shot Learning Scenarios', () => {

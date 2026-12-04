@@ -459,7 +459,8 @@ function softmax(values: ReadonlyArray<number>): ReadonlyArray<number> {
 }
 
 /**
- * Cosine similarity attention kernel; a zero-norm vector has similarity 0 with everything
+ * Cosine similarity attention kernel; a zero-norm vector has similarity 0 with everything,
+ * and the result is clamped to [-1, 1] so rounding never leaves the range
  */
 export function cosineSimilarity(a: ReadonlyArray<number>, b: ReadonlyArray<number>): number {
   let dotProduct = 0;
@@ -473,5 +474,6 @@ export function cosineSimilarity(a: ReadonlyArray<number>, b: ReadonlyArray<numb
   }
 
   const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom === 0 ? 0 : dotProduct / denom;
+  // Rounding can push parallel vectors a hair past +/-1; clamp to the true range.
+  return denom === 0 ? 0 : Math.min(1, Math.max(-1, dotProduct / denom));
 }
