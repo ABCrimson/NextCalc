@@ -5992,7 +5992,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   opens the shortcuts dialog (row 7) only with focus inside the keypad disclosure (the key scope of the Witness S3
   slice, `components/calculator/shortcuts-modal.tsx`; a body-focused `?` opens nothing), so the test opens the
   disclosure and focuses a key first. A `useActionState` result cannot be set from outside the hook; its reset is a
-  remount key or a display flag cleared in the layout-effect cleanup (the guide's `:223` example resets the form and
+  remount key or a display flag cleared in the layout-effect cleanup (the guide's example at `preserving-ui-state.md:223` resets the form and
   its state). K4: a page the guide's remedies cannot fix is reported with the remedies tried; the controller applies
   `useRouter().bfcacheId` as a key, and past three such pages stops and reports to the owner. Activity keeps at most
   three routes (`preserving-ui-state.md:19`), so each return is the first navigation back. F2 is a behaviour change
@@ -23519,7 +23519,7 @@ git status --short
   "Encountered two children with the same key"), and the reconciler then never deletes the older edit dialog, whose
   open portal stays in the document with React's hide style and blocks the reopened one (rehearsal log F2-row10,
   probe B).
-- Strict Mode in development runs each layout effect's cleanup once at mount and again on show (guide :295);
+- Strict Mode in development runs each layout effect's cleanup once at mount and again on show (`preserving-ui-state.md:295`);
   flags start false, a dispatch sets and hide clears them, dialogs start closed: nothing visible changes.
 - K4: a page the guide's remedies cannot fix is reported with the remedies tried; the controller applies
   `useRouter().bfcacheId` as a key (`preserving-ui-state.md:21`), and past three such pages stops and reports to the
