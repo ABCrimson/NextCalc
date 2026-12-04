@@ -55,7 +55,7 @@ const nextConfig: NextConfig = {
     // `revalidate`, `fetchCache`) remains to block the switch, but
     // `cacheComponents` also turns on instant-navigation validation for every
     // route, so it is its own migration (see the installed
-    // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md).
+    // next/dist/docs/app/guides/migrating-to-cache-components.md).
     useCache: true,
 
     // Optimize package imports (expanded for better bundle size)

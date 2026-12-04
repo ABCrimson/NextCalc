@@ -8,7 +8,7 @@
  * The `register()` export is called once per server instance, in each
  * runtime (Node.js and Edge) that Next.js starts.
  *
- * @see node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/instrumentation.md
+ * @see node_modules/next/dist/docs/app/api-reference/file-conventions/instrumentation.md
  */
 
 import * as Sentry from '@sentry/nextjs';
@@ -87,7 +87,7 @@ export async function register() {
 
   if (process.env['NEXT_RUNTIME'] === 'edge') {
     // ---------------------------------------------------------------
-    // Edge runtime instrumentation (proxy, Edge routes)
+    // Edge runtime instrumentation (Edge routes; proxy runs on Node.js)
     // ---------------------------------------------------------------
     const edgeDsn = sentryDsn();
     if (edgeDsn) {

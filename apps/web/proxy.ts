@@ -11,8 +11,8 @@
  * Proxy runs on the Node.js runtime. It uses the config-only NextAuth setup
  * (no database adapter), so a request never opens a database connection here.
  *
- * @see node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md
- * @see node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md
+ * @see node_modules/next/dist/docs/app/api-reference/file-conventions/proxy.md
+ * @see node_modules/next/dist/docs/app/guides/content-security-policy.md
  * @see https://authjs.dev/getting-started/session-management/protecting
  */
 

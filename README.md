@@ -3,7 +3,7 @@
 </div>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Next.js-16.5-000?logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/Next.js-16.6-000?logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=white" alt="React" />
   <img src="https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/github/actions/workflow/status/ABCrimson/NextCalc/ci.yml?branch=main&label=CI&logo=github" alt="CI" />
@@ -18,14 +18,14 @@
 > [!NOTE]
 > **Current release: v1.5.2** — forum SSR now executes GraphQL in-process (no more "Post not found" streams), the admin profile renders its Architect tier, and the forum background became a compositor-only OKLCH aurora — on top of v1.5.1's hotfixes (avatars, comment upvotes, comment posting, Lorenz particles, ODE auto-fit, PDE 3D colormap) and the 2026-07 evergreen sweep. Full detail in [CHANGELOG.md](CHANGELOG.md).
 
-> **Evergreen bump (2026-11-16, re-pinned 2026-12-01 and 2026-12-04, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps, which put **all 10 code packages** on the TypeScript 7 native compiler; the 7.2-dev line gates them today) — Next.js 16.5 release candidate (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 15 alpha, Vitest 5.2 beta, fast-check 5 beta, Biome 2.6, pnpm 12.26, Node 26.14.0 for CI and the Workers (every 27 alpha and the 28 nightly crash `next start`). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
+> **Evergreen bump (2026-11-16, re-pinned 2026-12-01 and 2026-12-04, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps, which put **all 10 code packages** on the TypeScript 7 native compiler; the 7.2-dev line gates them today) — Next.js 16.6 canary (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 15 alpha, Vitest 5.2 beta, fast-check 5 beta, Biome 2.6, pnpm 12.26, Node 26.14.0 for CI and the Workers (every 27 alpha and the 28 nightly crash `next start`). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
 
 <details>
 <summary><strong>Highlights</strong></summary>
 
 | Category | Improvements |
 |:---------|:-------------|
-| **Dependencies** | Next.js 16.5 rc, React 19.3 canary, TypeScript 7.2-dev native (all 10 code packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11, Vitest 5.2 beta, Wrangler 4.x, pnpm 12 |
+| **Dependencies** | Next.js 16.6 canary, React 19.3 canary, TypeScript 7.2-dev native (all 10 code packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11, Vitest 5.2 beta, Wrangler 4.x, pnpm 12 |
 | **Newest idioms** | TSL-compute Lorenz particles, GTAO SSAO, next-intl `useFormatter`, serwist 10, tagged-PDF export (modern-pdf-lib), modern-cmdk command palette |
 | **Lint sweep** | Biome 2.x — 2,222 warnings + 221 infos → 0 warnings (real fixes; only documented, principled overrides) |
 | **CI/CD** | Node 26.14.0, TypeScript 7 native typecheck gates all 10 code packages (single job, no advisory track), gate green |
@@ -140,7 +140,7 @@ graph TB
 | Category | Technology | Version |
 |:---------|:-----------|:--------|
 | Language | TypeScript | 7.2-dev native (all 10 code packages) |
-| Framework | Next.js | 16.5 rc |
+| Framework | Next.js | 16.6 canary |
 | UI Library | React | 19.3 canary |
 | Styling | Tailwind CSS | 4.3 |
 | Components | Radix UI (unified) | 1.8 rc |

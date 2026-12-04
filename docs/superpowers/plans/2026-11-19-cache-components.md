@@ -32,9 +32,9 @@ the wrap-up with the sweep and the closing measurements, and the controller's ex
 
 **Tech Stack (exact pins read on 2026-12-01 at `c1603db` from the root `package.json`, the `pnpm-workspace.yaml`
 catalog, `apps/web/package.json` and `.nvmrc`; they are re-read where they live at execution, never from this
-line; next is the pin of 2026-12-02, after the pin-rc4 bump; pnpm, turbo, @biomejs/biome, next-intl, @sentry/nextjs, @playwright/test, axe-core, @testing-library/user-event, typescript, react and react-dom those of 2026-12-04):** Node 26.14.0 (`.nvmrc`); pnpm 12.26.0 (`packageManager`); turbo 2.11.14-canary.8; @biomejs/biome 2.6.10;
+line; pnpm, turbo, @biomejs/biome, next-intl, @sentry/nextjs, @playwright/test, axe-core, @testing-library/user-event, typescript, react, react-dom and next those of 2026-12-04):** Node 26.14.0 (`.nvmrc`); pnpm 12.26.0 (`packageManager`); turbo 2.11.14-canary.8; @biomejs/biome 2.6.10;
 TypeScript 7.2.0-dev.20261204.2 (catalog); react and react-dom 19.3.0-canary-f0e50bd4-20261204 (catalog); vitest
-and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.5.0-rc.4; next-intl 4.16.3 (it links
+and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.6.0-canary.2; next-intl 4.16.3 (it links
 use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.23.0; @serwist/next 10.0.0-preview.14; nosecone and
 @nosecone/next 1.17.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
 @playwright/test 1.66.0-alpha-2026-12-04; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core

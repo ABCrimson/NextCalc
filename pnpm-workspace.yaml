@@ -67,6 +67,15 @@ minimumReleaseAgeStrict: true
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-utils@0.61.0"
+  - "@next/env@16.6.0-canary.2"
+  - "@next/swc-darwin-arm64@16.6.0-canary.2"
+  - "@next/swc-darwin-x64@16.6.0-canary.2"
+  - "@next/swc-linux-arm64-gnu@16.6.0-canary.2"
+  - "@next/swc-linux-arm64-musl@16.6.0-canary.2"
+  - "@next/swc-linux-x64-gnu@16.6.0-canary.2"
+  - "@next/swc-linux-x64-musl@16.6.0-canary.2"
+  - "@next/swc-win32-arm64-msvc@16.6.0-canary.2"
+  - "@next/swc-win32-x64-msvc@16.6.0-canary.2"
   - "@playwright/test@1.66.0-alpha-2026-12-04"
   - "@tanstack/react-virtual@3.14.32"
   - "@tanstack/virtual-core@3.19.17"
@@ -79,6 +88,7 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-x64@7.2.0-dev.20261204.2"
   - axe-core@4.14.1-canary.2bd3ec7
   - miniflare@5.20261201.0-beta
+  - next@16.6.0-canary.2
   - playwright-core@1.66.0-alpha-2026-12-04
   - playwright@1.66.0-alpha-2026-12-04
   - react-dom@19.3.0-canary-f0e50bd4-20261204
@@ -111,7 +121,7 @@ overrides:
 # Silence peer-range warnings that strict semver raises for prerelease pins.
 peerDependencyRules:
   allowedVersions:
-    # Prerelease pins (next release candidate / playwright alpha) never satisfy the consumers'
+    # Prerelease pins (next canary / playwright alpha) never satisfy the consumers'
     # plain ">=" peer ranges under strict semver; the majors line up fine.
     next: "16"
     playwright-core: "1"
