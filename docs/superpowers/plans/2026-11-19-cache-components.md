@@ -2813,7 +2813,7 @@ function linkLocaleProps(code: string): RuleHit[] {
       else if (c === '}') depth--;
       else if (c === '>' && depth === 0) break;
     }
-    if (/(?<![\w.-])locale\s*=/.test(code.slice(m.index, end))) {
+    if (/(?<![\w.-])locale\s*=(?!=)/.test(code.slice(m.index, end))) {
       hits.push({ index: m.index, text: '<Link locale=' });
     }
   }
@@ -2970,7 +2970,7 @@ language switch's final code (E4) on one line, with the query string and the has
       hit: 'router.replace(pathname, { locale: newLocale });',
       clean:
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the text under test is source code
-        'const target = getPathname({ href: pathname, locale: newLocale }); window.location.assign(`${target}${window.location.search}${window.location.hash}`);',
+        'const target = getPathname({ href: pathname, locale: newLocale }); window.location.assign(`${target}${window.location.search}${window.location.hash}`); router.push(`/${locale}/forum`);',
     },
     allow: [
       {
@@ -2991,7 +2991,7 @@ language switch's final code (E4) on one line, with the query string and the has
     find: linkLocaleProps,
     examples: {
       hit: '<Link href="/" locale="de">Deutsch</Link>',
-      clean: '<Link href="/" prefetch={false}>Home</Link>',
+      clean: '<Link href="/" className={locale === cur ? "on" : ""}>Home</Link>',
     },
     allow: [],
   },
@@ -17751,7 +17751,7 @@ function linkLocaleProps(code: string): RuleHit[] {
       else if (c === '}') depth--;
       else if (c === '>' && depth === 0) break;
     }
-    if (/(?<![\w.-])locale\s*=/.test(code.slice(m.index, end))) {
+    if (/(?<![\w.-])locale\s*=(?!=)/.test(code.slice(m.index, end))) {
       hits.push({ index: m.index, text: '<Link locale=' });
     }
   }
@@ -17806,7 +17806,7 @@ function linkLocaleProps(code: string): RuleHit[] {
       hit: 'router.replace(pathname, { locale: newLocale });',
       clean:
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the text under test is source code
-        'const target = getPathname({ href: pathname, locale: newLocale }); window.location.assign(`${target}${window.location.search}${window.location.hash}`);',
+        'const target = getPathname({ href: pathname, locale: newLocale }); window.location.assign(`${target}${window.location.search}${window.location.hash}`); router.push(`/${locale}/forum`);',
     },
     allow: [],
   },
@@ -17820,7 +17820,7 @@ function linkLocaleProps(code: string): RuleHit[] {
     find: () => [],
     examples: {
       hit: '<Link href="/" locale="de">Deutsch</Link>',
-      clean: '<Link href="/" prefetch={false}>Home</Link>',
+      clean: '<Link href="/" className={locale === cur ? "on" : ""}>Home</Link>',
     },
     allow: [],
   },
