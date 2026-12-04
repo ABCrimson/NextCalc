@@ -193,7 +193,7 @@ re-reads the file (section B, Process, last bullet) and uses the line given here
   5.1.1; the task that meets one runs it on the installed build first and reports a difference.
 
 **Cumulative deltas (Task 1's rc.1 baseline, f735f86, to Task 31; rulings 203, 238 and 249; from `baseline.md` as re-recorded at f58c0d28, which already holds Task 3's and Task 4's, web `Test Files` +45 and `Tests` +117, coverage the same, chromium `expected` +14: Task 18 +2, Tasks 21 to 24 +5, Task 25 +1, Task 26 +6):** web `Test Files` +47 and `Tests`
-+123 (from the rc.1 record; Task 3's two fixes add 2 files and 6 tests), coverage the same; the other packages +0; chromium `expected` +128
++123 (from the rc.1 record; Task 3's two fixes add 2 files and 6 tests); from the rc.1 record coverage reads +48 and +130 and graphql +1 and +7 (the @apollo/server lane of 2026-12-04 added 1 file and 7 tests to both); the other packages +0; chromium `expected` +128
 (from the rc.1 record's 418: Task 3 +110, Task 4 +4, Task 18 +2, Tasks 21 to 24 +5, Task 25 +1, Task 26 +6); mobile +0. Task 26 adds one test
 file and two cases: its row 10 case goes into Task 6's `profile-overview.test.tsx` (ruling 204). `e2e/activity.spec.ts`
 holds 14 cases from Task 26 on (2 + 5 + 1 + 6). The rehearsal's final tree read web 385 files and 3461 tests against
