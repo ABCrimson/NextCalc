@@ -56,6 +56,7 @@ test.describe('Practice Mode Page', () => {
         page.getByRole('heading', { level: 1, name: message('practice.drill.title') }),
       ).toBeVisible();
       // KaTeX keeps the TeX source in an <annotation>.
+      // A bare count on purpose: an <annotation> has no box, so a visible-only count reads 0.
       await expect(page.locator('annotation', { hasText: '10x - 2 = 12' })).toHaveCount(1);
     });
 

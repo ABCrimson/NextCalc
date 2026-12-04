@@ -26,7 +26,7 @@ test.describe('per-page density (spec 5.4, acceptance 15)', () => {
   for (const route of ['/matrix', '/stats', '/worksheet']) {
     test(`${route} renders compact rows (28 px)`, async ({ page }) => {
       await page.goto(route);
-      await expect(page.locator(COMPACT_ROOT)).toHaveCount(1);
+      await expect(page.locator(COMPACT_ROOT).visible()).toHaveCount(1);
       expect(await rowHeightIn(page, COMPACT_ROOT)).toBe(28);
       expect(await page.evaluate(() => document.documentElement.hasAttribute('data-density'))).toBe(
         false,
@@ -37,7 +37,7 @@ test.describe('per-page density (spec 5.4, acceptance 15)', () => {
   test('/solver renders comfortable rows (36 px)', async ({ page }) => {
     await page.goto('/solver');
     await expect(page.locator('#main-content')).toBeVisible();
-    await expect(page.locator('[data-density]')).toHaveCount(0);
+    await expect(page.locator('[data-density]').visible()).toHaveCount(0);
     expect(await rowHeightIn(page, '#main-content')).toBe(36);
   });
 
@@ -64,7 +64,7 @@ test.describe('per-page density (spec 5.4, acceptance 15)', () => {
     page,
   }) => {
     await page.goto('/matrix');
-    await expect(page.locator(COMPACT_ROOT)).toHaveCount(1);
+    await expect(page.locator(COMPACT_ROOT).visible()).toHaveCount(1);
     await page.evaluate(() => document.documentElement.setAttribute('data-nav-marker', 'kept'));
     // The palette's keydown listener attaches on hydration, and the shortcut toggles it:
     // press again only while the dialog is still closed.
@@ -80,7 +80,7 @@ test.describe('per-page density (spec 5.4, acceptance 15)', () => {
     expect(
       await page.evaluate(() => document.documentElement.getAttribute('data-nav-marker')),
     ).toBe('kept');
-    await expect(page.locator('[data-density]')).toHaveCount(0);
+    await expect(page.locator('[data-density]').visible()).toHaveCount(0);
     const density = await page.evaluate(() =>
       getComputedStyle(document.querySelector('#main-content') ?? document.body)
         .getPropertyValue('--density')

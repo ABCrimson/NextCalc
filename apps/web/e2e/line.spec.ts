@@ -125,7 +125,7 @@ test.describe('the Line on home (spec 6.3)', () => {
     await expect(error).toHaveAttribute('data-error-code', 'decimal-comma');
     // hint = the input with that comma replaced by a point (spec:1052 step 8).
     await expect(error).toContainText(lineText('errors.decimal-comma', { hint: '1.5' }));
-    await expect(page.locator('[data-testid="line-views"] li')).toHaveCount(0);
+    await expect(page.locator('[data-testid="line-views"] li').visible()).toHaveCount(0);
   });
 
   test('E6: `/` from the page body focuses the Line', async ({ page }) => {

@@ -40,6 +40,7 @@ async function expectRendered(page: Page, locale: Locale, errors: readonly Error
     }
     return true;
   });
+  // A bare count on purpose: each case starts with page.goto, so no hidden route exists.
   await expect(page.getByTestId('locale-error-boundary')).toHaveCount(0);
   await expect(
     page.getByRole('heading', { name: localeMessage(locale, 'error.title'), exact: true }),

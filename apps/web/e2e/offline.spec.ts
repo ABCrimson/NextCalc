@@ -13,6 +13,7 @@ test.describe('Offline Fallback Page', () => {
 
   test('renders inside the layout landmark without a main of its own', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 10000 });
+    // A bare count on purpose: <main> belongs to the frame, outside the Activity boundary.
     await expect(page.locator('main')).toHaveCount(1);
   });
 
