@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { io } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { localeFromParams } from '@/app/[locale]/locale-params';
 import { auth } from '@/auth';
@@ -29,6 +30,8 @@ export async function generateMetadata({
  */
 export default async function NewPostPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await localeFromParams(params);
+  // Request time from here: the session (auth() may mint a CSRF token).
+  await io();
   const session = await auth();
   if (!session?.user) {
     redirect({

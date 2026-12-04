@@ -1,8 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { auth } = vi.hoisted(() => ({ auth: vi.fn() }));
+const { auth, io, order } = vi.hoisted(() => {
+  const order: string[] = [];
+  return {
+    auth: vi.fn(),
+    io: vi.fn(async () => {
+      order.push('io');
+    }),
+    order,
+  };
+});
 
 vi.mock('@/auth', () => ({ auth }));
+vi.mock('next/cache', () => ({ io }));
 vi.mock('./new-post-client', () => ({ NewPostClient: () => null }));
 
 import { redirect } from '@/i18n/navigation';
@@ -13,6 +23,7 @@ const params = Promise.resolve({ locale: 'de' });
 beforeEach(() => {
   vi.mocked(redirect).mockClear();
   auth.mockReset();
+  order.length = 0;
 });
 
 describe('new forum post page', () => {
@@ -29,5 +40,14 @@ describe('new forum post page', () => {
     auth.mockResolvedValue({ user: { id: 'u1' } });
     await NewPostPage({ params });
     expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('awaits io() before the session read', async () => {
+    auth.mockImplementation(async () => {
+      order.push('auth');
+      return null;
+    });
+    await NewPostPage({ params });
+    expect(order.slice(0, 2)).toEqual(['io', 'auth']);
   });
 });

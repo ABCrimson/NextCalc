@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { io } from 'next/cache';
 import { auth } from '@/auth';
 import { listWorksheets } from '@/lib/worksheets/list-worksheets';
 import { type WorksheetSummary, WorksheetsPageClient } from './worksheets-page-client';
@@ -17,6 +18,8 @@ export const metadata: Metadata = {
  * eliminating the client-side fetch waterfall.
  */
 export default async function WorksheetsPage() {
+  // Request time from here: the session and the worksheet list.
+  await io();
   const session = await auth();
   const userId = session?.user?.id;
 

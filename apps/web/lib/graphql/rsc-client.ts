@@ -31,12 +31,15 @@ import {
 } from '@apollo/client-integration-nextjs';
 import { prisma } from '@nextcalc/database';
 import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/graphql/server';
+import { io } from 'next/cache';
 import { auth } from '@/auth';
 import { loadSessionUser } from './session-user';
 
 export const { getClient, query, PreloadQuery } = registerApolloClient(async () => {
   // Resolve the NextAuth session once per request-scoped client so resolvers
   // see the signed-in user (cookie-based auth, previously forwarded over HTTP).
+  // Request time from here: the session and the resolvers' database reads.
+  await io();
   const session = await auth();
 
   let user: GraphQLContext['user'] = null;

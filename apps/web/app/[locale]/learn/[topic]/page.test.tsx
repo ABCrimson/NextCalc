@@ -1,24 +1,50 @@
 import { MathTopic } from '@nextcalc/math-engine/knowledge';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { setRequestLocale, getTranslations } = vi.hoisted(() => ({
-  setRequestLocale: vi.fn(),
-  getTranslations: vi.fn(async () => (key: string) => key),
-}));
+const { setRequestLocale, getTranslations, auth, io, order } = vi.hoisted(() => {
+  const order: string[] = [];
+  return {
+    setRequestLocale: vi.fn(),
+    getTranslations: vi.fn(async () => (key: string) => key),
+    auth: vi.fn(async () => {
+      order.push('auth');
+      return null;
+    }),
+    io: vi.fn(async () => {
+      order.push('io');
+    }),
+    order,
+  };
+});
 
 vi.mock('next-intl/server', () => ({ getTranslations, setRequestLocale }));
+vi.mock('next/cache', () => ({ io }));
 vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
 }));
-vi.mock('@/auth', () => ({ auth: async () => null }));
+vi.mock('@/auth', () => ({ auth }));
 vi.mock('@nextcalc/database', () => ({ prisma: {} }));
 vi.mock('./bookmark-explorer-client', () => ({ BookmarkExplorerClient: () => null }));
+// Records the read inside the page's 'use cache' call, so the order case can place io() below it.
+vi.mock('@nextcalc/math-engine/knowledge', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@nextcalc/math-engine/knowledge')>();
+  return {
+    ...real,
+    getDefinitionsByTopic: (...args: Parameters<typeof real.getDefinitionsByTopic>) => {
+      order.push('content');
+      return real.getDefinitionsByTopic(...args);
+    },
+  };
+});
 
 import TopicPage, { generateMetadata, generateStaticParams } from './page';
 
-beforeEach(() => setRequestLocale.mockReset());
+beforeEach(() => {
+  setRequestLocale.mockReset();
+  order.length = 0;
+});
 
 describe('learn/[topic] page', () => {
   it('pre-renders one route per MathTopic', () => {
@@ -54,5 +80,10 @@ describe('learn/[topic] page', () => {
     await expect(
       TopicPage({ params: Promise.resolve({ locale: 'en', topic: 'nonsense' }) }),
     ).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('awaits io() below the cached content and before the session read', async () => {
+    await TopicPage({ params: Promise.resolve({ locale: 'de', topic: 'logic' }) });
+    expect(order.slice(0, 3)).toEqual(['content', 'io', 'auth']);
   });
 });

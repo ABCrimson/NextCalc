@@ -3,6 +3,7 @@ import { type Definition, getDefinitionsByTopic, MathTopic } from '@nextcalc/mat
 import { getProblemsByTopic, type Problem } from '@nextcalc/math-engine/problems';
 import { ArrowLeft, BookOpen, Code, Puzzle } from 'lucide-react';
 import type { Metadata } from 'next';
+import { io } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { localeFromParams } from '@/app/[locale]/locale-params';
@@ -98,6 +99,8 @@ export default async function TopicPage({
 
   // Fetch user's bookmarked definition IDs
   let bookmarkedIds: string[] = [];
+  // Request time from here: the session and the bookmark reads.
+  await io();
   const session = await auth();
   if (session?.user?.id) {
     const userProgress = await prisma.userProgress.findUnique({
