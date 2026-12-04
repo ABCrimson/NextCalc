@@ -102,6 +102,24 @@ minimumReleaseAgeExclude:
   - typescript@7.2.0-dev.20261204.2
   - wrangler@4.171.0
 
+# Supply-chain trust check. With `trustPolicy: no-downgrade` pnpm compares the trust evidence of each
+# version it resolves or finds in the lockfile (a provenance attestation, a trusted publisher, a staged
+# publish's approver) with the package's earlier versions, and refuses a version that has less evidence
+# than an earlier one with ERR_PNPM_TRUST_DOWNGRADE ("possible package takeover"); frozen installs (CI)
+# check every lockfile entry too. A range resolves to its newest version that is not a downgrade; an exact
+# pin that is one fails. `trustPolicyExclude` holds exact `name@version` entries only (a bare name would
+# exempt every version), each with its evidence in the comment above it, added by the owner's or the
+# orchestrator's decision, never by a lane.
+# `trustPolicyExcludePrune` removes an entry whose version the lockfile no longer records (on `pnpm add`,
+# `update` and `remove`, and on an install).
+trustPolicy: no-downgrade
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  # next-auth 5.0.0-beta.32 (2026-07-20, npm user better-gustavo): no provenance, trusted publisher or approver; the only earlier version with evidence is 0.0.0-manual.2824fa11 (2025-10-26, provenance) and no later version has any [registry 2026-12-04]. Lift when the pin moves to a next-auth build that carries provenance.
+  - next-auth@5.0.0-beta.32
+  # prisma 8.1.0-dev.12 (2026-11-13T19:35Z, npm user prismabot; the held pin, see .peak-modern-holds.json): no provenance or trusted publisher; 8.0.0-rc.33-dev.187 (2026-11-13T18:19Z) had both, as the 8.0 rc line still does (8.0.0-rc.40, 2026-12-04) [registry 2026-12-04]. Lift when the held prisma pin moves to a build with provenance.
+  - prisma@8.1.0-dev.12
+
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
 # rxjs 9 (`next` channel, 9.0.0-beta.x) is held back: it drops the RxJS 7 Observable/operators

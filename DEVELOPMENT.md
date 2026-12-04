@@ -20,6 +20,8 @@
 pnpm install
 ```
 
+Every install, CI's frozen one included, runs pnpm's trust check (`trustPolicy: no-downgrade` in `pnpm-workspace.yaml`): a locked version or an exact pin with less trust evidence (provenance attestation, trusted publisher, staged-publish approver) than an earlier version of the same package fails with `ERR_PNPM_TRUST_DOWNGRADE`, and a range resolves to its newest version that is not such a downgrade [pnpm 12.26.0 shipped docs, 2026-12-04]. An exemption is one exact `name@version` under `trustPolicyExclude` with its registry evidence in the comment above it, added only by the owner's or the orchestrator's decision, never by a dependency lane; `next-auth@5.0.0-beta.32` and `prisma@8.1.0-dev.12` are the two today.
+
 ### 2. Configure Environment Variables
 
 ```bash
