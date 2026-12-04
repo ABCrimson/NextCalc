@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Wraps an observer class so that each instance records whether it was disconnected. */
+/** Each instance records whether it was released: disconnected, or every target unobserved. */
 function recordObservers<T extends typeof IntersectionObserver | typeof ResizeObserver>(
   name: string,
   Base: T,
