@@ -14,7 +14,6 @@ vi.mock('next/navigation', () => ({ notFound: vi.fn() }));
 vi.mock('next-intl', () => ({ hasLocale: () => true, NextIntlClientProvider: passThrough }));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
-  setRequestLocale: vi.fn(),
 }));
 vi.mock('@/components/layout/navigation', () => ({ Navigation: () => null }));
 vi.mock('@/components/providers/apollo-provider', () => ({

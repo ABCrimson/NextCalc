@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { localeFromParams } from '@/app/[locale]/locale-params';
 import { ComplexPanel } from '@/components/calculator/complex-panel';
 
@@ -15,8 +15,8 @@ export async function generateMetadata({
 }
 
 export default async function ComplexPage({ params }: { params: Promise<{ locale: string }> }) {
-  const locale = await localeFromParams(params);
-  setRequestLocale(locale);
+  // Keeps the unknown-locale 404 at page level (spec 6.4).
+  await localeFromParams(params);
   const t = await getTranslations('complex');
   return (
     <div className="relative min-h-screen">

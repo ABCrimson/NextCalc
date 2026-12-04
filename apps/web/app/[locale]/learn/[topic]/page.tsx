@@ -5,7 +5,7 @@ import { ArrowLeft, BookOpen, Code, Puzzle } from 'lucide-react';
 import type { Metadata } from 'next';
 import { io } from 'next/cache';
 import { notFound } from 'next/navigation';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { localeFromParams } from '@/app/[locale]/locale-params';
 import { auth } from '@/auth';
 import { Badge } from '@/components/ui/badge';
@@ -86,8 +86,8 @@ export default async function TopicPage({
   params: Promise<{ locale: string; topic: string }>;
 }) {
   const { topic: topicSlug } = await params;
-  const locale = await localeFromParams(params);
-  setRequestLocale(locale);
+  // Keeps the unknown-locale 404 at page level (spec 6.4).
+  await localeFromParams(params);
   const t = await getTranslations('learn');
   const topic = getTopicBySlug(topicSlug)?.topic;
 

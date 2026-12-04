@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import type { CSSProperties } from 'react';
 import { Link } from '@/i18n/navigation';
 import { type NavHref, navRoute } from '@/lib/nav/routes';
@@ -106,8 +106,8 @@ export async function generateMetadata({
 }
 
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
-  const locale = await localeFromParams(params);
-  setRequestLocale(locale);
+  // Keeps the unknown-locale 404 at page level (spec 6.4).
+  await localeFromParams(params);
   const [t, tf] = await Promise.all([getTranslations(), getTranslations('home.feature')]);
 
   return (

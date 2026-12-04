@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { APP_URL } from './seo';
 
-const { setRequestLocale, notFound } = vi.hoisted(() => ({
-  setRequestLocale: vi.fn(),
+const { notFound } = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
@@ -20,7 +19,6 @@ vi.mock('next-intl/server', () => {
   return {
     getTranslations: async (arg?: string | { namespace?: string }) =>
       translator(typeof arg === 'string' ? arg : arg?.namespace),
-    setRequestLocale,
   };
 });
 vi.mock('@/i18n/navigation', () => ({
@@ -47,11 +45,10 @@ vi.mock('./_components/keypad-disclosure', () => ({
 import Home, { generateMetadata } from './page';
 
 describe('Home page (server component)', () => {
-  it('sets the request locale and renders static content around the client islands', async () => {
+  it('renders static content around the client islands', async () => {
     const ui = await Home({ params: Promise.resolve({ locale: 'de' }) });
     render(ui);
 
-    expect(setRequestLocale).toHaveBeenCalledWith('de');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('home.line.caption');
     expect(screen.getByTestId('line-island')).toBeInTheDocument();
     expect(screen.getByTestId('calculator-island')).toBeInTheDocument();

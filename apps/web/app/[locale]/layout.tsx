@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { Navigation } from '@/components/layout/navigation';
 import { ApolloWrapper } from '@/components/providers/apollo-provider';
@@ -65,7 +65,6 @@ export default async function LocaleLayout({
   if (!hasLocale(routing.locales, locale)) {
     notFound();
   }
-  setRequestLocale(locale);
   const t = await getTranslations('accessibility');
   const jsonLd = getJsonLd(locale);
   // The enforced CSP only runs inline scripts that carry its per-request nonce;

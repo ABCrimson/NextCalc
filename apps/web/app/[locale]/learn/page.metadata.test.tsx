@@ -4,7 +4,7 @@ const { getTranslations } = vi.hoisted(() => ({
   getTranslations: vi.fn(async () => (key: string) => key),
 }));
 
-vi.mock('next-intl/server', () => ({ getTranslations, setRequestLocale: vi.fn() }));
+vi.mock('next-intl/server', () => ({ getTranslations }));
 vi.mock('./learn-content', () => ({ LearnContent: () => null }));
 
 import { generateMetadata } from './page';

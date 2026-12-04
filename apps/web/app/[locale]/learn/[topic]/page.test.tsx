@@ -1,10 +1,9 @@
 import { MathTopic } from '@nextcalc/math-engine/knowledge';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { setRequestLocale, getTranslations, auth, io, order } = vi.hoisted(() => {
+const { getTranslations, auth, io, order } = vi.hoisted(() => {
   const order: string[] = [];
   return {
-    setRequestLocale: vi.fn(),
     getTranslations: vi.fn(async () => (key: string) => key),
     auth: vi.fn(async () => {
       order.push('auth');
@@ -17,7 +16,7 @@ const { setRequestLocale, getTranslations, auth, io, order } = vi.hoisted(() => 
   };
 });
 
-vi.mock('next-intl/server', () => ({ getTranslations, setRequestLocale }));
+vi.mock('next-intl/server', () => ({ getTranslations }));
 vi.mock('next/cache', () => ({ io }));
 vi.mock('next/navigation', () => ({
   notFound: () => {
@@ -42,7 +41,6 @@ vi.mock('@nextcalc/math-engine/knowledge', async (importOriginal) => {
 import TopicPage, { generateMetadata, generateStaticParams } from './page';
 
 beforeEach(() => {
-  setRequestLocale.mockReset();
   order.length = 0;
 });
 
@@ -70,9 +68,8 @@ describe('learn/[topic] page', () => {
     expect(meta.title).toBe('topicNotFound');
   });
 
-  it('sets the request locale before rendering and renders a formerly missing topic', async () => {
+  it('renders a formerly missing topic', async () => {
     const ui = await TopicPage({ params: Promise.resolve({ locale: 'de', topic: 'logic' }) });
-    expect(setRequestLocale).toHaveBeenCalledWith('de');
     expect(ui).toBeTruthy();
   });
 

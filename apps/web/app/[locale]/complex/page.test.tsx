@@ -1,20 +1,17 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { setRequestLocale } = vi.hoisted(() => ({ setRequestLocale: vi.fn() }));
-
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
-  setRequestLocale,
 }));
 vi.mock('@/components/calculator/complex-panel', () => ({ ComplexPanel: () => null }));
 
 import ComplexPage from './page';
 
 describe('ComplexPage', () => {
-  it('sets the request locale from the awaited params', async () => {
-    await ComplexPage({ params: Promise.resolve({ locale: 'ja' }) });
-    expect(setRequestLocale).toHaveBeenCalledWith('ja');
+  it('resolves for a locale read from the awaited params', async () => {
+    const page = ComplexPage({ params: Promise.resolve({ locale: 'ja' }) });
+    await expect(page).resolves.toBeTruthy();
   });
 
   it('paints the feature badges with theme tokens (ink on the muted fill), never a fixed dark-theme tint', async () => {
