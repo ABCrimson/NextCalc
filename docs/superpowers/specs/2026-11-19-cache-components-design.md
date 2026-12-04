@@ -16,8 +16,8 @@ Move `apps/web` off the deprecated `experimental.useCache` flag and onto Next's 
 ## 2. Context: why now
 
 1. Every build prints `experimental.useCache is deprecated. Please use the top-level cacheComponents option instead` (`cc/A` section 1; `next/dist/server/config.js:1118`). The version-16 upgrade guide already calls the flag removed. The house law treats a deprecated path as a defect.
-2. The upstream blocker recorded in `docs/ROADMAP.md` is lifted: next-intl issue 1493 closed on 2026-08-04, and the installed next-intl 4.16.2 marks `requestLocale` and `setRequestLocale` deprecated in favour of `next/root-params` (`cc/C` section 1).
-3. `@sentry/nextjs` 11.22.0 reads only the top-level option (`buildTime.js:37`); with the old flag its shell-aware tracing and its `use cache` spans are off (`cc/C` section 4).
+2. The upstream blocker recorded in `docs/ROADMAP.md` is lifted: next-intl issue 1493 closed on 2026-08-04, and the installed next-intl 4.16.3 marks `requestLocale` and `setRequestLocale` deprecated in favour of `next/root-params` (`cc/C` section 1).
+3. `@sentry/nextjs` 11.23.0 reads only the top-level option (`buildTime.js:37`); with the old flag its shell-aware tracing and its `use cache` spans are off (`cc/C` section 4).
 4. Ruling 134 of the S3 run deferred this migration to its own plan. S3 is closed at `17391b3`; the tree is quiet.
 
 ## 3. Goals and non-goals

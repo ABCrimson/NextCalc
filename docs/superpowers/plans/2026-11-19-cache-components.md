@@ -32,14 +32,14 @@ the wrap-up with the sweep and the closing measurements, and the controller's ex
 
 **Tech Stack (exact pins read on 2026-12-01 at `c1603db` from the root `package.json`, the `pnpm-workspace.yaml`
 catalog, `apps/web/package.json` and `.nvmrc`; they are re-read where they live at execution, never from this
-line; turbo, next and @sentry/nextjs are the pins of 2026-12-02, after the pin-rc4 bump, pnpm that of 2026-12-04):** Node 26.14.0 (`.nvmrc`); pnpm 12.26.0 (`packageManager`); turbo 2.11.14-canary.7; @biomejs/biome 2.6.9;
+line; next is the pin of 2026-12-02, after the pin-rc4 bump; pnpm, turbo, @biomejs/biome, next-intl, @sentry/nextjs, @playwright/test, axe-core and @testing-library/user-event those of 2026-12-04):** Node 26.14.0 (`.nvmrc`); pnpm 12.26.0 (`packageManager`); turbo 2.11.14-canary.8; @biomejs/biome 2.6.10;
 TypeScript 7.1.0-dev.20261201.1 (catalog); react and react-dom 19.3.0-canary-f732f2ad-20261201 (catalog); vitest
-and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.5.0-rc.4; next-intl 4.16.2 (it links
-use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.22.0; @serwist/next 10.0.0-preview.14; nosecone and
+and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.5.0-rc.4; next-intl 4.16.3 (it links
+use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.23.0; @serwist/next 10.0.0-preview.14; nosecone and
 @nosecone/next 1.17.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
-@playwright/test 1.66.0-alpha-2026-12-01; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core
-4.14.1-canary.32d9bd5 (catalog, with the two overrides); @testing-library/react 16.3.3; @testing-library/user-event
-14.6.13. The plan adds no dependency and removes none.
+@playwright/test 1.66.0-alpha-2026-12-04; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core
+4.14.1-canary.2bd3ec7 (catalog, with the two overrides); @testing-library/react 16.3.3; @testing-library/user-event
+14.6.14. The plan adds no dependency and removes none.
 
 **Spec:** `docs/superpowers/specs/2026-11-19-cache-components-design.md` (committed at `a363840`). Governing
 sections: 5 (the request-time principle and the three render passes), 6.1 to 6.7 (the per-layer designs), 7 (the
@@ -189,7 +189,7 @@ re-reads the file (section B, Process, last bullet) and uses the line given here
   4.14.1-canary.32d9bd5: `axe.js:37346` is `:37695` and `:37352` is `:37701` (`duplicate-id-aria` is still
   `reviewOnFail: true`).
 - Not re-run on the head's builds: the nine Biome claims of plan lines 1567, 2503, 4158, 9974, 13534, 14616, 17366,
-  17676 and 23975 were read on Biome 2.6.8 (the head pins 2.6.9), and plan line 13990's reporter output on Vitest
+  17676 and 23975 were read on Biome 2.6.8 (the head pins 2.6.10), and plan line 13990's reporter output on Vitest
   5.1.1; the task that meets one runs it on the installed build first and reports a difference.
 
 **Cumulative deltas (Task 1's baseline to Task 31; rulings 203, 238 and 249):** web `Test Files` +47 and `Tests`
