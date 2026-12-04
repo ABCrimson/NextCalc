@@ -1,5 +1,5 @@
 /**
- * Apollo Server v5 Plugin Collection
+ * Apollo Server Plugin Collection
  *
  * Exports all custom plugins for easy import and configuration.
  */

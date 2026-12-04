@@ -20,7 +20,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@apollo/server": "5.5.3",
+    "@apollo/server": "6.0.0-alpha.0",
     "@as-integrations/next": "4.1.0",
     "@graphql-tools/schema": "11.0.10-alpha-20261126104449-39bdcdcc2dd59c62670daf9f71121960978536a5",
     "@nextcalc/contracts": "workspace:*",

@@ -1,6 +1,6 @@
 # GraphQL API Reference
 
-The API is served at `/api/graphql` via Apollo Server 5.5 integrated into the Next.js app.
+The API is served at `/api/graphql` via Apollo Server 6 integrated into the Next.js app.
 
 **Playground**: `http://localhost:3005/api/graphql` (dev) or `https://nextcalc.io/api/graphql`
 

@@ -9,7 +9,7 @@ graph TB
     end
     subgraph Vercel["Vercel Edge Network"]
         B["App Router + SSR"]
-        C["GraphQL API (Apollo Server 5.5)"]
+        C["GraphQL API (Apollo Server 6)"]
     end
     subgraph CF["Cloudflare Workers"]
         D["CAS Service"]
@@ -148,7 +148,7 @@ GraphQL library mounted in-process by the Next.js app (`apps/web`) through route
 - Upstash Redis in `src/lib/cache.ts`: sliding-window rate limiting (`rateLimit`), health check (`redisHealthCheck`) and view de-duplication (`markFirstView`)
 - Exports source `.ts` files, like every internal package (no build step)
 
-**Tech:** Apollo Server 5.5, GraphQL 17, DataLoader 2.2, Zod, TypeScript 7 native
+**Tech:** Apollo Server 6 (6.0.0-alpha.0), GraphQL 17, DataLoader 2.2, Zod, TypeScript 7 native
 
 ### @nextcalc/contracts
 

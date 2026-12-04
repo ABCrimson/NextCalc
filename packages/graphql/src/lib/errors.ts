@@ -1,7 +1,7 @@
 /**
  * Custom GraphQL Error Classes
  *
- * Apollo Server v5 enhanced error handling with custom error types.
+ * Custom error types for Apollo Server's error handling.
  * Provides structured, type-safe errors with proper error codes and metadata.
  *
  * @see https://www.apollographql.com/docs/apollo-server/data/errors/
@@ -42,7 +42,6 @@ export class BaseGraphQLError extends GraphQLError {
     options?: GraphQLErrorOptions & {
       field?: string;
       http?: RequestLevelHttp;
-      originalError?: Error;
     },
   ) {
     const { field, http, ...graphQLErrorOptions } = options ?? {};
@@ -67,10 +66,6 @@ export class BaseGraphQLError extends GraphQLError {
         ...options?.extensions,
       },
     });
-
-    if (options?.originalError?.stack) {
-      this.stack = options.originalError.stack;
-    }
   }
 }
 
@@ -147,23 +142,23 @@ export class RateLimitError extends BaseGraphQLError {
 
 /**
  * Internal server error (use sparingly, log details internally)
+ *
+ * The underlying error is passed as the standard `cause` (graphql 17 deprecates
+ * `originalError`), so this error keeps its own stack and Apollo Server's dev
+ * stacktrace extension lists the cause after a "Caused by:" line.
  */
 export class InternalServerError extends BaseGraphQLError {
-  constructor(
-    message = 'An internal server error occurred',
-    originalError?: Error,
-    field?: string,
-  ) {
+  constructor(message = 'An internal server error occurred', cause?: Error, field?: string) {
     super(message, 'INTERNAL_SERVER_ERROR', {
       ...(field ? { field } : {}),
-      ...(originalError ? { originalError } : {}),
+      ...(cause ? { cause } : {}),
     });
 
-    // Log the original error for debugging but don't expose details to client
-    if (originalError) {
+    // Log the underlying error for debugging but don't expose details to client
+    if (cause) {
       logger.error('Internal server error details', {
-        originalMessage: originalError.message,
-        stack: originalError.stack,
+        originalMessage: cause.message,
+        stack: cause.stack,
       });
     }
   }

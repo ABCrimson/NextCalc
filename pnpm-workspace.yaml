@@ -66,6 +66,7 @@ minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
+  - "@apollo/server@6.0.0-alpha.0"
   - "@cloudflare/workers-utils@0.61.0"
   - "@next/env@16.6.0-canary.3"
   - "@next/swc-darwin-arm64@16.6.0-canary.3"
@@ -110,11 +111,6 @@ overrides:
   react: "catalog:"
   react-dom: "catalog:"
   rxjs: "catalog:"
-  # graphql 17 (pinned in `catalog:`): force across @apollo/server 5.5.3 (peer ^16.11.0), the one consumer whose
-  # range still excludes 17; graphql-subscriptions 3.1.0 (^15.7.2 || ^16.0.0 || ^17.0.0),
-  # graphql-ws, graphql-sse, graphql-scalars and @graphql-tools/* already accept 17. Apollo's
-  # code uses graphql's public API, which is 17-compatible (no @defer in this app).
-  graphql: "catalog:"
   # axe-core: the canary pinned in `catalog:` must be the engine the a11y suites run. Both consumers
   # pin their own copy otherwise: @axe-core/playwright depends on axe-core ~4.14.1 (no canary
   # satisfies it, so it injected stable 4.14.1 in the e2e suites) and jest-axe 11.0.0 on exactly
@@ -122,10 +118,16 @@ overrides:
   "@axe-core/playwright>axe-core": "catalog:"
   "jest-axe>axe-core": "catalog:"
 
-# Silence peer-range warnings that strict semver raises for prerelease pins.
+# Silence peer-range warnings that strict semver raises for prerelease pins, and the one from an
+# integration that has no build for the major pinned here.
 peerDependencyRules:
   allowedVersions:
     # Prerelease pins (next canary / playwright alpha) never satisfy the consumers'
     # plain ">=" peer ranges under strict semver; the majors line up fine.
     next: "16"
     playwright-core: "1"
+    # @as-integrations/next 4.1.0 (the newest build) peers @apollo/server ^5.0.0; its CommonJS build loads
+    # the ESM-only Apollo Server 6 through require(esm). The range names the prerelease: a bare "6" left
+    # 6.0.0-alpha.0 unmet in `pnpm peers check`. Remove this rule when an @as-integrations/next release
+    # peers @apollo/server 6.
+    "@as-integrations/next>@apollo/server": ">=6.0.0-alpha.0 <7"

@@ -1,5 +1,5 @@
 /**
- * Modern Worksheet Resolvers for Apollo Server v5
+ * Worksheet Resolvers
  *
  * Handles worksheet CRUD operations, sharing, and real-time subscriptions.
  * Features:

@@ -106,7 +106,7 @@ graph TB
 
     subgraph Vercel["Vercel Edge Network"]
         B["App Router + SSR"]
-        C["GraphQL API<br/>Apollo Server 5.5"]
+        C["GraphQL API<br/>Apollo Server 6"]
     end
 
     subgraph Cloudflare["Cloudflare Workers"]
@@ -151,7 +151,7 @@ graph TB
 | LaTeX | KaTeX | 0.19 |
 | ORM | Prisma | 8.1 dev |
 | Auth | NextAuth | 5.0 beta |
-| GraphQL | Apollo Server / Client | 5.5 / 4.4 alpha |
+| GraphQL | Apollo Server / Client | 6.0 alpha / 4.4 alpha |
 | GraphQL spec | graphql | 17 |
 | Cache | Upstash Redis | 1.41 |
 | Workers | Hono on Cloudflare | 5.0 rc |
@@ -177,7 +177,7 @@ NextCalc/
 │   ├── math-engine/           # Core math library (25 subpath modules)
 │   ├── plot-engine/           # GPU visualization engine
 │   ├── database/              # Prisma 8 shared package
-│   ├── graphql/               # GraphQL library (Apollo Server 5.5), mounted by web at /api/graphql
+│   ├── graphql/               # GraphQL library (Apollo Server 6), mounted by web at /api/graphql
 │   ├── contracts/             # Zod schemas shared by web, graphql and the database seed
 │   ├── worker-kit/            # Hono JSON-validation hook and error envelope shared by the workers
 │   └── tsconfig/              # Shared tsconfig presets

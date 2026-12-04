@@ -5,7 +5,7 @@ GraphQL library for NextCalc Pro (schema, resolvers, DataLoaders, subscriptions)
 ## Tech Stack
 
 - **Database:** Neon PostgreSQL with Prisma 8 (dev line, via the shared `@nextcalc/database` package)
-- **API:** GraphQL (graphql 17) with Apollo Server 5.5
+- **API:** GraphQL (graphql 17) with Apollo Server 6 (6.0.0-alpha.0)
 - **Authentication:** Auth.js v5 (NextAuth 5.0 beta) with OAuth; the web app resolves the session and injects it through `createHandler({ auth })`
 - **Redis (Upstash):** rate limiting, view de-duplication, cross-instance subscription fan-out
 - **Rate Limiting:** Upstash Rate Limit
@@ -70,7 +70,7 @@ pnpm --filter @nextcalc/database db:seed
 pnpm --filter @nextcalc/web dev
 ```
 
-The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `packages/graphql` package has no HTTP listener, dev server or dev script; the web dev server compiles its route handlers from source. Type-check it in watch mode with `pnpm --filter @nextcalc/graphql exec tsc --noEmit --watch`. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server 5 default).
+The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `packages/graphql` package has no HTTP listener, dev server or dev script; the web dev server compiles its route handlers from source. Type-check it in watch mode with `pnpm --filter @nextcalc/graphql exec tsc --noEmit --watch`. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server default).
 
 ## Project Structure
 

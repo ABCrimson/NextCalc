@@ -1,7 +1,7 @@
 /**
- * Apollo Server 5 Plugin Collection
+ * Apollo Server Plugin Collection
  *
- * Custom plugins using AS5 plugin lifecycle hooks:
+ * Custom plugins using Apollo Server plugin lifecycle hooks:
  * - requestDidStart → didResolveOperation → executionDidStart → willResolveField
  * - willSendResponse / didEncounterErrors
  * - contextCreationDidFail / unexpectedErrorProcessingRequest
@@ -380,7 +380,7 @@ export const queryComplexityPlugin = (
 });
 
 /**
- * Error tracking with AS5 contextCreationDidFail hook.
+ * Error tracking with the contextCreationDidFail hook.
  */
 export const errorTrackingPlugin = (): ApolloServerPlugin<GraphQLContext> => ({
   async contextCreationDidFail({ error }) {

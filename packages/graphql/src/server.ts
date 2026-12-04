@@ -1,8 +1,8 @@
 /**
- * Apollo Server 5.5.3 Configuration
+ * Apollo Server 6.0.0-alpha.0 Configuration
  *
  * Production-ready GraphQL server with:
- * - unwrapResolverError for proper error formatting (AS5 best practice)
+ * - unwrapResolverError for proper error formatting (it returns the resolver error's `cause`)
  * - contextCreationDidFail / unexpectedErrorProcessingRequest plugin hooks
  * - Modern plugin architecture for monitoring and caching
  * - Structured error handling with HTTP status codes
@@ -41,9 +41,10 @@ export const schema = makeExecutableSchema({
 const isDevelopment = process.env.NODE_ENV !== 'production';
 
 /**
- * AS5 formatError using unwrapResolverError
+ * formatError using unwrapResolverError
  *
- * unwrapResolverError extracts the original error thrown by the resolver,
+ * unwrapResolverError extracts the original error thrown by the resolver
+ * (the `cause` of the GraphQLError graphql-js wraps it in),
  * stripping away Apollo's wrapper, so we can tell whether the error was one
  * of our structured BaseGraphQLError subclasses or an arbitrary thrown
  * value. Masking itself is delegated entirely to `sanitizeError` (lib/errors.ts)
@@ -104,7 +105,8 @@ export function createApolloServer() {
             footer: false,
           }),
 
-      // Real response cache-hint plugin (AS5). Resolvers set per-field hints
+      // Real response cache-hint plugin. It validates the schema's @cacheControl
+      // definition at startup (scope must be non-null). Resolvers set per-field hints
       // via setCacheHint() from lib/cache-control.ts (see e.g.
       // Query.publicWorksheets, Query.forumPosts). defaultMaxAge: 0 means
       // fields without an explicit hint are treated as uncacheable rather

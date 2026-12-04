@@ -2,7 +2,7 @@
  * GraphQL Context Type & Auth Helpers
  *
  * Context object available to all resolvers.
- * Uses AS5 proper GraphQL error classes for structured error responses
+ * Uses the error classes of lib/errors.ts for structured error responses
  * with HTTP status codes and error codes.
  */
 

@@ -230,6 +230,18 @@ describe('InternalServerError', () => {
     const error = new InternalServerError('Failure', undefined, 'query');
     expect(error.extensions['field']).toBe('query');
   });
+
+  it('keeps the underlying error as its cause and its own stack', () => {
+    const underlying = new Error('connection refused');
+    const error = new InternalServerError('Failure', underlying);
+
+    expect(error.cause).toBe(underlying);
+    expect(error.originalError).toBe(underlying);
+    // Its own stack, so Apollo Server's dev stacktrace shows where it was
+    // wrapped and then the cause after a "Caused by:" line (an identical stack
+    // would be skipped).
+    expect(error.stack).not.toBe(underlying.stack);
+  });
 });
 
 // ---------------------------------------------------------------------------
