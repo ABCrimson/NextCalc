@@ -125,7 +125,7 @@ added or missing is a stop-and-report): `.nvmrc`, `.peak-modern-holds.json`, `CH
 **Moved since the plan was written (pre-flight of 2026-12-01; ruling 265):** The inline text keeps the lines and
 builds it was written on, except that the directory and chunk names in a path into an installed package, and a version named in the prose beside such a cite, name the build
 installed on 2026-12-01 while the line after them is still the one written; a task that meets one of the cites below
-re-reads the file (section B, Process, last bullet) and uses the line given here. The cites into `next` are the exception since 2026-12-04: re-derived by content on 16.6.0-canary.2 (ruling 494), the plan and the spec name that build's path and line, and the `next` bullet below is the record of 2026-12-01.
+re-reads the file (section B, Process, last bullet) and uses the line given here. The cites into `next` are the exception since 2026-12-04: re-derived by content on 16.6.0-canary.2 (ruling 494) and, continuations included, checked on 16.6.0-canary.3, which moved none of them (ruling 498); the plan and the spec name the installed build's path and line, and the `next` bullet below is the record of 2026-12-01.
 
 - Tree lines, `a363840` to `c1603db`: `CHANGELOG.md` `:42` (`### Removed`) is `:52`, `:49` (the `dash.polyline`
   bullet) is `:59`, `:120` (the "Reference-data API routes adopt `use cache`" line) is `:130`, the 1.5.0 heading `:79`
@@ -12874,8 +12874,8 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   - Spec 6.1 as amended (ruling 191): the config block and its comment, whose parenthesis reads "(see
     `instant = false` on the root layout)"; E4 "The root layout's declaration (Task 12) and its exports after Task
     18": the `instant` block for `app/layout.tsx` and the `next.config.ts` block, both quoted in Step 2.
-  - Installed Next 16.6.0-canary.2 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
-    below was re-read on canary.57 and canary.58 (`cc/P` section 11) and on rc.1 (`cc/P` section 12), and on 2026-12-04 re-derived by content on canary.2, whose path and line it names (ruling 494); on rc.4 (2026-12-02) the pin lane re-read only the APIs of its own report table, and its claim that the runtime and `.d.ts` files were identical to rc.1 was false: 49 `dist` files differed, `server/config-shared.d.ts` among them (`cc/exec/pin-rc4/verify.md`, F1). Against the rc.1 tarball, version string normalised, the installed canary.2 differs in 478 `dist` files outside `docs/` (38 `.d.ts`, among them `server/config-shared.d.ts`; `server/config.js` and `server/app-render/app-render.js` too), adds 86 and removes 25, and its bundled docs moved from `dist/docs/01-app/...` to `dist/docs/app/...`; `server/request/io.js` is unchanged):
+  - Installed Next 16.6.0-canary.3 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
+    below was re-read on canary.57 and canary.58 (`cc/P` section 11) and on rc.1 (`cc/P` section 12), and on 2026-12-04 re-derived by content on canary.2 and checked with its continuations on canary.3, whose path and line it names (rulings 494 and 498; canary.3 moves no cited line); on rc.4 (2026-12-02) the pin lane re-read only the APIs of its own report table, and its claim that the runtime and `.d.ts` files were identical to rc.1 was false: 49 `dist` files differed, `server/config-shared.d.ts` among them (`cc/exec/pin-rc4/verify.md`, F1). Against the rc.1 tarball, version string normalised, canary.2 differs in 478 `dist` files outside `docs/` (38 `.d.ts`, among them `server/config-shared.d.ts`; `server/config.js` and `server/app-render/app-render.js` too), adds 86 and removes 25, and its bundled docs moved from `dist/docs/01-app/...` to `dist/docs/app/...`; `server/request/io.js` is unchanged):
     - `NextConfig.cacheComponents?: boolean` and `NextConfig.partialPrefetching?: boolean` at the top level
       (`N:server/config-shared.d.ts:1889`, `:1900`, inside `export interface NextConfig {` at `:1550`);
       `ExperimentalConfig.useCache` is `@deprecated use top-level \`cacheComponents\` instead` (`:1404-1406`).
@@ -13030,7 +13030,7 @@ routes. Record both numbers as information, not as a delta. Then the
 build log's first seven lines with the colour codes stripped, exactly (`<n>` varies):
 
 ```
-▲ Next.js 16.6.0-canary.2 (webpack)
+▲ Next.js 16.6.0-canary.3 (webpack)
 ✓ Running next.config.ts took <n>ms
 - Cache Components enabled
 - Partial Prefetching enabled
@@ -13250,7 +13250,7 @@ row sorted among them): `◐ /[locale]/[...rest]`, `◐ /[locale]/forum/[id]`, `
 `○ /manifest.webmanifest`, `○ /robots.txt` and `○ /sitemap.xml` (Task 8's build date keeps the sitemap static;
 observed in the O4 rehearsal of 2026-11-20 with the option), each banner followed by its matched log line indented two spaces,
 then `build-check cc-t12-build: done (log .claude/run/2026-11-16/logs/builds/cc-t12-build/build.log)` and
-`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.6.0-canary.2 (webpack)` to
+`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.6.0-canary.3 (webpack)` to
 `  · optimizePackageImports`, with no `cachedNavigations` line (the option changes no printed line, Interfaces; the
 rehearsal built this state before ruling 247 and the final tree with and without the option, and the route table
 and every line above were the same with and without it). Copy every printed line into the report (Task 15 records
