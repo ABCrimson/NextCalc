@@ -30,7 +30,7 @@ vi.mock('motion/react', () => ({
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
-  useFormatter: () => ({ relativeTime: () => 'REL' }),
+  useFormatter: () => ({ relativeTime: () => 'REL', dateTime: () => 'date' }),
 }));
 
 const worksheet: WorksheetSummary = {
@@ -86,5 +86,17 @@ describe('WorksheetsPageClient', () => {
     await confirmDelete();
     expect(await screen.findByRole('alert')).toHaveTextContent('deleteFailed');
     expect(screen.getByText('First')).toBeInTheDocument();
+  });
+
+  it('renders the updated time as a <time> element with the ISO instant', () => {
+    const { container } = render(
+      <WorksheetsPageClient initialWorksheets={[worksheet]} user={{ id: 'u', name: null }} />,
+    );
+    // '2026-01-02T00:00:00Z' prints as '2026-01-02T00:00:00.000Z': select the normalised form.
+    const time = container.querySelector(
+      `time[datetime="${new Date(worksheet.updatedAt).toISOString()}"]`,
+    );
+    expect(time).not.toBeNull();
+    expect(time?.textContent).toBe('REL');
   });
 });

@@ -21,7 +21,7 @@ vi.mock('@apollo/client/react', () => ({
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
-  useFormatter: () => ({ relativeTime: () => 'now' }),
+  useFormatter: () => ({ relativeTime: () => 'now', dateTime: () => 'date' }),
 }));
 vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 vi.mock('@/lib/auth/hooks', () => ({ useSession: () => sessionState }));
@@ -103,5 +103,17 @@ describe('CommentThread mutation errors', () => {
     fireEvent.click(screen.getByRole('button', { name: /Confirm Delete/ }));
     act(() => options['delete']?.onError?.(new Error('nope')));
     expect(screen.getByRole('alert').textContent).toBe('deleteCommentFailed');
+  });
+});
+
+describe('CommentThread time', () => {
+  it('renders the comment time as a <time> element with the ISO instant', () => {
+    const { container } = renderThread();
+    // The fixture comment's createdAt, normalised as RelativeTime renders it.
+    const time = container.querySelector(
+      `time[datetime="${new Date('2026-01-01T00:00:00.000Z').toISOString()}"]`,
+    );
+    expect(time).not.toBeNull();
+    expect(time?.textContent).toBe('now');
   });
 });

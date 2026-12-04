@@ -145,3 +145,21 @@ describe('PostDetailClient sign-in prompt', () => {
     );
   });
 });
+
+describe('PostDetailClient time', () => {
+  beforeEach(() => {
+    fixture.isClosed = false;
+    fixture.comments = [];
+    fixture.authStatus = 'authenticated';
+  });
+
+  it('renders the post time as a <time> element with the ISO instant', () => {
+    const { container } = render(<PostDetailClient id="p1" />);
+    // The mocked forumPost's createdAt, normalised as RelativeTime renders it.
+    const time = container.querySelector(
+      `time[datetime="${new Date('2026-01-01T00:00:00.000Z').toISOString()}"]`,
+    );
+    expect(time).not.toBeNull();
+    expect(time?.textContent).toBe('now');
+  });
+});

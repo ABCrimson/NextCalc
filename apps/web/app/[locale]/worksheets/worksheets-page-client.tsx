@@ -22,10 +22,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { AlertDialog } from 'radix-ui';
 import { useCallback, useRef, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
+import { RelativeTime } from '@/components/ui/relative-time';
 import { Link } from '@/i18n/navigation';
 import { deleteWorksheet } from '@/lib/actions/worksheet';
 
@@ -68,7 +69,6 @@ type ViewMode = 'grid' | 'list';
 export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPageClientProps) {
   const t = useTranslations('worksheets');
   const tAuth = useTranslations('auth');
-  const format = useFormatter();
 
   const [worksheets, setWorksheets] = useState<WorksheetSummary[]>(initialWorksheets);
   const [search, setSearch] = useState('');
@@ -138,8 +138,6 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-
-  const relativeTime = (date: string) => format.relativeTime(new Date(date));
 
   return (
     <div className="min-h-screen px-4 py-8 sm:px-6 lg:px-8 max-w-7xl mx-auto">
@@ -305,7 +303,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
                     <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Clock className="size-3.5" />
-                        {relativeTime(ws.updatedAt)}
+                        <RelativeTime date={ws.updatedAt} />
                       </span>
                       <span className="flex items-center gap-1">
                         <Eye className="size-3.5" />
@@ -361,8 +359,8 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
                           {ws.title}
                         </h3>
                         <p className="text-xs text-muted-foreground">
-                          {relativeTime(ws.updatedAt)} · {t('cellCount', { count: ws.cellCount })} ·{' '}
-                          {ws.views} {t('views')}
+                          <RelativeTime date={ws.updatedAt} /> ·{' '}
+                          {t('cellCount', { count: ws.cellCount })} · {ws.views} {t('views')}
                         </p>
                       </div>
                     </div>

@@ -18,6 +18,7 @@ vi.mock('next-intl', () => ({
   useFormatter: () => ({
     number: (n: number) => String(n),
     relativeTime: () => 'now',
+    dateTime: () => 'date',
   }),
 }));
 vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
@@ -58,5 +59,14 @@ describe('PostCard', () => {
     expect(card.getAttribute('style') ?? '').not.toContain('oklch(0.20');
     expect(card.className).toContain('dark:bg-');
     expect(card.style.getPropertyValue('--post-hue')).not.toBe('');
+  });
+
+  it('renders its creation time as a <time> element with the ISO instant', () => {
+    const { container } = render(<PostCard post={post} index={0} />);
+    const time = container.querySelector(
+      `time[datetime="${new Date(post.createdAt).toISOString()}"]`,
+    );
+    expect(time).not.toBeNull();
+    expect(time?.textContent).toBe('now');
   });
 });

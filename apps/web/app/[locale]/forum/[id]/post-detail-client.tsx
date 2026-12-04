@@ -29,6 +29,7 @@ import { TagPill } from '@/components/forum/post-card';
 import { UpvoteButton } from '@/components/forum/upvote-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RelativeTime } from '@/components/ui/relative-time';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { getPathname, Link, useRouter } from '@/i18n/navigation';
@@ -360,7 +361,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="size-3" />
-                {format.relativeTime(new Date(post.createdAt), { style: 'narrow' })}
+                <RelativeTime date={post.createdAt} style="narrow" />
               </span>
             </div>
 

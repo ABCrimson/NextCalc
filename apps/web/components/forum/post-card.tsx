@@ -20,6 +20,7 @@ import {
 } from '@/components/forum/forum-shared';
 import { UpvoteButton } from '@/components/forum/upvote-button';
 import { Badge } from '@/components/ui/badge';
+import { RelativeTime } from '@/components/ui/relative-time';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useFragment } from '@/lib/graphql/generated';
 import { UserSummaryFragmentDoc } from '@/lib/graphql/generated/graphql';
@@ -196,7 +197,7 @@ export function PostCard({ post, index }: PostCardProps) {
             </span>
             <span className="flex items-center gap-1">
               <Clock className="size-3" />
-              {format.relativeTime(new Date(post.createdAt), { style: 'narrow' })}
+              <RelativeTime date={post.createdAt} style="narrow" />
             </span>
           </div>
         </div>

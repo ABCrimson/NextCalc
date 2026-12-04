@@ -16,6 +16,7 @@ import { getPostHue } from '@/components/forum/forum-shared';
 import { TagPill } from '@/components/forum/post-card';
 import { UserProfileCard } from '@/components/forum/user-profile-card';
 import { Button } from '@/components/ui/button';
+import { RelativeTime } from '@/components/ui/relative-time';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -174,9 +175,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
                             </span>
                             <span className="flex items-center gap-1">
                               <Clock className="size-3" />
-                              {format.relativeTime(new Date(post.createdAt), {
-                                style: 'narrow',
-                              })}
+                              <RelativeTime date={post.createdAt} style="narrow" />
                             </span>
                           </div>
                         </div>

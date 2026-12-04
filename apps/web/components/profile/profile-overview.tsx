@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { RelativeTime } from '@/components/ui/relative-time';
 import { Link } from '@/i18n/navigation';
 import { setAvatarIcon } from '@/lib/actions/profile';
 import { useUser } from '@/lib/auth/hooks';
@@ -406,9 +407,9 @@ function RecentActivityFeed({ calculations, worksheets }: RecentActivityFeedProp
             )}
           </div>
 
-          {/* Timestamp */}
-          <time
-            dateTime={entry.time}
+          {/* Timestamp: RelativeTime renders the <time>; the date-and-time title stays */}
+          <RelativeTime
+            date={entry.time}
             className="flex-shrink-0 text-xs text-muted-foreground"
             title={format.dateTime(new Date(entry.time), {
               year: 'numeric',
@@ -417,9 +418,7 @@ function RecentActivityFeed({ calculations, worksheets }: RecentActivityFeedProp
               hour: 'numeric',
               minute: 'numeric',
             })}
-          >
-            {format.relativeTime(new Date(entry.time))}
-          </time>
+          />
         </m.li>
       ))}
     </m.ul>

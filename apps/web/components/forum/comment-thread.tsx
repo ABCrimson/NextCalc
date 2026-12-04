@@ -11,11 +11,12 @@
 import { useMutation } from '@apollo/client/react';
 import { ChevronDown, ChevronUp, Loader2, MessageSquare, Reply, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { type CommentNode, type CommentReply, getInitials } from '@/components/forum/forum-shared';
 import { UpvoteButton } from '@/components/forum/upvote-button';
 import { Button } from '@/components/ui/button';
+import { RelativeTime } from '@/components/ui/relative-time';
 import { Textarea } from '@/components/ui/textarea';
 import { useSession } from '@/lib/auth/hooks';
 import { CREATE_COMMENT_MUTATION, DELETE_COMMENT_MUTATION } from '@/lib/graphql/forum-operations';
@@ -44,7 +45,6 @@ function SingleComment({
   currentUserId,
   onCommentAdded,
 }: SingleCommentProps) {
-  const format = useFormatter();
   const t = useTranslations('forum');
   const [showReplyForm, setShowReplyForm] = useState(false);
   const [replyContent, setReplyContent] = useState('');
@@ -125,7 +125,7 @@ function SingleComment({
               {user.name ?? 'Anonymous'}
             </span>
             <span className="text-[10px] text-muted-foreground">
-              {format.relativeTime(new Date(comment.createdAt), { style: 'narrow' })}
+              <RelativeTime date={comment.createdAt} style="narrow" />
             </span>
           </div>
 
