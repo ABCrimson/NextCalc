@@ -25,6 +25,7 @@ import { GPU_LAB_WORKSHEETS_QUERY, type USER_SUMMARY_FRAGMENT } from '@/lib/grap
 import { query } from '@/lib/graphql/rsc-client';
 import { filterGalleryWorksheets } from '@/lib/simulation/gallery';
 import { isSimulationKind, SIM_REGISTRY } from '@/lib/simulation/registry';
+import { UpdatedLabel } from './updated-label';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -84,7 +85,8 @@ interface GalleryCardProps {
   viewsCount: string;
   /** Full accessible label, e.g. "12 views" with locale plural rules */
   viewsAria: string;
-  updatedLabel: string;
+  /** ISO instant of the last update (the GraphQL DateTime scalar); UpdatedLabel formats it in the browser */
+  updatedAt: string;
   openLabel: string;
 }
 
@@ -94,7 +96,7 @@ function GalleryCard({
   byLabel,
   viewsCount,
   viewsAria,
-  updatedLabel,
+  updatedAt,
   openLabel,
 }: GalleryCardProps) {
   // Not a hook — the codegen client preset's fragment unmasking function.
@@ -147,7 +149,9 @@ function GalleryCard({
             <span aria-hidden="true">{viewsCount}</span>
             <span className="sr-only">{viewsAria}</span>
           </span>
-          <span>{updatedLabel}</span>
+          <span>
+            <UpdatedLabel date={updatedAt} />
+          </span>
         </span>
       </div>
     </Link>
@@ -209,9 +213,7 @@ export default async function GpuLabPage({ params }: PageProps) {
                   byLabel={(name) => t('by', { name })}
                   viewsCount={format.number(worksheet.views)}
                   viewsAria={t('views', { count: worksheet.views })}
-                  updatedLabel={t('updated', {
-                    time: format.relativeTime(new Date(worksheet.updatedAt)),
-                  })}
+                  updatedAt={worksheet.updatedAt}
                   openLabel={t('openWorksheet')}
                 />
               </li>

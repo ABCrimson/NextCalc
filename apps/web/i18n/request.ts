@@ -31,11 +31,9 @@ export default getRequestConfig(async ({ requestLocale }) => {
     // Format dates in one fixed zone so server rendering does not depend on
     // the host's local zone; the same value reaches the client provider.
     timeZone: 'UTC',
-    // Stamp a single server-side reference time per request. next-intl forwards
-    // this to the client provider so `useFormatter().relativeTime(...)` resolves
-    // to the same baseline on the server and during hydration (no mismatch, no
-    // dev "now wasn't provided" warning). Relative times are frozen at page
-    // load, matching the prior hand-rolled behaviour.
-    now: new Date(),
+    // No `now`: this config is evaluated in every render pass, the build
+    // prerender of metadata included, where a clock read fails the build (R4).
+    // Relative times are a client concern: lib/time/use-now.ts and
+    // components/ui/relative-time.tsx read the browser's clock after hydration.
   };
 });
