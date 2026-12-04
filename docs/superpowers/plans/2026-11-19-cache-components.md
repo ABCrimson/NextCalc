@@ -125,7 +125,7 @@ added or missing is a stop-and-report): `.nvmrc`, `.peak-modern-holds.json`, `CH
 **Moved since the plan was written (pre-flight of 2026-12-01; ruling 265):** The inline text keeps the lines and
 builds it was written on, except that the directory and chunk names in a path into an installed package, and a version named in the prose beside such a cite, name the build
 installed on 2026-12-01 while the line after them is still the one written; a task that meets one of the cites below
-re-reads the file (section B, Process, last bullet) and uses the line given here.
+re-reads the file (section B, Process, last bullet) and uses the line given here. The cites into `next` are the exception since 2026-12-04: re-derived by content on 16.6.0-canary.2 (ruling 494), the plan and the spec name that build's path and line, and the `next` bullet below is the record of 2026-12-01.
 
 - Tree lines, `a363840` to `c1603db`: `CHANGELOG.md` `:42` (`### Removed`) is `:52`, `:49` (the `dash.polyline`
   bullet) is `:59`, `:120` (the "Reference-data API routes adopt `use cache`" line) is `:130`, the 1.5.0 heading `:79`
@@ -134,7 +134,7 @@ re-reads the file (section B, Process, last bullet) and uses the line given here
   `vitest.config.ts`, `packages/graphql/README.md`, `apps/web/README.md`, `DEVELOPMENT.md`,
   `packages/math-engine/src/fourier/fourier-analysis.test.ts:627`, `apps/web/components/providers/motion-provider.tsx`,
   `packages/math-engine/src/problems/templates/template-engine.ts`); the other paths carry no cite.
-- The installed `next` 16.5.0-rc.1 (`N:` = `apps/web/node_modules/next/dist/`): the 46 moved cites (43 distinct
+- The `next` 16.5.0-rc.1 installed on 2026-12-01 (superseded for the inline cites on 2026-12-04, above; `N:` = `apps/web/node_modules/next/dist/`): the 46 moved cites (43 distinct
   ranges, as several cites share one) read `N:<file>:<old>` to `:<new>`, grouped by file; the other 73 hold at the same
   lines. In the minified `N:compiled/next-devtools/index.js` the identifiers were renamed and the elements the plan
   names sit at `:4040`; `N:server/use-cache/use-cache-wrapper.js:1694-1741` is the cite of canary.56 and canary.57
@@ -444,7 +444,7 @@ path, numbers); the controller rules and records the ruling in the ledger.
   `securitypolicyviolation` in a browser run. Controller: the fallback of K1 (the bump that caused it is held), or
   the kill (revert to `experimental.useCache`; F1 to the owner as blocking).
 - K2: spec 9's fallback, `experimental.cachedNavigations: false`, is in the tree from Task 12 on (ruling 247): the
-  flag turns the option on by default (`N:server/config.js:1586-1596`), and on, every response renders a second
+  flag turns the option on by default (`N:server/config.js:1626-1636`), and on, every response renders a second
   time to embed a runtime prefetch, which the rehearsal measured at +169% on the whole response of `/en` and which
   blocking routes cannot use; off, the whole response is within +3 to +4% of the base (R62). Task 1 runs `ttfb.sh`
   once for the base medians, time to first byte and time to the whole response (rulings 188 and 236); K2's bound
@@ -478,7 +478,7 @@ path, numbers); the controller rules and records the ruling in the ledger.
 - K8: none in a worker's reach (no client DSN in any gate); the controller records it in the ledger as
   owner-physical.
 - K9 (ruling 247): `experimental.cachedNavigations` is experimental, absent from the installed docs, and marked for
-  removal once the behaviour is unconditional (`N:server/config.js:1593-1594`). A worker that finds the key gone or
+  removal once the behaviour is unconditional (`N:server/config.js:1633-1634`). A worker that finds the key gone or
   renamed in a newly installed `next` stops and reports; the controller repeats, at every `next` bump, the K2
   measurement, the default-form log run (Gates, above) and the `io()` probe of `cc/P` section 7 (ruling 257), and when the option is gone and the whole response is over the bound, the bump is held and the owner
   chooses between paying the cost, holding Next at the last build with the option, and the nonce fork F1.
@@ -849,7 +849,7 @@ addendum the ones it edited.
 | `apps/web/components/calculator/calculator.tsx` | Modify | 29 | `:39-41` states the `ssr: false` load (spec 6.7) |
 | `apps/web/app/[locale]/learn/page.tsx` | Modify | 29 | `:10`, the metadata comment, no longer says Next.js statically generates it: every route renders per request (ruling 255 (c)) |
 | `apps/web/app/[locale]/learn/learn-content.tsx` | Modify | 29 | `:226-227`, the component comment, no longer claims a statically optimizable page (ruling 255 (c)) |
-| `apps/web/app/[locale]/algorithms/page.tsx` | Modify | 29 | `:223-225`, the comment above the `Suspense`, no longer claims a prerendered static HTML (ruling 255 (c); `use-search-params.md:86`) |
+| `apps/web/app/[locale]/algorithms/page.tsx` | Modify | 29 | `:223-225`, the comment above the `Suspense`, no longer claims a prerendered static HTML (ruling 255 (c); `use-search-params.md:70`) |
 | `apps/web/app/[locale]/practice/page.tsx` | Modify | 29 | `:685-686`, the page shell's comment, no longer claims a static prerender (ruling 255 (c)) |
 | `apps/web/app/[locale]/problems/number-theory/page.tsx` | Modify | 29 | `:386`, the `GPUShaderStage` comment, no longer names a static generation: the page renders per request (ruling 255 (c)) |
 | `docs/superpowers/evidence/2026-11-19-cache-components/closing.md` | Create | 30 | the closing measurements in E7's format; Time to first byte and Development server `not measured in this task` until Task 31 |
@@ -1732,7 +1732,7 @@ Conventions every new script follows (read in the existing kit on 2026-11-19):
   even under `FORCE_COLOR=0` (`logs/e2e-webbuild.log` held 18 lines with an escape on 2026-11-19; its table header is
   `ESC[4mRoute (app)ESC[24m`), so the counts read the copy with its ANSI escapes stripped (`sed` over the file as it
   is read; the file on disk keeps them), and the matching lines it prints are the stripped ones.
-- The five strings, verbatim (`N:server/config.js:494-498` and `:1107-1121` print the warnings;
+- The five strings, verbatim (`N:server/config.js:495-499` and `:1137-1151` print the warnings;
   `cc/spike-build-2.log:17-18` shows the banners): `- Cache Components enabled`, `- Partial Prefetching enabled`,
   `is deprecated`, `is no longer needed`, and the phrase "without a corresponding" followed by a space and
   `partialPrefetching` in backticks.
@@ -1760,7 +1760,7 @@ build-check <label>: BUILD FAILED (log .claude/run/2026-11-16/logs/builds/<label
 ```
 
 - Values at the base (the head's build in `cc/spike5-restore-build.log`; Task 1 re-measures them): both banners 0;
-  `warning "is deprecated": 1` (the `experimental.useCache` warning of `N:server/config.js:1107-1121`); the other two
+  `warning "is deprecated": 1` (the `experimental.useCache` warning of `N:server/config.js:1137-1151`); the other two
   warnings 0; `route table: 59 patterns: ƒ 55, ◐ 0, ○ 3, ● 1`. From Task 12 on: both banners 1 and all three warnings
   0 (item 1).
 
@@ -1808,9 +1808,9 @@ route table: 59 patterns: ƒ 55, ◐ 0, ○ 3, ● 1
 - Usage: `bash .claude/run/2026-11-16/bin/server-log-check.sh <label>`
 - What it does: reads `$RUN/e2e/<label>/server.log` (written by `e2e-run.sh`, `http-status.sh` or `ttfb.sh`) and
   counts the lines that contain `Next.js encountered` and, separately, `unstable value` (`grep -cF`). Next prints both
-  through `console.error` (`N:server/app-render/app-render.js:1046-1050`) with the texts of
+  through `console.error` (`N:server/app-render/app-render.js:1047-1051`) with the texts of
   `N:server/app-render/sync-io-messages.js:46` and `:56`, so one line can count in both. That `console.error` is
-  reached only from a runtime prefetch render (`:594-621`, the embedded one that `cachedNavigations` turns on, and a
+  reached only from a runtime prefetch render (`:595-622`, the embedded one that `cachedNavigations` turns on, and a
   runtime-prefetch request), so with Task 12's `experimental.cachedNavigations: false` a missing `io()` prints no
   line (lane P's probe, ruling 248; section B, Known limits, names what guards it instead).
 - Prints, then exits 0 when both counts are 0:
@@ -1976,7 +1976,7 @@ dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0
   by ending a listener.
 - No task reads the development overlay's own issue count (ruling 212): the installed overlay shows it only
   as the text of a `data-issues-count` element inside the `nextjs-portal` shadow root, in the minified bundle
-  `N:compiled/next-devtools/index.js:3877`, with no type, no doc and no element when there is no issue.
+  `N:compiled/next-devtools/index.js:4038`, with no type, no doc and no element when there is no issue.
   `dev-page-check.mjs` takes the reading instead.
 
 #### dev-page-check.mjs
@@ -2030,7 +2030,7 @@ dev-page-check <label> errors <total>
 (`N:server/request/io.d.ts:12`). It resolves at once in a request render without cached navigations, in a
 `'use cache'` scope and with no work store (`N:server/request/io.js:28-44`, `:52-58`, `:81-84`), and hangs in a
 prerender (`:45-51`), which is the request-time line. The installed guide names the placement: "Call `await io()`
-before the synchronous read, or before calling a helper that performs it" (`N:docs/01-app/03-api-reference/04-functions/io.md:88`).
+before the synchronous read, or before calling a helper that performs it" (`N:docs/app/api-reference/functions/io.md:61`).
 
 Every site has exactly this shape, the import with the module's other `next/*` imports (Biome orders them):
 
@@ -2164,7 +2164,7 @@ Grounding: `GetRequestConfigParams.locale?: Locale` is the explicit locale and `
 `:28`); `next/root-params` is typed by `next typegen` into `.next/types/root-params.d.ts` as
 `export function locale(): Promise<string>` once `[locale]` is a root parameter (`cc/J` step 3;
 `node_modules/next/root-params.d.ts` is a bare `declare module` until then), and it cannot be used in Client
-Components, Server Actions or Route Handlers (`N:docs/01-app/03-api-reference/04-functions/next-root-params.md:49`).
+Components, Server Actions or Route Handlers (`N:docs/app/api-reference/functions/next-root-params.md:37`).
 The behaviour change is deliberate: an unknown locale calls `notFound()` instead of falling back to English (spec 7,
 the request-config row).
 
@@ -2193,16 +2193,16 @@ has `now`. Every call passes `requestLocale: Promise.resolve(undefined)` (the ty
 #### The root layout's declaration (Task 12) and its exports after Task 18
 
 Task 12 adds to `app/layout.tsx` (the root layout until Task 18), after the imports and before `REACT_LABEL`
-(`:21`), the spec 6.3 block verbatim (both cited doc ranges were re-read: `content-security-policy.md:391-397`, the
-"Dynamic Rendering Requirement" list, and `instant.md:117-119`, "Setting `false` on the root layout disables static
+(`:21`), the spec 6.3 block verbatim (both cited doc ranges were re-read: `content-security-policy.md:169-175`, the
+"Dynamic Rendering Requirement" list, and `instant.md:99-101`, "Setting `false` on the root layout disables static
 shell validation for the entire app"):
 
 ```ts
 // Every document of this app is rendered for its request: the CSP nonce in
 // <head> and the theme cookie on <html> are per request, and a prerendered
-// shell cannot carry a nonce (installed content-security-policy.md:391-397).
+// shell cannot carry a nonce (installed content-security-policy.md:169-175).
 // On the root layout this turns off static-shell validation for the whole app
-// (installed .../02-route-segment-config/instant.md:117-119).
+// (installed .../route-segment-config/instant.md:99-101).
 export const instant = false;
 ```
 
@@ -2222,8 +2222,8 @@ with its parenthesis written as ruling 191 gives it, so the comment is true befo
 ```
 
 In the same commit Task 12 applies spec 9's K2 fallback from the start (ruling 247): `cachedNavigations?: boolean`
-is an `ExperimentalConfig` key (`N:server/config-shared.d.ts:441`, default `false` at `N:server/config-shared.js:210`)
-that the flag turns on when the config leaves it undefined (`N:server/config.js:1586-1596`), so Task 12 sets it to
+is an `ExperimentalConfig` key (`N:server/config-shared.d.ts:450`, default `false` at `N:server/config-shared.js:211`)
+that the flag turns on when the config leaves it undefined (`N:server/config.js:1626-1636`), so Task 12 sets it to
 `false` as the first key of `experimental:`, under this comment (the lines between `experimental: {` and the
 existing `// Optimize package imports` comment, copied from the rehearsal commit that proved them, lane P's
 `P-cached-navigations-off.patch`):
@@ -2235,13 +2235,13 @@ existing `// Optimize package imports` comment, copied from the rehearsal commit
     // every response renders twice to embed a runtime prefetch in its payload.
     // Whole response of /en: 28.5 to 28.8 ms on, 10.9 to 11.0 ms off, base 10.5
     // to 10.7 ms. Re-measure at every Next bump: the option goes when the behaviour
-    // becomes unconditional, next/dist/server/config.js:1594.
+    // becomes unconditional, next/dist/server/config.js:1634.
     cachedNavigations: false,
     // Optimize package imports (expanded for better bundle size)
 ```
 
 The option changes no line the build prints: the default flip is silent, and the build lists an experiment only
-when its value differs from the default (`N:server/config.js:1619-1627`), which `false` does not (lane P read the
+when its value differs from the default (`N:server/config.js:1659-1667`), which `false` does not (lane P read the
 same seven head lines, banners, warnings and route table with and without it). No later task deletes the line or
 sets it to `true` (K9, section B).
 
@@ -2263,15 +2263,15 @@ The new comment on `generateStaticParams`:
 /**
  * Every locale, so each value of the [locale] root parameter is known at build
  * time: with Cache Components a root parameter without one fails the build
- * (installed next-root-params.md:54). Rendering stays per request (instant = false).
+ * (installed next-root-params.md:42). Rendering stays per request (instant = false).
  */
 ```
 
 `BASE_METADATA` is a module constant, not an export: `const BASE_METADATA: Metadata = { ... }`, the object
 `app/layout.tsx:25-91` exports as `metadata` today, without its `openGraph` member (`:54-61`), together with
 `REACT_LABEL` and `NEXT_LABEL` (`:21-22`) and their comment (`:18-20`). A segment cannot export both `metadata` and
-`generateMetadata` (`N:docs/01-app/03-api-reference/04-functions/generate-metadata.md:111`), and segment metadata is
-merged shallowly, so today the `[locale]` layout's `openGraph` already replaces the root's whole (`:1436-1438`): the
+`generateMetadata` (`N:docs/app/api-reference/functions/generate-metadata.md:80`), and segment metadata is
+merged shallowly, so today the `[locale]` layout's `openGraph` already replaces the root's whole (`:1310-1312`): the
 served `og:*` tags are unchanged by dropping the root's `openGraph`. A one-line comment above `BASE_METADATA` says so.
 
 Imports after Task 18 (the union of both files' imports, minus `getLocale`, `setRequestLocale`, `io` and `getNow`;
@@ -2821,7 +2821,7 @@ function linkLocaleProps(code: string): RuleHit[] {
 }
 
 const ROUTE_HANDLER =
-  'A Route Handler: no runtime prefetch, and with Cache Components a handler that reads the clock runs per request (spec 6.3; installed 15-route-handlers.md:91).';
+  'A Route Handler: no runtime prefetch, and with Cache Components a handler that reads the clock runs per request (spec 6.3; installed route-handlers.md:65).';
 
 /** The rules, in task order. */
 export const RULES: readonly ForbiddenRule[] = [
@@ -3414,7 +3414,7 @@ K1).
      that label, ruling 210); the rehearsal saw it: both F2 tests pass, and both fail under Task 26's mutation (lane
      W3a). A red before the mutation stays a stop. Task 26 formats the appended F2 block with
      `biome check --write` (ruling 231). Activity keeps at most three routes
-     (`N:docs/01-app/02-guides/preserving-ui-state.md:19`: "Next.js preserves up to 3 routes"), so each return is the first navigation back.
+     (`N:docs/app/guides/preserving-ui-state.md:19`: "Next.js preserves up to 3 routes"), so each return is the first navigation back.
 
 ### E7. The evidence directory and the measurement files
 
@@ -3698,9 +3698,9 @@ new, with one exception: the smoke step also runs `e2e/csp.spec.ts` and `e2e/req
 fallback says the nonce gate runs in CI on every build, and the check step then reads the server's output for the
 routes those files visit), so its name and the smoke job's header comment change with it (ruling 176).
 What the check can see on the shipped config (ruling 250; lane P, `cc/P` section 7; Task 14's Interfaces): Next's
-`console.error` for a sync interrupt is in `finalRuntimeServerPrerender` (`N:server/app-render/app-render.js:972`),
-which a production request reaches only through the embedded runtime prefetch (`:594-621`, which Task 12's
-`experimental.cachedNavigations: false` switches off) or a runtime-prefetch request (`:1694-1696`, `:806`). With the
+`console.error` for a sync interrupt is in `finalRuntimeServerPrerender` (`N:server/app-render/app-render.js:973`),
+which a production request reaches only through the embedded runtime prefetch (`:595-622`, which Task 12's
+`experimental.cachedNavigations: false` switches off) or a runtime-prefetch request (`:1695-1697`, `:807`). With the
 option off lane P removed one listed site's `await io()` and read 0 lines on a document request, a link prefetch
 and a client navigation, where the default form printed 1 on the document. So while `next.config.ts` sets the
 option the CI check cannot see a missing `io()`; it stays because it costs nothing and regains its meaning when the
@@ -4780,7 +4780,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   `Tests` +4 (one order case per site);
   coverage +2 and +4; the other packages +0; chromium +0, mobile +0.
 - **Hazards:** with the flag off `io()` resolves at once in a request render (`N:server/request/io.js:28-44`; the
-  cached-navigations branch that sets `asyncApiPromises` needs `cacheComponents`, `N:server/app-render/app-render.js:3050-3052`),
+  cached-navigations branch that sets `asyncApiPromises` needs `cacheComponents`, `N:server/app-render/app-render.js:3051-3053`),
   so this task changes nothing at run time (frame-notes decision (a)); its effect shows at Task 12. A `vi.mock` of
   `next/cache` exports only what the module calls (`io` here); Vitest throws on access to an undefined export, and
   no test file mocks `next/cache` at `a363840`, so each file gets one factory. `learn/[topic]/page.tsx` keeps
@@ -4841,9 +4841,9 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Consumes:** spec 6.1 (the config block and its comment, with the parenthesis of ruling 191 as E4 gives it); E4
   (the `instant` block for `app/layout.tsx`, placed after the imports and before `REACT_LABEL` at `:21`; the
   `next.config.ts` block with its comment, and the `experimental.cachedNavigations: false` block with its dated
-  comment, ruling 247); `cachedNavigations?: boolean` in `ExperimentalConfig` (`N:server/config-shared.d.ts:441`,
-  default `false` at `N:server/config-shared.js:210`, turned on under the flag when left undefined at
-  `N:server/config.js:1586-1596`); the A1 review command of Task 9; E3 (`build-check.sh` lines,
+  comment, ruling 247); `cachedNavigations?: boolean` in `ExperimentalConfig` (`N:server/config-shared.d.ts:450`,
+  default `false` at `N:server/config-shared.js:211`, turned on under the flag when left undefined at
+  `N:server/config.js:1626-1636`); the A1 review command of Task 9; E3 (`build-check.sh` lines,
   the M1 route table); E7 (the item 12 parity diff).
 - **Produces:** `cacheComponents: true` and `partialPrefetching: true` at the top level of `nextConfig`, no
   `experimental.useCache`; `experimental.cachedNavigations: false` as the first key of `experimental:`, with its
@@ -4918,7 +4918,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   route the whole suite visits (rulings 250 and 253); a missing `io()` before a library's own read at a site that is
   not listed likewise (ruling 250).
   `experimental.cachedNavigations: false` is set here from the start (ruling 247): the flag turns the option on by
-  default (`N:server/config.js:1586-1596`), and on, every response renders twice to embed a runtime prefetch, which
+  default (`N:server/config.js:1626-1636`), and on, every response renders twice to embed a runtime prefetch, which
   the rehearsal measured at +169% on the whole response of `/en`, a document of 145 KB gzipped against 76 KB and a
   navigation request of 46 ms against 2.5 ms; off, the whole response is within +3 to +4% of the base, and the route
   table, `csp.spec.ts` (110 of 110) and the server log do not move. The option changes no printed build line (E4).
@@ -5009,7 +5009,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   also reads the server output of the routes `e2e/csp.spec.ts` and `e2e/request-time.spec.ts` visit; Tasks 30 and
   31 read them as item 4's CI half. What the check can see on the shipped config (E8; ruling 250; Task 14's
   Interfaces): the `console.error` it counts is printed only by a runtime prefetch render
-  (`N:server/app-render/app-render.js:972`, reached through `:594-621` or `:1694-1696`), so while `next.config.ts`
+  (`N:server/app-render/app-render.js:973`, reached through `:595-622` or `:1695-1697`), so while `next.config.ts`
   sets `experimental.cachedNavigations: false` it cannot see a missing `io()`; it stays because it costs nothing and
   regains its meaning when the option goes (K9). The smoke job's header comment and the commit message say so; the
   milestone walks' default-form runs (section B, Gates) read the same two patterns on a build without the option.
@@ -5171,7 +5171,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   added before the commit); Biome and boundaries exit 0 with no diagnostics (ruling 182); chromium against
   `D:baseline.md`: +114 (Task 3's 110 and Task 4's 4); mobile +0; three engines +0.
 - **Hazards:** K2 over its bound is a stop for the controller and a report to the owner (ruling 251): spec 9's
-  fallback, `experimental.cachedNavigations: false` (it defaults on under the flag, `N:server/config.js:1586-1596`),
+  fallback, `experimental.cachedNavigations: false` (it defaults on under the flag, `N:server/config.js:1626-1636`),
   is in the tree from Task 12 (ruling 247), and no further fallback is applied without the owner (the spec's K2 row
   records `partialPrefetching: false` as the one that remains; K9); before stopping, the controller checks that
   `git grep -n "cachedNavigations: false" -- apps/web/next.config.ts` prints one line and that nothing else ran
@@ -5689,7 +5689,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   unmount during initialisation leaves that device to the garbage collector: a register row, owner the page sweep
   (ruling 207), never an edit here. Row 3 terminates its worker on message and on
   error too (`:150`, `:154`); the case asserts the cleanup path at `:159`. Activity keeps at most three routes
-  (`N:docs/01-app/02-guides/preserving-ui-state.md:19`).
+  (`N:docs/app/guides/preserving-ui-state.md:19`).
 
 ### Task 22: A2 batch 2 (`components/algorithms/`, `components/calculator/`, `components/chaos/`) and the `/en/algorithms/dijkstra` block (M3; Tier: judgment)
 
@@ -5901,9 +5901,9 @@ Tasks 16 to 31 give paths relative to the repository root.
   chromium expected +1 against Task 24's whole-suite run. Biome and boundaries: exit 0 with no diagnostics, no file
   count (ruling 182).
 - **Hazards:** `useId` in a Server Component does not give an id unique across routes: the installed Flight server
-  numbers ids per request from 1 (`apps/web/node_modules/next/dist/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1150`
-  `this.identifierCount = 1`; `:6511-6520` returns `"_" + identifierPrefix + "S_" + id.toString(32) + "_"`; the
-  `react-server-dom-webpack-experimental` copy has the same counter at `:1168` and `:6682`), and no file under
+  numbers ids per request from 1 (`apps/web/node_modules/next/dist/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1170`
+  `this.identifierCount = 1`; `:6572-6581` returns `"_" + identifierPrefix + "S_" + id.toString(32) + "_"`; the
+  `react-server-dom-webpack-experimental` copy has the same counter at `:1329` and `:7645`), and no file under
   `N:server/app-render/` sets an `identifierPrefix` (grep on 2026-11-19), so `/en/complex` and `/en/matrix`, each
   fetched by its own request, would both start at `_S_1_`. Ruling 184 therefore gives all seven values
   route-prefixed literals, client modules included, so one rule covers every site. The prefix is the route segment
@@ -5966,8 +5966,8 @@ Tasks 16 to 31 give paths relative to the repository root.
      mutation: the return by `page.goBack()` replaced by `page.goto(<route>)` (a document load) fails both tests
      (`cc-t26-f2-red`), and `server-log-check.sh cc-t26-f2-red` reads 0 and 0 (derived: the mutation is in the
      spec file); the edit is undone and the report quotes the red.
-  3. The fixes, one row at a time, by the installed guide (`N:docs/01-app/02-guides/preserving-ui-state.md:35`, `:114`,
-     `:223`: open state and stale status messages reset in a `useLayoutEffect` cleanup; `:127` a dialog controlled by
+  3. The fixes, one row at a time, by the installed guide (`N:docs/app/guides/preserving-ui-state.md:35`, `:111`,
+     `:220`: open state and stale status messages reset in a `useLayoutEffect` cleanup; `:124` a dialog controlled by
      the URL); what may survive (E9's column, ruling 192) is left alone. After each browser row's fix,
      `build-check.sh cc-t26-rowN-build` and then that row's case alone as `cc-t26-rowN` (`chromium expected 1
      unexpected 0`) and `server-log-check.sh cc-t26-rowN` 0 and 0 (derived; section B, Gates): without the build
@@ -6121,7 +6121,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   `learn/[topic]/page.test.tsx` to `({ io, cacheLife })`); the text of the four files as the bodies of Tasks 10 and
   17 leave them (ruling 204: `learn/[topic]/page.test.tsx`'s hoisted object `{ getTranslations, auth, io, order }` at
   `:4-17` and its mocks at `:19-20`), every edit located by its text. `cacheLife(profile: 'max'): void` is `apps/web/node_modules/next/cache.d.ts:121`; the `max`
-  profile is defined at `N:server/config-shared.js:181`.
+  profile is defined at `N:server/config-shared.js:182`.
 - **Produces:** both `'use cache'` scopes call `cacheLife('max')` as their first statement after the directive; no
   `cacheTag` (spec 6.5).
 - **Realises:** spec 6.5 (each scope gains an explicit lifetime; the rule for later code: every `'use cache'` scope
@@ -6173,7 +6173,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   loading of the calculator with `ssr: false` (`apps/web/app/[locale]/_components/home-calculator.tsx:25`, `:30`); the
   reports of Tasks 1 to 28 for the CHANGELOG entry's facts; ruling 255 (c) for the five comments, with the root
   layout's request reads (`app/[locale]/layout.tsx:128` and `:186`, `cookies()`; `:193`, `headers()`, at Task 28's
-  commit) and `N:docs/01-app/03-api-reference/04-functions/use-search-params.md:86` (a `Suspense` boundary on a route
+  commit) and `N:docs/app/api-reference/functions/use-search-params.md:70` (a `Suspense` boundary on a route
   that reads request data renders on the server at request time with the real search params).
 - **Produces:** the docs half of item 10, ready for Task 31's hostile reader.
 - **Realises:** spec 6.7 as spec amendment 12 amends it (the ROADMAP row and its dated note; the CHANGELOG entry, its
@@ -7038,7 +7038,7 @@ exit 0
 # Usage: bash .claude/run/2026-11-16/bin/server-log-check.sh <label>
 # Counts the lines of e2e/<label>/server.log (written by e2e-run.sh, http-status.sh or ttfb.sh) that contain
 # `Next.js encountered` and, separately, `unstable value` (E3). Next prints both through console.error
-# (N:server/app-render/app-render.js:1046-1050), so one line can count in both. Exit 0 when both are 0, 1 when
+# (N:server/app-render/app-render.js:1047-1051), so one line can count in both. Exit 0 when both are 0, 1 when
 # either is above 0, 2 when the log is missing.
 set -u
 # The root is derived at run time, so the script carries no absolute path (ruling 197).
@@ -7477,13 +7477,13 @@ process.exit(total === 0 ? 0 : 1);
   covers them. Each script derives the repository root at run time with `git rev-parse --show-toplevel`, which
   prints it with forward slashes after a drive letter, a form both Git Bash and `node.exe` accept; so no script
   carries an absolute path (ruling 197). The five counted strings are Next's: `N:server/lib/app-info-log.js:109`
-  `- Cache Components enabled`, `:112` `- Partial Prefetching enabled`, `N:server/config.js:1118`
-  `` `experimental.useCache` is deprecated. ``, `:1116` `` `experimental.useCache` is no longer needed, ``, `:496`
+  `- Cache Components enabled`, `:112` `- Partial Prefetching enabled`, `N:server/config.js:1148`
+  `` `experimental.useCache` is deprecated. ``, `:1146` `` `experimental.useCache` is no longer needed, ``, `:497`
   `` `cacheComponents` is enabled without a corresponding `partialPrefetching` option. ``. `dev-page-check.mjs`
   lives outside every package, so it resolves `@playwright/test` with `createRequire` anchored at
   `apps/web/package.json`, the package that declares it (the Consumes cites). It counts no overlay issues: the
   installed overlay renders its count only as the text of a `data-issues-count` element inside the
-  `nextjs-portal` shadow root, in the minified bundle `N:compiled/next-devtools/index.js:3877`, with no type, no
+  `nextjs-portal` shadow root, in the minified bundle `N:compiled/next-devtools/index.js:4038`, with no type, no
   doc and no element at all when there is no issue, so the package exposes no stable attribute for it (ruling 199:
   "or left out"); the console and page errors are the reading. Its noise list drops four URLs, the two known-noise
   scripts of section B and the two URLs the same two components load in development instead
@@ -12333,7 +12333,7 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
 **Hazards:**
 - With the flag off `io()` resolves at once in a request render (`io.js:28-44`: the `'request'` case returns
   `workUnitStore.asyncApiPromises.io` only when the store has `asyncApiPromises`, else `resolvedIOPromise`; the
-  branch that sets `asyncApiPromises` needs `cacheComponents`, `N:server/app-render/app-render.js:3050-3052`), so
+  branch that sets `asyncApiPromises` needs `cacheComponents`, `N:server/app-render/app-render.js:3051-3053`), so
   this task changes nothing at run time (frame-notes decision (a)); its effect shows at Task 12.
 - A `vi.mock('next/cache', ...)` factory exports only what the module calls (`io` here); Vitest throws on access to
   an export the factory does not define. No test file mocks `next/cache` at `a363840`, so each file gets one factory;
@@ -12874,17 +12874,17 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   - Spec 6.1 as amended (ruling 191): the config block and its comment, whose parenthesis reads "(see
     `instant = false` on the root layout)"; E4 "The root layout's declaration (Task 12) and its exports after Task
     18": the `instant` block for `app/layout.tsx` and the `next.config.ts` block, both quoted in Step 2.
-  - Installed Next 16.5.0-rc.4 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
-    below was re-read on canary.57 and canary.58 (`cc/P` section 11) and on rc.1, where it holds or moved as the header's "Moved since the plan was written" lists (`cc/P` section 12); on rc.4 (2026-12-02) the pin lane re-read only the APIs of its own report table, and a scout's file diff found the runtime and the `.d.ts` files identical to rc.1):
+  - Installed Next 16.6.0-canary.2 (`apps/web/package.json:54`; `N:` = `apps/web/node_modules/next/dist/`; every cite
+    below was re-read on canary.57 and canary.58 (`cc/P` section 11) and on rc.1 (`cc/P` section 12), and on 2026-12-04 re-derived by content on canary.2, whose path and line it names (ruling 494); on rc.4 (2026-12-02) the pin lane re-read only the APIs of its own report table, and its claim that the runtime and `.d.ts` files were identical to rc.1 was false: 49 `dist` files differed, `server/config-shared.d.ts` among them (`cc/exec/pin-rc4/verify.md`, F1). Against the rc.1 tarball, version string normalised, the installed canary.2 differs in 478 `dist` files outside `docs/` (38 `.d.ts`, among them `server/config-shared.d.ts`; `server/config.js` and `server/app-render/app-render.js` too), adds 86 and removes 25, and its bundled docs moved from `dist/docs/01-app/...` to `dist/docs/app/...`; `server/request/io.js` is unchanged):
     - `NextConfig.cacheComponents?: boolean` and `NextConfig.partialPrefetching?: boolean` at the top level
-      (`N:server/config-shared.d.ts:1820`, `:1831`, inside `export interface NextConfig {` at `:1481`);
-      `ExperimentalConfig.useCache` is `@deprecated use top-level \`cacheComponents\` instead` (`:1336-1338`).
+      (`N:server/config-shared.d.ts:1889`, `:1900`, inside `export interface NextConfig {` at `:1550`);
+      `ExperimentalConfig.useCache` is `@deprecated use top-level \`cacheComponents\` instead` (`:1404-1406`).
     - The installed guide requires both: "To enable the `cacheComponents` flag, set it to `true` in your
-      `next.config.ts` file, together with [`partialPrefetching`]" (`N:docs/01-app/03-api-reference/05-config/01-next-config-js/cacheComponents.md:16`,
+      `next.config.ts` file, together with [`partialPrefetching`]" (`N:docs/app/api-reference/config/next-config-js/cacheComponents.md:16`,
       `:29` "Set `partialPrefetching` explicitly. Leaving it unset logs a warning").
-    - The three warnings the build must not print: `N:server/config.js:494-498` ("`cacheComponents` is enabled
-      without a corresponding `partialPrefetching` option"), `:1116` ("`experimental.useCache` is no longer
-      needed") and `:1118` ("`experimental.useCache` is deprecated").
+    - The three warnings the build must not print: `N:server/config.js:495-499` ("`cacheComponents` is enabled
+      without a corresponding `partialPrefetching` option"), `:1146` ("`experimental.useCache` is no longer
+      needed") and `:1148` ("`experimental.useCache` is deprecated").
     - `export type Instant = InstantConfig | true | false;`
       (`N:build/segment-config/app/app-segment-config.d.ts:1`) and `instant?: Instant;` (`:71`).
     - `instant` without the flag throws at build: `N:build/analysis/get-page-static-info.js:522-533`,
@@ -12896,19 +12896,19 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
       (`createRuntimeBodyError`, `:135-136`, "Next.js encountered runtime data during prerendering.") and
       uncached-only message (`createDynamicBodyError`, `:138-139`, "Next.js encountered uncached data during
       prerendering.") are not what a plain build of this tree prints (the rehearsal of 2026-11-20).
-    - `cachedNavigations?: boolean` is an `ExperimentalConfig` key (`N:server/config-shared.d.ts:441`), so it sits
-      under `experimental:`, default `false` (`N:server/config-shared.js:210`). With the flag the installed config
-      turns it on when the config leaves it undefined, silently (`N:server/config.js:1586-1596`; the condition at
-      `:1595`, under the TODO at `:1594` to remove it once the behaviour is unconditional). On, every response
+    - `cachedNavigations?: boolean` is an `ExperimentalConfig` key (`N:server/config-shared.d.ts:450`), so it sits
+      under `experimental:`, default `false` (`N:server/config-shared.js:211`). With the flag the installed config
+      turns it on when the config leaves it undefined, silently (`N:server/config.js:1626-1636`; the condition at
+      `:1635`, under the TODO at `:1634` to remove it once the behaviour is unconditional). On, every response
       renders a second time to embed a runtime prefetch, whose whole Flight stream goes into the payload
-      (`N:server/app-render/app-render.js:594-621`). Measured on 2026-11-20 (ruling 247): with it on, the whole
+      (`N:server/app-render/app-render.js:595-622`). Measured on 2026-11-20 (ruling 247): with it on, the whole
       response of `/en` took 28.5 to 28.8 ms against 10.5 to 10.7 ms at the base (+169%); with it off, within +3 to
       +4% of the base. This task sets `experimental.cachedNavigations: false` (spec 9's K2 fallback, applied from the
       start). The option is absent from the installed docs (`N:docs/` has no line that names it), so K2 is
       measured again at every Next bump (risk row K9).
-    - The option changes no line the build prints: the default flip is silent (`N:server/config.js:1586-1592`), and
+    - The option changes no line the build prints: the default flip is silent (`N:server/config.js:1626-1632`), and
       the build lists an experiment only when its value differs from the default (`addConfiguredExperimentalFeature`,
-      `:1619-1627`), which `false` does not. The rehearsal's builds with and without it printed the same seven head
+      `:1659-1667`), which `false` does not. The rehearsal's builds with and without it printed the same seven head
       lines, the same banners and warnings and the same route table.
   - Ruling 201: the sentence of `docs/ROADMAP.md:11` that says the app has not migrated is trued in this commit
     (`docs/ROADMAP.md` at `a363840`, no earlier task edits it, section D); rulings 259 (c) and 260 (a): so is the
@@ -12977,7 +12977,7 @@ plus Task 8's shift):
     // `revalidate`, `fetchCache`) remains to block the switch, but
     // `cacheComponents` also turns on instant-navigation validation for every
     // route, so it is its own migration (see the installed
-    // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md).
+    // next/dist/docs/app/guides/migrating-to-cache-components.md).
     useCache: true,
 
     // Optimize package imports (expanded for better bundle size)
@@ -12996,7 +12996,7 @@ from the rehearsal commit that proved them):
     // every response renders twice to embed a runtime prefetch in its payload.
     // Whole response of /en: 28.5 to 28.8 ms on, 10.9 to 11.0 ms off, base 10.5
     // to 10.7 ms. Re-measure at every Next bump: the option goes when the behaviour
-    // becomes unconditional, next/dist/server/config.js:1594.
+    // becomes unconditional, next/dist/server/config.js:1634.
     cachedNavigations: false,
     // Optimize package imports (expanded for better bundle size)
 ```
@@ -13030,7 +13030,7 @@ routes. Record both numbers as information, not as a delta. Then the
 build log's first seven lines with the colour codes stripped, exactly (`<n>` varies):
 
 ```
-▲ Next.js 16.5.0-rc.4 (webpack)
+▲ Next.js 16.6.0-canary.2 (webpack)
 ✓ Running next.config.ts took <n>ms
 - Cache Components enabled
 - Partial Prefetching enabled
@@ -13079,18 +13079,18 @@ import './globals.css';
 
 // Every document of this app is rendered for its request: the CSP nonce in
 // <head> and the theme cookie on <html> are per request, and a prerendered
-// shell cannot carry a nonce (installed content-security-policy.md:391-397).
+// shell cannot carry a nonce (installed content-security-policy.md:169-175).
 // On the root layout this turns off static-shell validation for the whole app
-// (installed .../02-route-segment-config/instant.md:117-119).
+// (installed .../route-segment-config/instant.md:99-101).
 export const instant = false;
 
 // Version strings come from STACK_VERSIONS (derived from package.json at build time).
 ```
 
-Both cited ranges hold in the installed docs: `N:docs/01-app/02-guides/content-security-policy.md:391-397` ("When
+Both cited ranges hold in the installed docs: `N:docs/app/guides/content-security-policy.md:169-175` ("When
 you use nonces in your CSP, **all pages must be dynamically rendered**" and its list, ending "**Partial
 Prerendering (PPR) is incompatible** with nonce-based CSP") and
-`N:docs/01-app/03-api-reference/03-file-conventions/02-route-segment-config/instant.md:117-119` ("Setting `false` on
+`N:docs/app/api-reference/file-conventions/route-segment-config/instant.md:99-101` ("Setting `false` on
 the root layout disables static shell validation for the entire app.").
 
 Edit `apps/web/next.config.ts`, the flag (spec 6.1's comment, E4). Old string, exactly:
@@ -13250,7 +13250,7 @@ row sorted among them): `◐ /[locale]/[...rest]`, `◐ /[locale]/forum/[id]`, `
 `○ /manifest.webmanifest`, `○ /robots.txt` and `○ /sitemap.xml` (Task 8's build date keeps the sitemap static;
 observed in the O4 rehearsal of 2026-11-20 with the option), each banner followed by its matched log line indented two spaces,
 then `build-check cc-t12-build: done (log .claude/run/2026-11-16/logs/builds/cc-t12-build/build.log)` and
-`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.5.0-rc.4 (webpack)` to
+`build-check exit 0`, then the seven head lines of Step 1, `▲ Next.js 16.6.0-canary.2 (webpack)` to
 `  · optimizePackageImports`, with no `cachedNavigations` line (the option changes no printed line, Interfaces; the
 rehearsal built this state before ruling 247 and the final tree with and without the option, and the route table
 and every line above were the same with and without it). Copy every printed line into the report (Task 15 records
@@ -13461,12 +13461,12 @@ Expected: before the add, `git status --short` prints exactly ` M apps/web/app/[
   that run without data (rows 1, 34 and 38; section B, Known limits): stop (section B), and the controller rules; no
   task fixes a render-path row without that log line (ruling 186).
 - `experimental.cachedNavigations: false` is ruling 247's, set here from the start: the flag turns the option on by
-  default (`N:server/config.js:1586-1596`), and on, every response renders twice to embed a runtime prefetch in its
+  default (`N:server/config.js:1626-1636`), and on, every response renders twice to embed a runtime prefetch in its
   payload, which the rehearsal measured at +169% on the whole response of `/en` (2.7 times the base), a document
   of 145 KB gzipped against 76 KB, and a client navigation of 46 ms against 2.5 ms; off, the whole response is
   within +3 to +4% of the base and nothing else measured moved (the route table, `csp.spec.ts` 106 of 106, the
   whole suite, the server log). What the embedded prefetch buys, cached shells for instant navigations, blocking
-  routes cannot use. The option is experimental and absent from the installed docs, and `N:server/config.js:1593-1594`
+  routes cannot use. The option is experimental and absent from the installed docs, and `N:server/config.js:1633-1634`
   says it goes once the behaviour is unconditional: K2 is measured again at every Next bump, and when the option is
   gone and the whole response is over the bound, the bump is the owner's fork (K9). Never delete the line or set it
   to `true` in this slice.
@@ -13860,7 +13860,7 @@ const CLOCK = /\bnew\s+Date\s*\(\s*\)|\bDate\.now\s*\(\s*\)/g;
 const RANDOM = /\bMath\.random\s*\(\s*\)|\bcrypto\.(?:randomUUID\s*\(\s*\)|getRandomValues\s*\()/g;
 
 const ROUTE_HANDLER =
-  'A Route Handler: no runtime prefetch, and with Cache Components a handler that reads the clock runs per request (spec 6.3; installed 15-route-handlers.md:91).';
+  'A Route Handler: no runtime prefetch, and with Cache Components a handler that reads the clock runs per request (spec 6.3; installed route-handlers.md:65).';
 
 /** The rules, in task order. */
 export const RULES: readonly ForbiddenRule[] = [
@@ -14207,12 +14207,12 @@ and `?? apps/web/test/contracts/forbidden-patterns.ts` (any other line is a stop
     "Whether to pipe the stderr of the command to the process stderr or ignore it. Defaults to `"pipe"`."
     `apps/web/playwright.config.ts:105-110` (`webServer: {`, ``command: isCI ? `pnpm start --port ${PORT}` : 'pnpm dev',``,
     `url: BASE_URL,`, `reuseExistingServer: !isCI,`, `timeout: 120_000,`, `},`) sets none, so Next's `console.error` lines
-    (`N:server/app-render/app-render.js:1046-1050`) reach the Playwright step's output.
+    (`N:server/app-render/app-render.js:1047-1051`) reach the Playwright step's output.
   - What the check can see on the shipped config (ruling 250; lane P, `cc/P` section 7): that `console.error` is in
-    `finalRuntimeServerPrerender` (`N:server/app-render/app-render.js:972`), which a production request reaches only
-    through the embedded runtime prefetch (`spawnRuntimePrefetchWithFilledCaches`, `:594-621`, which Task 12's
-    `experimental.cachedNavigations: false` switches off) or through a runtime-prefetch request (`:1694-1696`,
-    `generateRuntimePrefetchResult`, `:806`). With the option off, lane P removed one listed site's `await io()` and
+    `finalRuntimeServerPrerender` (`N:server/app-render/app-render.js:973`), which a production request reaches only
+    through the embedded runtime prefetch (`spawnRuntimePrefetchWithFilledCaches`, `:595-622`, which Task 12's
+    `experimental.cachedNavigations: false` switches off) or through a runtime-prefetch request (`:1695-1697`,
+    `generateRuntimePrefetchResult`, `:807`). With the option off, lane P removed one listed site's `await io()` and
     read 0 lines on a document request, a link prefetch and a client navigation, where the default form printed 1 on
     the document. So on the shipped config the check cannot see a missing `io()`; it stays because it costs nothing
     and regains its meaning when the option goes (K9), and each milestone walk (Tasks 15, 20, 27, 31) reads the same
@@ -14896,7 +14896,7 @@ lines of Task 12's Step 1 between their two neighbours, as the rehearsal commit 
     // every response renders twice to embed a runtime prefetch in its payload.
     // Whole response of /en: 28.5 to 28.8 ms on, 10.9 to 11.0 ms off, base 10.5
     // to 10.7 ms. Re-measure at every Next bump: the option goes when the behaviour
-    // becomes unconditional, next/dist/server/config.js:1594.
+    // becomes unconditional, next/dist/server/config.js:1634.
     cachedNavigations: false,
     // Optimize package imports (expanded for better bundle size)
 ```
@@ -15256,7 +15256,7 @@ short sha and `m1.md`).
 
 **Hazards:**
 - K2 over its bound is a stop for the controller and a report to the owner: spec 9's fallback,
-  `experimental.cachedNavigations: false` (it defaults on under the flag, `N:server/config.js:1586-1596`), is in the
+  `experimental.cachedNavigations: false` (it defaults on under the flag, `N:server/config.js:1626-1636`), is in the
   tree from Task 12 (ruling 247), and no further fallback is applied without the owner (ruling 251; the spec's K2
   row records `partialPrefetching: false` as the one that remains; K9). K2 is judged on the whole-response median; the
   first-byte median is the early-flushed headers under the flag and is recorded only (ruling 248). TTFB is read
@@ -16321,8 +16321,8 @@ green), 16 (`ROOT_LAYOUT`), 17 (no `setRequestLocale` anywhere).
     typegen` writes `.next/types/root-params.d.ts`, which `apps/web/next-env.d.ts:4` imports
     (`import "./.next/types/root-params.d.ts";`); the runtime module throws at import
     (`apps/web/node_modules/next/root-params.js:1-3`), so Vitest mocks it; it "cannot be used in Client Components,
-    Server Actions, or Route Handlers" (`N:docs/01-app/03-api-reference/04-functions/next-root-params.md:49`), and
-    with Cache Components "each root parameter must have at least one value or the build fails" (`:54`);
+    Server Actions, or Route Handlers" (`N:docs/app/api-reference/functions/next-root-params.md:37`), and
+    with Cache Components "each root parameter must have at least one value or the build fails" (`:42`);
     `getPathname` is exported by `apps/web/i18n/navigation.ts:4`
     (`export const { Link, redirect, usePathname, useRouter, getPathname } = createNavigation(routing);`) and typed at
     `apps/web/node_modules/next-intl/dist/types/navigation/react-client/createNavigation.d.ts:400`; happy-dom
@@ -16828,9 +16828,9 @@ import '../globals.css';
 
 // Every document of this app is rendered for its request: the CSP nonce in
 // <head> and the theme cookie on <html> are per request, and a prerendered
-// shell cannot carry a nonce (installed content-security-policy.md:391-397).
+// shell cannot carry a nonce (installed content-security-policy.md:169-175).
 // On the root layout this turns off static-shell validation for the whole app
-// (installed .../02-route-segment-config/instant.md:117-119).
+// (installed .../route-segment-config/instant.md:99-101).
 export const instant = false;
 
 // Version strings come from STACK_VERSIONS (derived from package.json at build time).
@@ -16948,7 +16948,7 @@ export async function generateViewport(): Promise<Viewport> {
 /**
  * Every locale, so each value of the [locale] root parameter is known at build
  * time: with Cache Components a root parameter without one fails the build
- * (installed next-root-params.md:54). Rendering stays per request (instant = false).
+ * (installed next-root-params.md:42). Rendering stays per request (instant = false).
  */
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -18146,7 +18146,7 @@ lines of Task 12's Step 1 between their two neighbours, as the rehearsal commit 
     // every response renders twice to embed a runtime prefetch in its payload.
     // Whole response of /en: 28.5 to 28.8 ms on, 10.9 to 11.0 ms off, base 10.5
     // to 10.7 ms. Re-measure at every Next bump: the option goes when the behaviour
-    // becomes unconditional, next/dist/server/config.js:1594.
+    // becomes unconditional, next/dist/server/config.js:1634.
     cachedNavigations: false,
     // Optimize package imports (expanded for better bundle size)
 ```
@@ -19502,7 +19502,7 @@ git status --short
   207), not an edit of this task (section D is locked).
 - Row 3 terminates its worker on message and on error too (`:150`, `:154`); the case asserts the cleanup path at
   `:159` as the second `terminate` call, after the answer's first.
-- Activity keeps at most three routes (`N:docs/01-app/02-guides/preserving-ui-state.md:19`); the block makes one
+- Activity keeps at most three routes (`N:docs/app/guides/preserving-ui-state.md:19`); the block makes one
   client navigation, so the hidden page is kept.
 - `vi.stubGlobal('navigator', ...)` in the ode-gpu file replaces the whole `navigator` for that file, as its module's
   own test does; the number-theory file defines only `navigator.gpu`, because the page renders Radix and KaTeX
@@ -22129,8 +22129,8 @@ API truth (section B), read in the installed packages on 2026-11-19:
 - `duplicate-id-aria` is `reviewOnFail: true` in that axe-core: `node_modules/.pnpm/axe-core@4.14.1-canary.32d9bd5/node_modules/axe-core/axe.js:37695`
   (`id: 'duplicate-id-aria'`) and `:37701` (`reviewOnFail: true`), so a duplicate lands in `incomplete`, and the block
   reads both arrays.
-- `useId` in a Server Component is not unique across routes: `apps/web/node_modules/next/dist/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1150`
-  (`this.identifierCount = 1`) and `:6511-6520` (the id is `"_" + identifierPrefix + "S_" + id.toString(32) + "_"`),
+- `useId` in a Server Component is not unique across routes: `apps/web/node_modules/next/dist/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1170`
+  (`this.identifierCount = 1`) and `:6572-6581` (the id is `"_" + identifierPrefix + "S_" + id.toString(32) + "_"`),
   which is why ruling 184 gives all seven values literals.
 
 - [ ] **Step 1: Read first, then write the contract test (red).**
@@ -22554,8 +22554,8 @@ prints `13 files changed`; the last `git status --short` prints nothing.
 
 **Hazards:**
 - `useId` in a Server Component does not give an id unique across routes: the installed Flight server numbers ids per
-  request from 1 (`react-server-dom-webpack-server.node.development.js:1150`, `:6511-6520`; the
-  `react-server-dom-webpack-experimental` copy has the same counter at `:1168` and `:6682`), and no file under
+  request from 1 (`react-server-dom-webpack-server.node.development.js:1170`, `:6572-6581`; the
+  `react-server-dom-webpack-experimental` copy has the same counter at `:1329` and `:7645`), and no file under
   `N:server/app-render/` sets an `identifierPrefix`, so `/en/complex` and `/en/matrix`, each fetched by its own
   request, would both start at `_S_1_`. Hence route-prefixed literals for all seven values, client modules included.
 - The prefix is the route segment whose page renders the module; a component takes the route of the one page that
@@ -22576,7 +22576,7 @@ prints `13 files changed`; the last `git status --short` prints nothing.
 - The red of Step 2 runs on a kit build of the tree before the renames (no product file changed yet). Task 24's gate
   always rebuilds `.next` after `cc-t24-build` (its turbo `build` task, under the gate's environment), so Step 2
   runs `bash .claude/run/2026-11-16/bin/build-check.sh cc-t25-red-build` first.
-- Activity keeps at most three routes (`N:docs/01-app/02-guides/preserving-ui-state.md:19`), so the chain of four
+- Activity keeps at most three routes (`N:docs/app/guides/preserving-ui-state.md:19`), so the chain of four
   documents keeps home, `/matrix` and `/solver` mounted at its end, which is what the check needs.
 
 ## Task 26: State on return (A4) and the kept state of the Line and the plot (F2)
@@ -22634,15 +22634,15 @@ Every Bash block of this task runs from the repository root and starts with
   for item 8.
 
 API truth (section B), read in the installed Next docs on 2026-11-19:
-`apps/web/node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md:19` ("Next.js preserves up to 3
-routes"), `:35` ("When React state should reset on hide, update it in a `useLayoutEffect` cleanup"), `:114` ("To reset
-the open/closed state on hide, use a `useLayoutEffect` cleanup as in the dropdown example"), `:116` ("For controlled
-dialogs rendered through a portal, reset the open state in the component that owns it"), `:219-237` (the stale status
-message reset in a `useLayoutEffect` cleanup, gated by a flag the submit sets), `:239` (the same approach applies to
+`apps/web/node_modules/next/dist/docs/app/guides/preserving-ui-state.md:19` ("Next.js preserves up to 3
+routes"), `:35` ("When React state should reset on hide, update it in a `useLayoutEffect` cleanup"), `:111` ("To reset
+the open/closed state on hide, use a `useLayoutEffect` cleanup as in the dropdown example"), `:113` ("For controlled
+dialogs rendered through a portal, reset the open state in the component that owns it"), `:216-234` (the stale status
+message reset in a `useLayoutEffect` cleanup, gated by a flag the submit sets), `:262` (the same approach applies to
 `useActionState`). A `useActionState` result cannot be set from outside the hook, so every fix below keeps the
 action's state and gates its display on a flag that the dispatch sets and the layout-effect cleanup clears (the
-guide's `shouldReset` pattern at `:219-237`), or closes a dialog in the cleanup of the component that owns its open
-state (`:114-116`).
+guide's `shouldReset` pattern at `:216-234`), or closes a dialog in the cleanup of the component that owns its open
+state (`:111-113`).
 
 - [ ] **Step 1: Tests first: the four A4 browser tests and the two Vitest cases (red).**
 
@@ -23133,8 +23133,8 @@ the mutation is in the spec file, not in the product; lane O9 noted 0 and 0 with
 - [ ] **Step 3: The fixes, one red row at a time (only rows red at Step 1).**
 
   Each fix follows the installed guide: an open dialog closes in a `useLayoutEffect` cleanup in the component that
-  owns its open state (`preserving-ui-state.md:114-116`); an action result is shown only while a flag set by the
-  dispatch is true, and the cleanup clears it (`:219-239`). What may survive (E9's column, ruling 192) is left alone.
+  owns its open state (`preserving-ui-state.md:111-113`); an action result is shown only while a flag set by the
+  dispatch is true, and the cleanup clears it (`:216-236`). What may survive (E9's column, ruling 192) is left alone.
   After each row, run that row's case (the `-g` title or the Vitest file) and see it green before the next row. A
   browser row's case runs on a build of the edited tree: `bash .claude/run/2026-11-16/bin/build-check.sh
   cc-t26-rowN-build` (`web build exit 0`), then `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh
@@ -23503,7 +23503,7 @@ git status --short
   and `null` by default, so Task 6's case renders signed out as Task 6 wrote it, and the A4 case sets the owner ADMIN
   in its own `beforeEach` and clears it in `afterEach`.
 - A `useActionState` result cannot be set from outside the hook; the fixes keep it and gate its display (the guide's
-  flag pattern, `preserving-ui-state.md:219-237`). Activity re-runs effects on show, so an effect that copies a result
+  flag pattern, `preserving-ui-state.md:216-234`). Activity re-runs effects on show, so an effect that copies a result
   into state would show it again; gating the display on the flag covers that.
 - Row 9 (`drill-mode.tsx`) is a no-fix row (ruling 238): the practice page chooses the drill from its search
   parameters (`practice/page.tsx` reads `useSearchParams()` and `searchParams.get('mode') === 'drill'`), so the drill
@@ -23730,7 +23730,7 @@ lines of Task 12's Step 1 between their two neighbours, as the rehearsal commit 
     // every response renders twice to embed a runtime prefetch in its payload.
     // Whole response of /en: 28.5 to 28.8 ms on, 10.9 to 11.0 ms off, base 10.5
     // to 10.7 ms. Re-measure at every Next bump: the option goes when the behaviour
-    // becomes unconditional, next/dist/server/config.js:1594.
+    // becomes unconditional, next/dist/server/config.js:1634.
     cachedNavigations: false,
     // Optimize package imports (expanded for better bundle size)
 ```
@@ -23938,7 +23938,7 @@ Every Bash block of this task runs from the repository root and starts with
   `await localeFromParams(params);` under the comment `// Keeps the unknown-locale 404 at page level (spec 6.4).`
   From Task 12: the `cacheComponents` flag (without it `cacheLife` throws). The installed API:
   `cacheLife(profile: 'max'): void` (`apps/web/node_modules/next/cache.d.ts:121`); the `max` profile
-  (`apps/web/node_modules/next/dist/server/config-shared.js:181-185`: stale 300 s, revalidate 30 days, expire 365
+  (`apps/web/node_modules/next/dist/server/config-shared.js:182-186`: stale 300 s, revalidate 30 days, expire 365
   days).
 - Produces: both `'use cache'` scopes call `cacheLife('max')` as their first statement after the directive; no
   `cacheTag` (spec 6.5). Consumed by Task 29 (the CHANGELOG entry names it) and Task 31 (item 1's config read and
@@ -24207,14 +24207,14 @@ Every Bash block of this task runs from the repository root and starts with
   `docs/superpowers/evidence/2026-11-19-cache-components/notes/B-app-census.md`, Task 2); the loading of the calculator
   with `ssr: false` (`apps/web/app/[locale]/_components/home-calculator.tsx:23-26`, the `Calculator` binding, whose
   options line is `:25` `  { ssr: false, loading: CalculatorSkeleton },`; `:30` is the same option on `InstallPWA`);
-  the installed `apps/web/node_modules/next/dist/docs/01-app/03-api-reference/04-functions/use-search-params.md:82-88`
-  and `:183`; the reports of Tasks 1 to 28 for the CHANGELOG entry's facts; rulings 227 and 228 and Task 3's two fix
+  the installed `apps/web/node_modules/next/dist/docs/app/api-reference/functions/use-search-params.md:66-72`
+  and `:124`; the reports of Tasks 1 to 28 for the CHANGELOG entry's facts; rulings 227 and 228 and Task 3's two fix
   commits (`fix(web): Apollo's server-data scripts carry the CSP nonce`, `fix(web): zod runs without its eval probe in
   the browser`) for the Content-Security-Policy clauses of the ROADMAP note and the CHANGELOG entry: the policy is not
   widened, and the two routes that failed `e2e/csp.spec.ts` at the head pass from Task 3 on; ruling 255 (c) for the
   five comments that claim static generation or static rendering of a route, with the root layout's request reads
   (`apps/web/app/[locale]/layout.tsx:128` and `:186`, `cookies()`; `:193`, `headers()`, at Task 28's commit) and
-  `use-search-params.md:86` (a `Suspense` boundary on a route that reads request data renders on the server at
+  `use-search-params.md:70` (a `Suspense` boundary on a route that reads request data renders on the server at
   request time with the real search params).
 - Produces: the docs half of item 10, ready for Task 31's hostile reader.
 
@@ -24261,7 +24261,7 @@ Expected: five lines, the red (ruling 255 (c); fix round R5 read each phrase onc
 the tree no longer does: every route is a blocking route rendered per request (the root layout's
 `export const instant = false`), metadata without `generateStaticParams` included, and the root layout reads
 `cookies()` and `headers()`, so a `Suspense` boundary over `useSearchParams` renders on the server per request with
-the real search params (`use-search-params.md:86`). The wider census,
+the real search params (`use-search-params.md:70`). The wider census,
 `git grep -n -i -E "statically|static generation|static rendering|prerender" -- apps/web`, prints eleven lines on Task
 28's tree (fix round R5); the other six are true and stay: `app/[locale]/layout.tsx:26` (a prerendered shell cannot
 carry a nonce, the reason for `instant = false`), `e2e/csp.spec.ts:21` and `:34` (they name the routes the build
@@ -24375,9 +24375,9 @@ that asserts the file is gone), or stops.
   // component with `ssr: false`, so no server render reads the URL here.
 ```
 
-  The claim checked in the installed docs, cited in the report: `use-search-params.md:82` (a prerendered route
-  client-renders the tree up to the nearest `Suspense` boundary), `:86` (with Cache Components that boundary is
-  client-rendered only when the rest of the route is prerendered), `:183` (a static page that calls `useSearchParams`
+  The claim checked in the installed docs, cited in the report: `use-search-params.md:66` (a prerendered route
+  client-renders the tree up to the nearest `Suspense` boundary), `:70` (with Cache Components that boundary is
+  client-rendered only when the rest of the route is prerendered), `:124` (a static page that calls `useSearchParams`
   needs a `Suspense` boundary). A component loaded with `ssr: false` never renders on the server, so none of the three
   applies, and `home-calculator.tsx:23-26` is its only loader (`git grep -n "calculator/calculator'" -- apps/web`
   prints that one line and test files only).
@@ -24453,7 +24453,7 @@ that asserts the file is gone), or stops.
 ```
 
   The three page files and `learn-content.tsx` start with `'use client'`; the algorithms and practice comments rest on
-  `use-search-params.md:86` and the root layout's `cookies()` and `headers()` reads (Interfaces). Each before text
+  `use-search-params.md:70` and the root layout's `cookies()` and `headers()` reads (Interfaces). Each before text
   occurs once in its file, at the line given above, and the five edits change 9 lines in 5 files (`5 files changed,
   9 insertions(+), 9 deletions(-)`); Biome on the five files prints `Checked 5 files in <n>ms. No fixes applied.`
   and exits 0, and `pnpm.exe exec turbo run typecheck` exits 0 (`Tasks:    10 successful, 10 total`, web's typecheck
@@ -24849,7 +24849,7 @@ lines of Task 12's Step 1 between their two neighbours, as the rehearsal commit 
     // every response renders twice to embed a runtime prefetch in its payload.
     // Whole response of /en: 28.5 to 28.8 ms on, 10.9 to 11.0 ms off, base 10.5
     // to 10.7 ms. Re-measure at every Next bump: the option goes when the behaviour
-    // becomes unconditional, next/dist/server/config.js:1594.
+    // becomes unconditional, next/dist/server/config.js:1634.
     cachedNavigations: false,
     // Optimize package imports (expanded for better bundle size)
 ```
