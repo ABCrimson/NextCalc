@@ -5,7 +5,7 @@ The main product surface: a Next.js 16 App Router frontend serving the scientifi
 ## Tech Stack
 
 - **Framework:** Next.js 16.5 release candidate (App Router, Turbopack dev / Webpack build -- `@serwist/next` 10.0.0-preview.14 does not support Turbopack, so `next build --webpack`), React 19.3 canary
-- **Language:** TypeScript 7.1-dev native (the Go-based compiler) -- this package was one of two former TS 6.0.x holdouts, unblocked and migrated 2026-08-27 once the TS 7.1 JS API shipped for Next.js's build-time type checker and `graphql-codegen` (see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
+- **Language:** TypeScript 7.2-dev native (the Go-based compiler) -- this package was one of two former TS 6.0.x holdouts, unblocked and migrated 2026-08-27 once the TS 7.1 JS API shipped for Next.js's build-time type checker and `graphql-codegen` (see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
 - **Styling:** Tailwind CSS 4 with `light-dark()` OKLCH tokens in `styles/tokens.css`
 - **Components:** Radix UI (unified `radix-ui` package) + shadcn/ui (CLI-installed, lives in `components/ui/`)
 - **Animation:** Motion (`motion/react`)

@@ -19,12 +19,12 @@ catalog:
   hono: "5.0.0-rc.1"
   katex: 0.19.1
   mathjs: 15.3.0
-  react: "19.3.0-canary-f732f2ad-20261201"
-  react-dom: "19.3.0-canary-f732f2ad-20261201"
+  react: "19.3.0-canary-f0e50bd4-20261204"
+  react-dom: "19.3.0-canary-f0e50bd4-20261204"
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
-  typescript: "7.1.0-dev.20261201.1"
+  typescript: "7.2.0-dev.20261204.2"
   vitest: 5.2.0-beta.1
   wrangler: 4.171.0
   zod: 4.6.7
@@ -70,10 +70,21 @@ minimumReleaseAgeExclude:
   - "@playwright/test@1.66.0-alpha-2026-12-04"
   - "@tanstack/react-virtual@3.14.32"
   - "@tanstack/virtual-core@3.19.17"
+  - "@typescript/typescript-darwin-arm64@7.2.0-dev.20261204.2"
+  - "@typescript/typescript-darwin-x64@7.2.0-dev.20261204.2"
+  - "@typescript/typescript-linux-arm64@7.2.0-dev.20261204.2"
+  - "@typescript/typescript-linux-arm@7.2.0-dev.20261204.2"
+  - "@typescript/typescript-linux-x64@7.2.0-dev.20261204.2"
+  - "@typescript/typescript-win32-arm64@7.2.0-dev.20261204.2"
+  - "@typescript/typescript-win32-x64@7.2.0-dev.20261204.2"
   - axe-core@4.14.1-canary.2bd3ec7
   - miniflare@5.20261201.0-beta
   - playwright-core@1.66.0-alpha-2026-12-04
   - playwright@1.66.0-alpha-2026-12-04
+  - react-dom@19.3.0-canary-f0e50bd4-20261204
+  - react@19.3.0-canary-f0e50bd4-20261204
+  - scheduler@0.28.0-canary-f0e50bd4-20261204
+  - typescript@7.2.0-dev.20261204.2
   - wrangler@4.171.0
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.

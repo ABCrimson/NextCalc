@@ -117,7 +117,7 @@ GPU-accelerated mathematical visualization engine.
 | `export/` | PNG, SVG, CSV export |
 | `types/` | Plot configuration types |
 
-**Tech:** Three.js 0.187-line, WebGL 2, WebGPU (progressive enhancement); TypeScript 7.1-dev native (the former TS 6.0.x holdout migrated 2026-08-27 -- see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript))
+**Tech:** Three.js 0.187-line, WebGL 2, WebGPU (progressive enhancement); TypeScript 7.2-dev native (the former TS 6.0.x holdout migrated 2026-08-27 -- see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript))
 
 ### @nextcalc/database
 
