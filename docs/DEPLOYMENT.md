@@ -41,8 +41,8 @@ This guide covers deploying NextCalc Pro to production ([nextcalc.io](https://ne
 |---------|-------|
 | Framework Preset | Next.js |
 | Root Directory | `apps/web` |
-| Build Command | `cd ../.. && npx --yes pnpm@12.25.1 --filter @nextcalc/database db:generate && npx --yes pnpm@12.25.1 build --filter=@nextcalc/web` (pnpm is bootstrapped through `npx`, pinned to the `packageManager` version) |
-| Install Command | `cd ../.. && npx --yes pnpm@12.25.1 install --frozen-lockfile` |
+| Build Command | `cd ../.. && npx --yes pnpm@12.26.0 --filter @nextcalc/database db:generate && npx --yes pnpm@12.26.0 build --filter=@nextcalc/web` (pnpm is bootstrapped through `npx`, pinned to the `packageManager` version) |
+| Install Command | `cd ../.. && npx --yes pnpm@12.26.0 install --frozen-lockfile` |
 | Output Directory | `.next` |
 | Node.js Version | `>=26.0.0`, from the root `engines.node` (Vercel maps it to its latest 26.x; `.nvmrc` and CI pin 26.14.0; the dashboard project setting reads 24.x) |
 
@@ -236,7 +236,7 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 6 jobs on every push to `main`
 
 **Key details:**
 - Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`
-- Node 26.14.0 (from `.nvmrc`; the root `engines.node` is `>=26.0.0`, which Vercel builds on its latest 26.x), pnpm 12.25.1 (resolved from the `packageManager` field) with `--frozen-lockfile`
+- Node 26.14.0 (from `.nvmrc`; the root `engines.node` is `>=26.0.0`, which Vercel builds on its latest 26.x), pnpm 12.26.0 (resolved from the `packageManager` field) with `--frozen-lockfile`
 - `AUTH_SECRET: ci-build-placeholder` must be set in the Build step (NextAuth requires it at build time)
 - Turbo remote caching via `TURBO_TOKEN` / `TURBO_TEAM` secrets
 - A hanging test suite runs into the job's `timeout-minutes` and fails the job; no exit code is exempted
