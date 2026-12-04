@@ -2,7 +2,7 @@
  * Apollo Server 6.0.0-alpha.0 Configuration
  *
  * Production-ready GraphQL server with:
- * - unwrapResolverError for proper error formatting (it returns the resolver error's `cause`)
+ * - unwrapResolverError for proper error formatting (it returns the error the resolver threw: the `cause` of the GraphQLError graphql-js wraps it in)
  * - contextCreationDidFail / unexpectedErrorProcessingRequest plugin hooks
  * - Modern plugin architecture for monitoring and caching
  * - Structured error handling with HTTP status codes
