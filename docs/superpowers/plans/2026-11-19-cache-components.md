@@ -7323,9 +7323,9 @@ for p in /en /en/forum /en/learn; do
 done
 # Next prints a render's console errors after the response: the wait gives them time to reach the log.
 sleep 5
-# The installed next sorts each such line by kind and place (dist/server/app-render/blocking-route-messages.js): URL
-# data during prerendering or a navigation (F6: the `params` reads of /[locale] and /[locale]/learn) and URL data in
-# `generateMetadata()` (/[locale]/forum's generated opengraph metadata) are insights; every other line fails (ruling 511).
+# The installed next sorts each such line by kind and place (dist/server/app-render/dynamic-rendering-validation.js) and
+# words it in blocking-route-messages.js: URL data during prerendering or a navigation (F6: the `params` reads of /[locale] and
+# /[locale]/learn) and URL data in `generateMetadata()` (/[locale]/forum's generated opengraph metadata) are insights; every other line fails (ruling 511).
 INSIGHT='Next\.js encountered URL data (during prerendering or a navigation|in `generateMetadata\(\)`)'
 NI="$(grep -F 'Next.js encountered' "$LOG" | grep -cE "$INSIGHT")"
 NE="$(grep -F 'Next.js encountered' "$LOG" | grep -vcE "$INSIGHT")"
@@ -15095,7 +15095,7 @@ lines (ruling 255).
 <the two stop lines, the last two lines of $X/dev.out>
 ```
 
-- F6, recorded and not fixed (rulings 252 and 511): the four navigation insights of `e2e/cc-t15-dev/dev-server.log`, `<the four lines the grep of Step 4 printed>`
+- F6, recorded and not fixed (rulings 252 and 511): `<the first of the four lines the grep of Step 4 printed from e2e/cc-t15-dev/dev-server.log; one such F6 line for each of the four>`
 ````
 
 Then the K2 reading (rulings 236 and 248), which reads the `whole` lines of both files, so it runs only after the
