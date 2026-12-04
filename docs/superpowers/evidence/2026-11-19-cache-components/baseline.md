@@ -6,6 +6,7 @@
 - Next: next 16.6.0-canary.3 (`apps/web/package.json`); the build banner reads `Next.js 16.6.0-canary.3 (webpack)`.
 - Browsers: Playwright 1.66.0-alpha-2026-12-04; Chrome 160.0.8195.7, Firefox 160.0, WebKit 27.2 (AppleWebKit/605.1.15), read from the user-agent strings of the JSON reports.
 - Host load (total CPU %, three samples 2 s apart): at the start 6 2 1; just before the keystroke run 5 4 3; just before the first-byte run 4 11 1; just before the development run 4 1 2.
+- Re-runs: the first run of cc-base2-3eng read `chromium expected 43 unexpected 1 flaky 0 skipped 4` (line.spec.ts:59 [webkit] E1, `toHaveAttribute` failed; not in an earlier failure list); the spec alone and the whole block re-run were green, and the block below is the re-run. The keystroke block was re-run once to take its load sample; the first run read warm p75 97.1 ms and cold p75 97.7 ms.
 - Read with: K2 divides the `whole` medians and records the first-byte `median` ones (ruling 236); the `dev-page` total counts the console and page errors of Chromium on the held development server: the rc.1 measurement read one, Apollo's server-data inline script without the CSP nonce on /en/forum, which Task 3 fixed (rulings 227 and 230), and this measurement reads none.
 - Re-recorded after the bump waves of 2026-12-01 and 2026-12-04 (rulings 481, 485, 495 and 498; commits c4a3716 and 3352b52..b5e9d50c); the measurement of tree 0db9043 on next 16.5.0-rc.1 is this file at commit f735f86.
 
@@ -175,3 +176,5 @@ differ (the value is the `<N>` in the line shown); timings and sizes are reporte
 | Development server: dev-page-check cc-base2-dev errors <N> | 1 | 0 | Task 3 put the CSP nonce on Apollo's server-data script (rulings 227 and 230) |
 
 177 of 210 numeric values are equal to the rc.1 measurement and 33 differ; 0 lines differ in their text.
+
+The `## Production build` lines are the first `build-check.sh cc-base2-build` run; `logs/builds/cc-base2-build/build.log` holds a second run on the same tree, before the whole suite, whose counted lines are identical.
