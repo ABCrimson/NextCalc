@@ -53,7 +53,7 @@ permissions:
 
 # Supply-chain age gate. pnpm refuses a version published less than `minimumReleaseAge` minutes ago
 # (1440 = 24 h). pnpm's built-in default is also 1440, but without an explicit value or the strict flag
-# a resolving install silently appends every too-young version to `minimumReleaseAgeExclude` instead of
+# a resolving install appends every too-young version to `minimumReleaseAgeExclude` unasked (one log line) instead of
 # failing. With `minimumReleaseAgeStrict: true`, an install that must resolve a too-young version fails
 # with ERR_PNPM_NO_MATURE_MATCHING_VERSION and names every such name@version, transitive ones included
 # (it prompts instead only on an interactive terminal outside CI); a range still resolves to its newest
@@ -67,15 +67,15 @@ minimumReleaseAgeStrict: true
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-utils@0.61.0"
-  - "@next/env@16.6.0-canary.2"
-  - "@next/swc-darwin-arm64@16.6.0-canary.2"
-  - "@next/swc-darwin-x64@16.6.0-canary.2"
-  - "@next/swc-linux-arm64-gnu@16.6.0-canary.2"
-  - "@next/swc-linux-arm64-musl@16.6.0-canary.2"
-  - "@next/swc-linux-x64-gnu@16.6.0-canary.2"
-  - "@next/swc-linux-x64-musl@16.6.0-canary.2"
-  - "@next/swc-win32-arm64-msvc@16.6.0-canary.2"
-  - "@next/swc-win32-x64-msvc@16.6.0-canary.2"
+  - "@next/env@16.6.0-canary.3"
+  - "@next/swc-darwin-arm64@16.6.0-canary.3"
+  - "@next/swc-darwin-x64@16.6.0-canary.3"
+  - "@next/swc-linux-arm64-gnu@16.6.0-canary.3"
+  - "@next/swc-linux-arm64-musl@16.6.0-canary.3"
+  - "@next/swc-linux-x64-gnu@16.6.0-canary.3"
+  - "@next/swc-linux-x64-musl@16.6.0-canary.3"
+  - "@next/swc-win32-arm64-msvc@16.6.0-canary.3"
+  - "@next/swc-win32-x64-msvc@16.6.0-canary.3"
   - "@playwright/test@1.66.0-alpha-2026-12-04"
   - "@tanstack/react-virtual@3.14.32"
   - "@tanstack/virtual-core@3.19.17"
@@ -87,8 +87,12 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-arm64@7.2.0-dev.20261204.2"
   - "@typescript/typescript-win32-x64@7.2.0-dev.20261204.2"
   - axe-core@4.14.1-canary.2bd3ec7
+  - framer-motion@15.0.0
   - miniflare@5.20261201.0-beta
-  - next@16.6.0-canary.2
+  - motion-dom@15.0.0
+  - motion-utils@15.0.0
+  - motion@15.0.0
+  - next@16.6.0-canary.3
   - playwright-core@1.66.0-alpha-2026-12-04
   - playwright@1.66.0-alpha-2026-12-04
   - react-dom@19.3.0-canary-f0e50bd4-20261204
