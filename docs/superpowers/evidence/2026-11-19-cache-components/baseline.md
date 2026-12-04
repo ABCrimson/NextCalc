@@ -175,6 +175,6 @@ differ (the value is the `<N>` in the line shown); timings and sizes are reporte
 | Development server: dev-page /en/forum console-errors <N> page-errors 0 | 1 | 0 | Task 3 put the CSP nonce on Apollo's server-data script (rulings 227 and 230) |
 | Development server: dev-page-check cc-base2-dev errors <N> | 1 | 0 | Task 3 put the CSP nonce on Apollo's server-data script (rulings 227 and 230) |
 
-177 of 210 numeric values are equal to the rc.1 measurement and 33 differ; 0 lines differ in their text.
+154 of 187 numeric values are equal to the rc.1 measurement and 33 differ (the labels with their digits and the two process ids are not counted; keeping the digits of the `-e2e` and `-3eng` label suffixes gives 156 of 189); 0 lines differ in their text.
 
 The `## Production build` lines are the first `build-check.sh cc-base2-build` run; `logs/builds/cc-base2-build/build.log` holds a second run on the same tree, before the whole suite, whose counted lines are identical.
