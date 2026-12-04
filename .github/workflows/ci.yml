@@ -124,14 +124,18 @@ jobs:
         run: pnpm build $TURBO_AFFECTED
 
   # ---------------------------------------------------------------------------
-  # Browser smoke (Playwright, Chromium only: apps/web/e2e/smoke.spec.ts
-  # against the production build)
+  # Browser smoke (Playwright, Chromium only: apps/web/e2e/smoke.spec.ts,
+  # csp.spec.ts and request-time.spec.ts against the production build)
   #
   # Typecheck, unit tests and the build can all pass while every page renders
-  # an error screen, so each pull request loads the app in a real browser. The
-  # full matrix stays in e2e-nightly.yml. Every variable below is a non-secret
-  # dummy: the database URL points at a closed local port, so nothing reaches
-  # a real service.
+  # an error screen, so each pull request loads the app in a real browser.
+  # csp.spec.ts checks the script nonce on every sitemap route in two locales,
+  # and request-time.spec.ts renders four routes no other case here visits.
+  # The server-log check below reads the server's output of these runs; while
+  # next.config.ts sets cachedNavigations: false it cannot see a missing io(),
+  # and it regains that when the option goes. The full matrix stays in
+  # e2e-nightly.yml. Every variable below is a non-secret dummy: the database
+  # URL points at a closed local port, so nothing reaches a real service.
   # ---------------------------------------------------------------------------
   smoke:
     name: Browser smoke
@@ -181,8 +185,17 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @nextcalc/web exec playwright install-deps chromium
 
-      - name: Run the smoke spec
-        run: pnpm --filter @nextcalc/web exec playwright test e2e/smoke.spec.ts --project=chromium
+      - name: Run the smoke, CSP and request-time specs
+        shell: bash
+        run: pnpm --filter @nextcalc/web exec playwright test e2e/smoke.spec.ts e2e/csp.spec.ts e2e/request-time.spec.ts --project=chromium 2>&1 | tee -a e2e-output.log
+
+      - name: Check the server log for request-time errors
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          count="$(grep -cE 'Next.js encountered|unstable value' e2e-output.log || true)"
+          echo "server-log check: ${count:-missing} matching lines"
+          if [ "$count" != "0" ]; then grep -nE 'Next.js encountered|unstable value' e2e-output.log | head -40; exit 1; fi
 
       - name: Upload Playwright report
         if: ${{ failure() }}
@@ -244,13 +257,24 @@ jobs:
         run: pnpm --filter @nextcalc/web exec playwright install-deps chromium
 
       - name: Run the Line spec
-        run: pnpm --filter @nextcalc/web exec playwright test e2e/line.spec.ts --project=chromium
+        shell: bash
+        run: pnpm --filter @nextcalc/web exec playwright test e2e/line.spec.ts --project=chromium 2>&1 | tee -a e2e-output.log
 
       - name: Run the axe cases on / and /solver
-        run: pnpm --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium --grep "axe / (with the receipt and the values open )?(light|dark)|axe /solver (solved )?(light|dark)"
+        shell: bash
+        run: pnpm --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium --grep "axe / (with the receipt and the values open )?(light|dark)|axe /solver (solved )?(light|dark)" 2>&1 | tee -a e2e-output.log
 
       - name: Run the Line performance gate
-        run: pnpm --filter @nextcalc/web exec playwright test e2e/line-performance.spec.ts --project=chromium --workers=1
+        shell: bash
+        run: pnpm --filter @nextcalc/web exec playwright test e2e/line-performance.spec.ts --project=chromium --workers=1 2>&1 | tee -a e2e-output.log
+
+      - name: Check the server log for request-time errors
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          count="$(grep -cE 'Next.js encountered|unstable value' e2e-output.log || true)"
+          echo "server-log check: ${count:-missing} matching lines"
+          if [ "$count" != "0" ]; then grep -nE 'Next.js encountered|unstable value' e2e-output.log | head -40; exit 1; fi
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}

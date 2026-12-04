@@ -50,7 +50,16 @@ jobs:
       - name: Run Playwright
         env:
           AUTH_SECRET: ci-e2e-placeholder
-        run: pnpm --filter @nextcalc/web run test:e2e
+        shell: bash
+        run: pnpm --filter @nextcalc/web run test:e2e 2>&1 | tee -a e2e-output.log
+
+      - name: Check the server log for request-time errors
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          count="$(grep -cE 'Next.js encountered|unstable value' e2e-output.log || true)"
+          echo "server-log check: ${count:-missing} matching lines"
+          if [ "$count" != "0" ]; then grep -nE 'Next.js encountered|unstable value' e2e-output.log | head -40; exit 1; fi
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
