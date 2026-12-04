@@ -12,7 +12,7 @@ import { buildEnv, stackEnv } from './lib/stack-env';
  *
  * Key Features:
  * - React Compiler (automatic memoization at build time)
- * - The `use cache` directive (via `experimental.useCache`, deprecated but still read; see below)
+ * - Cache Components with Partial Prefetching (`cacheComponents`, `partialPrefetching`; see below)
  * - Turbopack dev (filesystem cache on by default); webpack production builds, because
  *   @serwist/next injects the service worker through a webpack plugin
  *
@@ -46,19 +46,22 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 14400, // 4 hours
   },
 
+  // Cache Components: prerender validation at build time, the 'use cache'
+  // directive, Activity-preserved navigation. Every route of this app is a
+  // blocking route (see `instant = false` on the root layout), because the CSP
+  // nonce is per request. `partialPrefetching` is set explicitly, as the
+  // installed cacheComponents.md requires.
+  cacheComponents: true,
+  partialPrefetching: true,
+
   // Experimental features
   experimental: {
-    // Enables the 'use cache' directive for per-function caching. Next 16 marks
-    // the flag `@deprecated` in favour of top-level `cacheComponents` and logs
-    // "`experimental.useCache` is deprecated" when it loads this config, but
-    // still honours it (next/dist/server/config.js); the version-16 upgrade
-    // guide lists it as removed. No route segment config (`dynamic`,
-    // `revalidate`, `fetchCache`) remains to block the switch, but
-    // `cacheComponents` also turns on instant-navigation validation for every
-    // route, so it is its own migration (see the installed
-    // next/dist/docs/app/guides/migrating-to-cache-components.md).
-    useCache: true,
-
+    // Off since 2026-11-20 (K2): cacheComponents turns it on by default, and then
+    // every response renders twice to embed a runtime prefetch in its payload.
+    // Whole response of /en: 28.5 to 28.8 ms on, 10.9 to 11.0 ms off, base 10.5
+    // to 10.7 ms. Re-measure at every Next bump: the option goes when the behaviour
+    // becomes unconditional, next/dist/server/config.js:1634.
+    cachedNavigations: false,
     // Optimize package imports (expanded for better bundle size)
     optimizePackageImports: [
       'lucide-react',

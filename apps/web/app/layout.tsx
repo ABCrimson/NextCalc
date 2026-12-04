@@ -15,6 +15,13 @@ import { fontVariableClasses } from '@/styles/fonts';
 import { APP_URL, TITLE_TEMPLATE } from './[locale]/seo';
 import './globals.css';
 
+// Every document of this app is rendered for its request: the CSP nonce in
+// <head> and the theme cookie on <html> are per request, and a prerendered
+// shell cannot carry a nonce (installed content-security-policy.md:169-175).
+// On the root layout this turns off static-shell validation for the whole app
+// (installed .../route-segment-config/instant.md:99-101).
+export const instant = false;
+
 // Version strings come from STACK_VERSIONS (derived from package.json at build time).
 // They are user-facing via search results and social cards, so a hardcoded literal here
 // goes stale invisibly — this metadata claimed a Next.js version two minors behind what shipped.

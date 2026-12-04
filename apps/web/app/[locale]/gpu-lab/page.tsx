@@ -6,9 +6,11 @@
  * worksheets that contain at least one simulation cell, and renders a card
  * grid with per-card simulation badges.
  *
- * Caching: no 'use cache' (cacheComponents intentionally not adopted); the
- * publicWorksheets resolver sets a 60s PUBLIC cache hint and the
- * setWorksheetVisibility action revalidates this path on publish/unpublish.
+ * Caching: no 'use cache'. The page reads the public worksheets per request
+ * through the session-authenticated RSC client (lib/graphql/rsc-client.ts),
+ * below its `await io()`; the publicWorksheets resolver sets a 60s PUBLIC
+ * cache hint and the setWorksheetVisibility action revalidates this path on
+ * publish/unpublish.
  *
  * Route: /[locale]/gpu-lab
  */
