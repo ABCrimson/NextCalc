@@ -117,3 +117,40 @@ test.describe('hidden route: /en/graphs-full (A2 batch 1)', () => {
     expect(problems.consoleErrors).toEqual([]);
   });
 });
+
+test.describe('hidden route: /en/algorithms/dijkstra (A2 batch 2)', () => {
+  // DijkstraVisualizer renders UnifiedGraphRenderer, whose effect adds a document visibilitychange listener
+  // (UnifiedGraphRenderer.tsx:887) and removes it on hide (:901).
+  const KEYS = ['document:visibilitychange'] as const;
+
+  test('leaving /en/algorithms/dijkstra releases its window and document listeners and its animation frames', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+
+    const ref = await context.newPage();
+    await installListenerLedger(ref);
+    await ref.goto('/en/solver');
+    await settle(ref);
+    const reference = await globalListeners(ref, KEYS);
+    const referenceFrames = await framesInOneSecond(ref);
+    await ref.close();
+    expect(referenceFrames, 'the reference page /en/solver must not animate (E6)').toBeLessThan(5);
+
+    await installListenerLedger(page);
+    await page.goto('/en/algorithms/dijkstra');
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.solver)).click();
+    await page.waitForURL(/[/]en[/]solver$/);
+    await settle(page);
+
+    expect(await globalListeners(page, KEYS)).toEqual(reference);
+    expect(await framesInOneSecond(page)).toBeLessThan(5);
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
+  });
+});
