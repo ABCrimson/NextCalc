@@ -7,6 +7,7 @@ import {
   useActionState,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -61,6 +62,10 @@ export function ProblemSolverClient({
     initialAnswerState,
   );
   const [hintPending, startHintTransition] = useTransition();
+  // A verdict, its score and a submit error belong to the visit that submitted: hiding the page
+  // (Activity) clears them (preserving-ui-state.md, "Resetting stale status messages").
+  const [resultShown, setResultShown] = useState(false);
+  useLayoutEffect(() => () => setResultShown(false), []);
 
   const [revealedHints, setRevealedHints] = useState<number[]>([]);
   /** Hint texts served by requestHint, keyed by hint order (database problems). */
@@ -83,6 +88,7 @@ export function ProblemSolverClient({
       fd.set('problemId', problem.id);
       fd.set('answer', answer);
       fd.set('timeSpent', timeSpent.toString());
+      setResultShown(true);
       startTransition(() => submitAnswerAction(fd));
 
       if (timerRef.current) {
@@ -139,14 +145,15 @@ export function ProblemSolverClient({
     [hintTexts, problem, source],
   );
 
-  const answerChecked = answerState.success && answerState.data !== undefined;
-  const isCorrect = answerState.data?.correct ?? false;
-  const currentScore = answerState.data?.pointsEarned ?? 0;
-  const submitError = answerState.success
-    ? null
-    : isSubmitErrorCode(answerState.code)
-      ? t(SUBMIT_ERROR_KEYS[answerState.code])
-      : null;
+  const answerChecked = resultShown && answerState.success && answerState.data !== undefined;
+  const isCorrect = answerChecked && (answerState.data?.correct ?? false);
+  const currentScore = answerChecked ? (answerState.data?.pointsEarned ?? 0) : 0;
+  const submitError =
+    !resultShown || answerState.success
+      ? null
+      : isSubmitErrorCode(answerState.code)
+        ? t(SUBMIT_ERROR_KEYS[answerState.code])
+        : null;
   const notSaved = answerChecked && answerState.data?.saved === false;
 
   return (

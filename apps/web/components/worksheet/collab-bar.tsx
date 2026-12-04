@@ -24,7 +24,7 @@
 
 import { Share2, Users } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useWorksheetCollab } from '@/lib/hooks/use-worksheet-collab';
 import {
@@ -185,6 +185,9 @@ function AutoJoinEffect() {
 
 export function CollabBar() {
   const [dialogOpen, setDialogOpen] = useState(false);
+  // The share dialog belongs to the visit that opened it: hiding the page (Activity) closes it
+  // (preserving-ui-state.md, "Dialog and initialization logic").
+  useLayoutEffect(() => () => setDialogOpen(false), []);
   const status = useCollabStatus();
   const session = useCollabSession();
   const remotePeers = useRemotePeers();

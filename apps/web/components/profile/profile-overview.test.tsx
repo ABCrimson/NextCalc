@@ -1,15 +1,22 @@
-import { render } from '@testing-library/react';
-import { act } from 'react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Activity, act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOW_TICK_MS } from '@/lib/time/use-now';
 import { ProfileOverview, type ProfileOverviewProps } from './profile-overview';
 
 // The overview's mutation, session, server-action and query imports need an Apollo
-// provider, a session and a database; this file renders the overview for its feed.
+// provider, a session and a database; this file renders the overview for its feed
+// and, under Activity, for its two dialogs.
 vi.mock('@apollo/client/react', () => ({
   useMutation: () => [vi.fn(), { loading: false }],
 }));
-vi.mock('@/lib/auth/hooks', () => ({ useUser: () => null }));
+// Signed out unless a case sets the session user: the avatar dialog renders only for the profile's
+// own ADMIN (profile-overview.tsx:977-978).
+const session = vi.hoisted(() => ({
+  user: null as { id: string; role: 'USER' | 'MODERATOR' | 'ADMIN' } | null,
+}));
+vi.mock('@/lib/auth/hooks', () => ({ useUser: () => session.user }));
 vi.mock('@/lib/actions/profile', () => ({ setAvatarIcon: vi.fn() }));
 vi.mock('@/lib/graphql/operations', () => ({ UPDATE_PROFILE_MUTATION: 'update-profile' }));
 // The calendar builds its grid from its own clock read; the feed's time is the subject here.
@@ -56,5 +63,54 @@ describe('ProfileOverview recent activity', () => {
       vi.advanceTimersByTime(NOW_TICK_MS * 60);
     });
     expect(time()?.textContent).not.toBe(before);
+  });
+});
+
+/** The profile as its route renders it, inside the Activity boundary a client navigation toggles. */
+function Route({ mode }: { mode: 'visible' | 'hidden' }) {
+  return (
+    <Activity mode={mode}>
+      <ProfileOverview {...props} />
+    </Activity>
+  );
+}
+
+async function hideAndShow(rerender: (ui: ReactNode) => void): Promise<void> {
+  await act(async () => {
+    rerender(<Route mode="hidden" />);
+  });
+  await act(async () => {
+    rerender(<Route mode="visible" />);
+  });
+}
+
+describe('ProfileOverview under Activity (spec 6.6 A4, E9 A4 row 10)', () => {
+  beforeEach(() => {
+    session.user = { id: props.user.id, role: 'ADMIN' };
+  });
+
+  afterEach(() => {
+    session.user = null;
+  });
+
+  it('closes the edit and avatar dialogs and drops the draft when hidden and shown again', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Route mode="visible" />);
+
+    await user.click(screen.getByRole('button', { name: 'edit' }));
+    const name = await screen.findByRole('textbox', { name: 'editName' });
+    await user.clear(name);
+    await user.type(name, 'Draft name');
+    expect(screen.getByRole('dialog', { name: 'editTitle' })).toBeInTheDocument();
+    await hideAndShow(rerender);
+    expect(screen.queryByRole('dialog', { name: 'editTitle' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'edit' }));
+    expect(await screen.findByRole('textbox', { name: 'editName' })).toHaveValue('Ada');
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('button', { name: 'avatarIconEdit' }));
+    expect(await screen.findByRole('dialog', { name: 'avatarIconTitle' })).toBeInTheDocument();
+    await hideAndShow(rerender);
+    expect(screen.queryByRole('dialog', { name: 'avatarIconTitle' })).not.toBeInTheDocument();
   });
 });

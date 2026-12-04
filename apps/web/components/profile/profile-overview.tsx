@@ -5,7 +5,7 @@ import { Trophy } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { FormEvent } from 'react';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -459,6 +459,20 @@ function EditProfileDialog({
   const [bio, setBio] = useState(initialBio ?? '');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  // The draft belongs to one opening: whenever `open` turns false (its Cancel, Escape or close
+  // button, the close after a save, or the owner closing it when Activity hides the page) the
+  // fields start again from the saved profile. Adjusted during render (react.dev, "You Might Not
+  // Need an Effect", "Adjusting some state when a prop changes").
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) {
+      setName(initialName ?? '');
+      setBio(initialBio ?? '');
+      setSaveError(null);
+      setSaveSuccess(false);
+    }
+  }
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -510,16 +524,7 @@ function EditProfileDialog({
   );
 
   const handleOpenChange = (next: boolean) => {
-    if (!loading) {
-      if (!next) {
-        // Reset to current saved values on close
-        setName(initialName ?? '');
-        setBio(initialBio ?? '');
-        setSaveError(null);
-        setSaveSuccess(false);
-      }
-      onOpenChange(next);
-    }
+    if (!loading) onOpenChange(next);
   };
 
   return (
@@ -645,6 +650,13 @@ function AvatarIconPickerDialog({
   const t = useTranslations('profile');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // A failed pick belongs to one opening: the error goes whenever `open` turns false, also when
+  // the owner closes the dialog because Activity hides the page.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) setSaveError(null);
+  }
 
   const handleSelect = useCallback(
     (iconPath: string) => {
@@ -663,10 +675,7 @@ function AvatarIconPickerDialog({
   );
 
   const handleOpenChange = (next: boolean) => {
-    if (!isPending) {
-      if (!next) setSaveError(null);
-      onOpenChange(next);
-    }
+    if (!isPending) onOpenChange(next);
   };
 
   return (
@@ -950,6 +959,16 @@ export function ProfileOverview({
   const format = useFormatter();
   const [editOpen, setEditOpen] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  // Both dialogs belong to the visit that opened them: hiding the page (Activity) closes them
+  // (preserving-ui-state.md, "Dialog and initialization logic"), and each dialog drops its draft or
+  // error when its `open` turns false.
+  useLayoutEffect(
+    () => () => {
+      setEditOpen(false);
+      setAvatarPickerOpen(false);
+    },
+    [],
+  );
   const [localUser, setLocalUser] = useState(user);
 
   // Owner-only avatar icon picker: shown only when the viewed profile IS the

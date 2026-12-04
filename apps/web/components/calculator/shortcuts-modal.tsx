@@ -29,7 +29,7 @@
 import { Keyboard, X } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { type Messages, useTranslations } from 'next-intl';
-import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -327,6 +327,15 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
   const t = useTranslations('calc.shortcuts');
   const [isOpen, setIsOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // The dialog and the tip belong to the visit that opened them: hiding the page (Activity) closes
+  // both (preserving-ui-state.md, "Dialog and initialization logic").
+  useLayoutEffect(
+    () => () => {
+      setIsOpen(false);
+      setShowOnboarding(false);
+    },
+    [],
+  );
 
   // Track whether the auto-dismiss timer has fired to avoid calling setState
   // after unmount.
