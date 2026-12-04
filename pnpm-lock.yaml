@@ -340,8 +340,8 @@ importers:
         specifier: 1.7.2
         version: 1.7.2(radix-ui@1.8.2-rc.1791984254107(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204))(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204)
       motion:
-        specifier: 15.0.0
-        version: 15.0.0(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204)
+        specifier: 15.0.1
+        version: 15.0.1(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204)
       next:
         specifier: 16.6.0-canary.3
         version: 16.6.0-canary.3(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-12-04)(@types/node@26.6.11)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204)
@@ -5144,8 +5144,8 @@ packages:
     resolution: {integrity: sha512-Ah6t/7YCYjrPUFUFsOsRLMXAdnYM+aQwmojD2Ayb/Ezr82SwES0vuyQ8qZ3QO8n9j7W14VJuVZZet8U3bhSdQQ==}
     engines: {node: '>= 12'}
 
-  framer-motion@15.0.0:
-    resolution: {integrity: sha512-dzdbePBCNuwYnEPreWvdLFQyVlKG23LVfJYVza4WV5OwTYJohPa2DxXHbyyhkl2Pfm6obNTDAzhVHndgSLikwg==}
+  framer-motion@15.0.1:
+    resolution: {integrity: sha512-lYgjjb9z1kC9HqPf7XXNn8P2XMwONFHOVDR9leT8pFxMi5D2Lu0mGpe2FH8GAz+7vS35zS8GS+IK/+/QOoDcQA==}
     peerDependencies:
       react: 19.3.0-canary-1b7f0e29-20261204
       react-dom: 19.3.0-canary-1b7f0e29-20261204
@@ -5792,14 +5792,14 @@ packages:
     engines: {node: '>=26.4'}
     hasBin: true
 
-  motion-dom@15.0.0:
-    resolution: {integrity: sha512-b9ATxRrlwkEKOO3rKLffmY/k10OSQmvbxOdE3ghD97Ln7e8XieubByF4Iq3t8V1l+YADwlVHDbayo+xAk4DEdQ==}
+  motion-dom@15.0.1:
+    resolution: {integrity: sha512-0hO6D4NzfT7MJ685nEFcpQddbHFS64Xm2J1XDx1FEZw2C7mZYU9aF8mltz8l9manRl0bGEaYELP5/3WuCORK1A==}
 
   motion-utils@15.0.0:
     resolution: {integrity: sha512-n1UOgSR8ec3XouH9/QG9JCPYgnzzETEAYtbb1CzMHgm2n2hz+udAY30PzyecDOsSBd8Mh7ZdOq3VwyqQieAnFg==}
 
-  motion@15.0.0:
-    resolution: {integrity: sha512-mnrj9mmvmFKLxyuU8SdJa/KXZXERmmTPwUjimpUL1lSx13hrHUt8DN/JRoF5PFwm7hhcghc9DhwUFgpy3EVoAA==}
+  motion@15.0.1:
+    resolution: {integrity: sha512-/pv+uvNuh5yErkctnrhVTdTi4FBkCR6KCJvPQSda45OneXYigpHygIQVqvzL13tVIAnAMiLEwVtOXhce68xuuA==}
     peerDependencies:
       react: 19.3.0-canary-1b7f0e29-20261204
       react-dom: 19.3.0-canary-1b7f0e29-20261204
@@ -11003,9 +11003,9 @@ snapshots:
 
   fraction.js@5.2.1: {}
 
-  framer-motion@15.0.0(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204):
+  framer-motion@15.0.1(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204):
     dependencies:
-      motion-dom: 15.0.0
+      motion-dom: 15.0.1
       motion-utils: 15.0.0
     optionalDependencies:
       react: 19.3.0-canary-1b7f0e29-20261204
@@ -11601,15 +11601,15 @@ snapshots:
     dependencies:
       fflate: 0.8.3
 
-  motion-dom@15.0.0:
+  motion-dom@15.0.1:
     dependencies:
       motion-utils: 15.0.0
 
   motion-utils@15.0.0: {}
 
-  motion@15.0.0(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204):
+  motion@15.0.1(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204):
     dependencies:
-      framer-motion: 15.0.0(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204)
+      framer-motion: 15.0.1(react-dom@19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204))(react@19.3.0-canary-1b7f0e29-20261204)
     optionalDependencies:
       react: 19.3.0-canary-1b7f0e29-20261204
       react-dom: 19.3.0-canary-1b7f0e29-20261204(react@19.3.0-canary-1b7f0e29-20261204)
