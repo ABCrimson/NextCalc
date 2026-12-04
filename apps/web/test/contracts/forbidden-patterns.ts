@@ -192,6 +192,46 @@ export function violations(rule: ForbiddenRule, files: readonly SourceFile[]): s
 
 const CLOCK = /\bnew\s+Date\s*\(\s*\)|\bDate\.now\s*\(\s*\)/g;
 const RANDOM = /\bMath\.random\s*\(\s*\)|\bcrypto\.(?:randomUUID\s*\(\s*\)|getRandomValues\s*\()/g;
+/** A `locale` property in object-literal text: `{ locale` or `, locale` before `:`, `,` or `}`; never `${locale}`. */
+const LOCALE_KEY = /(?:(?<!\$)\{|,)\s*locale\s*[:,}]/;
+
+/** The text from an opening parenthesis to its balanced closing one. */
+function balancedArgs(code: string, open: number): string {
+  let depth = 0;
+  for (let k = open; k < code.length; k++) {
+    if (code[k] === '(') depth++;
+    else if (code[k] === ')') {
+      depth--;
+      if (depth === 0) return code.slice(open, k + 1);
+    }
+  }
+  return code.slice(open);
+}
+
+function localeNavigationCalls(code: string): RuleHit[] {
+  const calls = /\.(?:push|replace|prefetch)\s*\(|\b(?:redirect|permanentRedirect)\s*\(/g;
+  return [...code.matchAll(calls)]
+    .filter((m) => LOCALE_KEY.test(balancedArgs(code, m.index + m[0].length - 1)))
+    .map((m) => ({ index: m.index, text: m[0] }));
+}
+
+function linkLocaleProps(code: string): RuleHit[] {
+  const hits: RuleHit[] = [];
+  for (const m of code.matchAll(/<Link\b/g)) {
+    let depth = 0;
+    let end = m.index;
+    for (; end < code.length; end++) {
+      const c = code[end];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '>' && depth === 0) break;
+    }
+    if (/(?<![\w.-])locale\s*=/.test(code.slice(m.index, end))) {
+      hits.push({ index: m.index, text: '<Link locale=' });
+    }
+  }
+  return hits;
+}
 
 const ROUTE_HANDLER =
   'A Route Handler: no runtime prefetch, and with Cache Components a handler that reads the clock runs per request (spec 6.3; installed route-handlers.md:65).';
@@ -296,5 +336,65 @@ export const RULES: readonly ForbiddenRule[] = [
     },
     allow: [],
   },
-  // Task 19 appends: no-set-request-locale, no-request-locale, no-locale-router-call, no-link-locale.
+  {
+    id: 'no-set-request-locale',
+    description: 'No setRequestLocale: the locale is the [locale] root parameter (spec 6.4).',
+    task: 19,
+    glob: '**/*.{ts,tsx}',
+    clientModules: true,
+    find: regexFinder(/\bsetRequestLocale\b/g),
+    examples: { hit: 'setRequestLocale(locale);', clean: 'await localeFromParams(params);' },
+    allow: [],
+  },
+  {
+    id: 'no-request-locale',
+    description:
+      'No requestLocale: i18n/request.ts reads next/root-params; next-intl deprecates requestLocale (spec 6.4).',
+    task: 19,
+    glob: '**/*.{ts,tsx}',
+    clientModules: true,
+    find: regexFinder(/\brequestLocale\b/g),
+    examples: {
+      hit: 'async ({ requestLocale }) => {',
+      clean: 'async ({ locale: explicitLocale }) => {',
+    },
+    allow: [],
+  },
+  {
+    id: 'no-locale-router-call',
+    description:
+      'No locale option on a router call or a redirect: every in-app change of locale is a document navigation (spec 6.4, ruling 167).',
+    task: 19,
+    glob: '**/*.{ts,tsx}',
+    clientModules: true,
+    find: localeNavigationCalls,
+    examples: {
+      hit: 'router.replace(pathname, { locale: newLocale });',
+      clean:
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the text under test is source code
+        'const target = getPathname({ href: pathname, locale: newLocale }); window.location.assign(`${target}${window.location.search}${window.location.hash}`);',
+    },
+    allow: [
+      {
+        file: 'app/[locale]/forum/new/page.tsx',
+        hits: 1,
+        reason:
+          'The sign-in redirect keeps the request locale (localeFromParams in NewPostPage); it never changes it.',
+      },
+    ],
+  },
+  {
+    id: 'no-link-locale',
+    description:
+      'No locale prop on Link: every in-app change of locale is a document navigation (spec 6.4).',
+    task: 19,
+    glob: '**/*.tsx',
+    clientModules: true,
+    find: linkLocaleProps,
+    examples: {
+      hit: '<Link href="/" locale="de">Deutsch</Link>',
+      clean: '<Link href="/" prefetch={false}>Home</Link>',
+    },
+    allow: [],
+  },
 ];
