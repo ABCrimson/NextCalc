@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { stackEnv } from '../../lib/stack-env';
+import { buildEnv, stackEnv } from '../../lib/stack-env';
 import { formatVersion, STACK_MANIFEST_KEYS } from '../../lib/stack-versions';
 
 /**
@@ -119,6 +119,13 @@ describe('badge wiring', () => {
   it('next.config.ts spreads stackEnv into its env option', () => {
     const nextConfig = readFileSync(resolve(WEB_ROOT, 'next.config.ts'), 'utf8');
     expect(nextConfig).toContain('...stackEnv');
+  });
+
+  it('buildEnv holds only the ISO build date, and next.config.ts spreads it', () => {
+    expect(Object.keys(buildEnv)).toEqual(['BUILD_DATE']);
+    expect(new Date(buildEnv.BUILD_DATE).toISOString()).toBe(buildEnv.BUILD_DATE);
+    const nextConfig = readFileSync(resolve(WEB_ROOT, 'next.config.ts'), 'utf8');
+    expect(nextConfig).toContain('...buildEnv');
   });
 });
 

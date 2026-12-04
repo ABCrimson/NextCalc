@@ -130,7 +130,10 @@ const dynamicContentPaths = new Set(['', '/forum']);
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const entries: MetadataRoute.Sitemap = [];
-  const now = new Date();
+  // The build's date (buildEnv in lib/stack-env.ts, inlined through the `env`
+  // option of next.config.ts): no clock read at render, so /sitemap.xml stays static.
+  const buildDate = process.env['BUILD_DATE'];
+  const lastModified = buildDate === undefined ? undefined : new Date(buildDate);
 
   const routes: RouteConfig[] = [
     ...staticRoutes,
@@ -145,7 +148,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     for (const locale of routing.locales) {
       entries.push({
         url: `${APP_URL}/${locale}${route.path}`,
-        ...(dynamicContentPaths.has(route.path) ? { lastModified: now } : {}),
+        ...(lastModified !== undefined && dynamicContentPaths.has(route.path)
+          ? { lastModified }
+          : {}),
         changeFrequency: route.changeFrequency,
         priority: route.priority,
         alternates: {

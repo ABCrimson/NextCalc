@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /**
- * Build-time `env` map for the homepage hero badges.
+ * Build-time `env` maps: the homepage hero badges (`stackEnv`) and the
+ * build's own date (`buildEnv`).
  *
- * next.config.ts spreads `stackEnv` into its `env` option, so Next.js inlines
+ * next.config.ts spreads both into its `env` option, so Next.js inlines
  * each value as a string literal (no package.json ever reaches the client
  * bundle). lib/stack-versions.ts reads the same names and formats them for
  * display. Node-only: this module runs while the config loads, never in the
@@ -45,4 +46,14 @@ export const stackEnv = {
   NEXT_PUBLIC_STACK_TAILWIND: installedVersion('tailwindcss'),
   NEXT_PUBLIC_STACK_REACT: installedVersion('react'),
   NEXT_PUBLIC_STACK_NEXT: installedVersion('next'),
+} as const;
+
+/**
+ * The build's own date, read once when next.config.ts loads. app/sitemap.ts
+ * uses it as `lastModified`, so the sitemap reads no clock at render and stays
+ * a static route. Kept apart from stackEnv, whose contract tests require one
+ * semver value per badge (test/contracts/stack-versions.test.ts).
+ */
+export const buildEnv = {
+  BUILD_DATE: new Date().toISOString(),
 } as const;

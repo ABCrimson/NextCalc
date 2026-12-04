@@ -5,7 +5,7 @@ import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 import { offlinePrecacheEntries } from './app/sw-offline';
 import { legacyRedirects } from './lib/legacy-redirects';
-import { stackEnv } from './lib/stack-env';
+import { buildEnv, stackEnv } from './lib/stack-env';
 
 /**
  * Next.js Configuration
@@ -23,8 +23,9 @@ const nextConfig: NextConfig = {
 
   // Build-time constants inlined as string literals (see lib/stack-env.ts):
   // the installed versions of typescript, tailwindcss, react and next, read from
-  // their own package.json; formatted for display by lib/stack-versions.ts.
-  env: { ...stackEnv },
+  // their own package.json and formatted for display by lib/stack-versions.ts,
+  // and the build's date (BUILD_DATE), the sitemap's lastModified.
+  env: { ...stackEnv, ...buildEnv },
 
   // React Compiler — automatic memoization (stable top-level option in 16.3).
   // Manual useMemo/useCallback/memo remain valid but are no longer required

@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routing } from '@/i18n/routing';
 import { TOPICS } from '@/lib/learn/topics';
 import { APP_URL } from './[locale]/seo';
@@ -130,5 +130,33 @@ describe('sitemap', () => {
         expect(entries.some((e) => e.url === `${APP_URL}/${locale}/algorithms/${slug}`)).toBe(true);
       }
     }
+  });
+});
+
+describe('lastModified (the build date)', () => {
+  const BUILD_DATE = '2026-11-19T00:00:00.000Z';
+  // The home and forum URLs of every locale: dynamicContentPaths in sitemap.ts.
+  const stamped = new Set(
+    routing.locales.flatMap((locale) => [`${APP_URL}/${locale}`, `${APP_URL}/${locale}/forum`]),
+  );
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('stamps the home and forum entries of every locale with BUILD_DATE and no other entry', () => {
+    vi.stubEnv('BUILD_DATE', BUILD_DATE);
+    const entries = sitemap();
+    const dated = entries.filter((entry) => stamped.has(entry.url));
+    const undated = entries.filter((entry) => !stamped.has(entry.url));
+    expect(dated).toHaveLength(16);
+    for (const entry of dated) expect(entry.lastModified).toEqual(new Date(BUILD_DATE));
+    expect(undated).toHaveLength(384);
+    for (const entry of undated) expect(entry).not.toHaveProperty('lastModified');
+  });
+
+  it('sets no lastModified when BUILD_DATE is not defined', () => {
+    vi.stubEnv('BUILD_DATE', undefined);
+    for (const entry of sitemap()) expect(entry).not.toHaveProperty('lastModified');
   });
 });
