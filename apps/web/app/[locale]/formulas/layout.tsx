@@ -5,7 +5,7 @@ import { localeFromParams } from '@/app/[locale]/locale-params';
 
 /**
  * Locale-aware metadata. The title is bare because the root layout applies the
- * `%s | NextCalc Pro` template (app/layout.tsx).
+ * `%s | NextCalc Pro` template (app/[locale]/layout.tsx).
  */
 export async function generateMetadata({
   params,

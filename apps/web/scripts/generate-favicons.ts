@@ -10,7 +10,7 @@
  *       public/apple-touch-icon.png      180, full-bleed (iOS applies its own mask)
  *       public/icon-192.png, icon-512.png            squircle, transparent corners
  *       public/icon-192-maskable.png, icon-512-maskable.png   full-bleed (safe zone ≥ 80%)
- *       app/manifest.ts + app/layout.tsx             favicon.ico sizes only; the theme and
+ *       app/manifest.ts + app/[locale]/layout.tsx    favicon.ico sizes only; the theme and
  *                                                     background colors live in lib/theme-constants.ts
  *
  * Rasterization uses headless Chromium (Playwright): it is the only renderer we

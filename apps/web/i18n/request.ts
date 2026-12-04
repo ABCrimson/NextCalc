@@ -1,3 +1,5 @@
+import { notFound } from 'next/navigation';
+import { locale as rootLocale } from 'next/root-params';
 import { hasLocale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
 import { mergeMessages } from './merge-messages';
@@ -14,10 +16,17 @@ const messageImports = {
   zh: () => import('../messages/zh.json'),
 } as const;
 
-export default getRequestConfig(async ({ requestLocale }) => {
-  const requested = await requestLocale;
+export default getRequestConfig(async ({ locale: explicitLocale }) => {
+  // An explicit locale (getTranslations({ locale }) and the other next-intl
+  // server functions) wins; otherwise the `[locale]` root parameter of the
+  // current route (app/[locale]/layout.tsx is the root layout). next/root-params
+  // throws in Route Handlers and Server Actions, so code there passes a locale.
+  const requested = explicitLocale ?? (await rootLocale());
   // hasLocale() narrows to the Locale union without a cast (v4 type guard).
-  const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
+  if (!hasLocale(routing.locales, requested)) {
+    notFound();
+  }
+  const locale = requested;
 
   // English is the baseline: a key missing from a locale file renders in
   // English instead of surfacing a missing-message error.

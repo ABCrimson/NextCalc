@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Link, usePathname, useRouter } from '@/i18n/navigation';
+import { getPathname, Link, usePathname } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { signIn, signOut, useSession } from '@/lib/auth/hooks';
 import { findActiveHref, routesIn } from '@/lib/nav/routes';
@@ -108,13 +108,16 @@ function UserAvatar({ name, image }: { name?: string; image?: string }) {
 
 function LanguageSwitcher() {
   const locale = useLocale() as Locale;
-  const router = useRouter();
   const pathname = usePathname();
 
   const locales = Object.keys(LOCALE_NAMES) as Locale[];
 
   const handleLocaleChange = (newLocale: Locale) => {
-    router.replace(pathname, { locale: newLocale });
+    // The locale is the root parameter that owns <html>. A soft switch remounts
+    // that element under Activity and drops the theme attribute, so the switch
+    // is a document load. It keeps the query string and the hash.
+    const target = getPathname({ href: pathname, locale: newLocale });
+    window.location.assign(`${target}${window.location.search}${window.location.hash}`);
   };
 
   return (

@@ -40,7 +40,7 @@ export async function generateMetadata({
   const post = await getPost(id).catch(() => null);
 
   // Bare titles only — the root layout applies the `%s | NextCalc Pro`
-  // title template (app/layout.tsx), so a manual suffix would double it.
+  // title template (app/[locale]/layout.tsx), so a manual suffix would double it.
   if (!post) {
     return {
       title: t('postTitle'),

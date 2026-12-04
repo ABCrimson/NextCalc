@@ -1,7 +1,7 @@
 /**
  * Font definitions (spec 5.3), loaded once and imported where needed, the
  * pattern next/font documents as "Using a font definitions file". Every
- * `variable` class goes on <html> (app/layout.tsx), so the --font-* tokens of
+ * `variable` class goes on <html> (app/[locale]/layout.tsx), so the --font-* tokens of
  * styles/tokens.css resolve at :root. The CJK faces load without preload and
  * get their class only for their own locale.
  */

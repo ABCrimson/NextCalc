@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLEAR_USER_CACHES_MESSAGE } from '@/lib/sw/messages';
@@ -15,7 +15,7 @@ vi.mock('next-intl', () => ({
 
 vi.mock('@/i18n/navigation', () => ({
   usePathname: () => '/plot',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  getPathname: ({ href, locale }: { href: string; locale: string }) => `/${locale}${href}`,
   Link: ({
     href,
     children,
@@ -43,7 +43,16 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuSeparator: () => null,
-  DropdownMenuItem: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuItem: ({ children, onSelect }: { children: ReactNode; onSelect?: () => void }) => (
+    <div>
+      {children}
+      {onSelect ? (
+        <button type="button" onClick={() => onSelect()}>
+          select
+        </button>
+      ) : null}
+    </div>
+  ),
 }));
 
 import { Navigation } from './navigation';
@@ -122,5 +131,16 @@ describe('Navigation', () => {
     expect(nav).not.toHaveClass('glass-heavy');
     expect(nav.querySelector(':scope > .page-gutter')).not.toBeNull();
     expect(nav.querySelector(':scope > .container')).toBeNull();
+  });
+
+  it('switches the language with a document load that keeps the query string and the hash', () => {
+    window.history.replaceState(null, '', '/en/plot?fn=sin#graph');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    render(<Navigation />);
+    const item = screen.getByText('Deutsch').parentElement as HTMLElement;
+    fireEvent.click(within(item).getByRole('button', { name: 'select' }));
+    expect(assign).toHaveBeenCalledWith('/de/plot?fn=sin#graph');
+    assign.mockRestore();
+    window.history.replaceState(null, '', '/');
   });
 });

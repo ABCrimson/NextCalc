@@ -238,8 +238,8 @@ const serverLocale = (): GlobalErrorLocale => 'en';
  *
  * Next.js honours `global-error.tsx` only in the root app directory. It replaces
  * the root layout when active, so it renders its own `<html>` and `<body>` and
- * catches errors thrown by the root layout, by `[locale]/layout.tsx` (no
- * `app/error.tsx` sits between them), and anything no lower boundary handles.
+ * catches errors thrown by the root layout (`app/[locale]/layout.tsx`) and
+ * anything no lower boundary handles.
  * Errors in pages and nested layouts below `[locale]` are handled by
  * `[locale]/error.tsx`.
  *

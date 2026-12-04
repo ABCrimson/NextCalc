@@ -2,7 +2,7 @@
  * Ink & Light typography (spec 5.3): the six next/font faces with their exact
  * options, the CJK class only for its own locale, Inter and JetBrains Mono
  * gone, and the base typography rules of app/globals.css. Where the classes
- * land (<html>, never <body>) is tested beside the layout, in app/layout.test.ts.
+ * land (<html>, never <body>) is tested beside the layout, in app/[locale]/layout.test.tsx.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

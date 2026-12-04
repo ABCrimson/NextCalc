@@ -14,7 +14,7 @@ import {
 const css = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
 
 describe('module boundary', () => {
-  // Server Components and metadata routes (app/manifest.ts, app/layout.tsx)
+  // Server Components and metadata routes (app/manifest.ts, app/[locale]/layout.tsx)
   // import the constants; a React hook in that module fails the production build.
   it('keeps the constants module free of React and the client directive', () => {
     const source = readFileSync(join(__dirname, 'theme-constants.ts'), 'utf8');

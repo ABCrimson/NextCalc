@@ -16,7 +16,7 @@ export function rewriteManifestIcoSizes(source: string, sizes: string): string {
   return rewrite(source, manifestIcoRe, 'manifest.ts', sizes);
 }
 
-/** Sets the `/favicon.ico` icon sizes in the text of `app/layout.tsx`. */
+/** Sets the `/favicon.ico` icon sizes in the text of `app/[locale]/layout.tsx`. */
 export function rewriteLayoutIcoSizes(source: string, sizes: string): string {
   return rewrite(source, layoutIcoRe, 'layout.tsx', sizes);
 }
