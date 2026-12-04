@@ -394,8 +394,8 @@ and the `io()` probe of `cc/P` section 7 (K9; ruling 257).
 Every API a task uses is checked in the installed package, with file and line in the report: Next in
 `apps/web/node_modules/next/dist/docs/` (the API authority, `apps/web/AGENTS.md`) and `dist/server`, `dist/build`;
 next-intl in `apps/web/node_modules/next-intl/dist/`; use-intl in
-`node_modules/.pnpm/use-intl@4.15.1_@types+reac_fcde619c89528fe63b3f92c76bd05a50/node_modules/use-intl/dist/`;
-Playwright in `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts`; React
+`node_modules/.pnpm/use-intl@4.15.1_@types+reac_a8a20783dae2c044cae20bbe9c85af19/node_modules/use-intl/dist/`;
+Playwright in `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts`; React
 in `apps/web/node_modules/react` and `@types/react`; TypeScript 7 in `apps/web/node_modules/typescript/dist/api/`
 and `dist/ast/`. Never memory. The spike patches (`cc/spike.patch`, `spike3a.patch`, `spike3b.patch`,
 `spike4.patch`, `spike5.patch`; `spike5.patch` is the superset, 19 files) are reference text: a task re-derives
@@ -497,7 +497,7 @@ path, numbers); the controller rules and records the ruling in the ledger.
   errors filters exactly these two URL paths and nothing else.
 - On the development server the same two components load their development scripts,
   `va.vercel-scripts.com/v1/script.debug.js` and `va.vercel-scripts.com/v1/speed-insights/script.debug.js`
-  (`@vercel/analytics` 2.1.0-canary.5 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1
+  (`@vercel/analytics` 2.1.0-canary.6 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1
   `dist/next/index.mjs:77-78`), which the policy's `script-src` refuses (`apps/web/proxy.ts:40-46`).
   `dev-page-check.mjs` drops a console error whose text holds one of these four URLs, and one console line by its
   shape, text that starts with `[GraphQL Error] ForumPosts: ` and contains `clientVersion` (the forum's posts query
@@ -903,8 +903,8 @@ or committed: Task 1's `apps/web/e2e/zz-kit-red.spec.ts`, Task 3's
 
 No server code reads the clock for rendering. One store owns the browser's clock, one component renders a relative
 time, and gpu-lab's one message-interpolated time gets its own small client component. Every API below was read in
-the installed packages: React 19.3.0-canary `useSyncExternalStore`; use-intl 4.15.1 (the copy next-intl 4.16.2 links,
-`UI:` = `node_modules/.pnpm/use-intl@4.15.1_@types+reac_fcde619c89528fe63b3f92c76bd05a50/node_modules/use-intl/dist/`).
+the installed packages: React 19.3.0-canary `useSyncExternalStore`; use-intl 4.15.1 (the copy next-intl 4.16.3 links,
+`UI:` = `node_modules/.pnpm/use-intl@4.15.1_@types+reac_a8a20783dae2c044cae20bbe9c85af19/node_modules/use-intl/dist/`).
 
 Installed facts the contract rests on:
 
@@ -997,7 +997,7 @@ leaves, the timer stops and the stored `Date` stays. A subtree that `<Activity m
 cleanups (the A2 rule of spec 6.6), which unsubscribes it and, when it was the last subscriber, stops the timer.
 When the subtree is shown again, its render reads the kept time (never `null`, so the absolute date never flashes),
 the resubscription refreshes the stored time, and the check that React runs again when Activity reconnects the
-passive effects (`reconnectPassiveEffects` calls `commitHookPassiveMountEffects(finishedWork, Passive)`, `:17320`)
+passive effects (`reconnectPassiveEffects` calls `commitHookPassiveMountEffects(finishedWork, Passive)`, `:17365`)
 re-renders it with the fresh time. Two mutations of this file were run against the tests: a store that resets to
 `null` on the last unsubscribe fails cases 6 and 7 (`expected [ 'null', '2026-11-19T12:05:00.000Z' ] to deeply
 equal [ '2026-11-19T12:00:00.000Z', …(1) ]` and `expected [ 'null', 'null', …(2) ] to not include 'null'`); a
@@ -1679,7 +1679,7 @@ and no task edits them. Task 1's Step 2 corrects the other two, from the diffs i
 240), before anything is measured:
 
 - `e2e-run.sh`: the summary reads every test of every project by its own `status` (the JSON reporter merges a
-  spec's projects into one entry: its `ok` is false when any project's test failed (`toSpec.ok &&= spec.ok;`, `playwright/lib/runner/index.js:4493` on alpha-2026-12-01) but names no project and does not count a flaky test, and `tests[0]` is the first project's), lists each unexpected or flaky test with
+  spec's projects into one entry: its `ok` is false when any project's test failed (`toSpec.ok &&= spec.ok;`, `playwright/lib/runner/index.js:4493` on alpha-2026-12-04) but names no project and does not count a flaky test, and `tests[0]` is the first project's), lists each unexpected or flaky test with
   its project name, and the script exits nonzero unless both project runs exited 0 and no report holds an
   unexpected or flaky test or a top-level error. Every whole-suite and one-spec run prints its exit after it:
   `; echo "e2e-run exit $?"` after a plain run, `; echo "e2e-run exit ${PIPESTATUS[0]}"` after a run piped to
@@ -1994,7 +1994,7 @@ dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0
   212): the two
   known-noise scripts of section B (`/_vercel/insights/script.js`, `/_vercel/speed-insights/script.js`) and the two
   URLs the same two components load in development instead (`va.vercel-scripts.com/v1/script.debug.js`,
-  `va.vercel-scripts.com/v1/speed-insights/script.debug.js`; `@vercel/analytics` 2.1.0-canary.5
+  `va.vercel-scripts.com/v1/speed-insights/script.debug.js`; `@vercel/analytics` 2.1.0-canary.6
   `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1 `dist/next/index.mjs:77-78`), which the app's
   `script-src` refuses (`apps/web/proxy.ts:40-46`). One console line is dropped by its shape (ruling 230): text that
   starts with `[GraphQL Error] ForumPosts: ` and contains `clientVersion`, the forum's posts query failing on the
@@ -2421,7 +2421,7 @@ The switch keeps `window.location.search` and `window.location.hash` (ruling 189
 without the locale prefix and without the query, so `getPathname` alone would drop both.
 
 `getPathname` is exported by `apps/web/i18n/navigation.ts:4` (`createNavigation(routing)`) and returns a string
-(`apps/web/node_modules/next-intl/dist/types/navigation/react-client/createNavigation.d.ts:400`). The global mock of
+(`apps/web/node_modules/next-intl/dist/types/navigation/react-client/createNavigation.d.ts:100-121`). The global mock of
 `@/i18n/navigation` already has it (`test/setup.ts:218-238`, `getPathname: () => '/'`);
 `components/layout/navigation.test.tsx:16-28` mocks the module locally without it, so Task 18 adds the member below
 to that local mock and drops the mock's `useRouter`:
@@ -3109,22 +3109,22 @@ followed by `LOCALE_NAMES[locale]`);
 client navigations go through the Tools menu with `toolsMenuItem(page, en.nav.<route>)` (`nav-locators.ts:21-24`),
 which `cc/spike5-new-files/apps/web/e2e/zz-spike5.spec.ts:140` and `:146` drove successfully; app modules are
 imported the way `e2e/smoke.spec.ts:2-4` imports them (`@/...` or a relative path). Each spec file opens with a doc
-comment that names the spec rows it realises. Playwright API used (`@playwright/test` 1.66.0-alpha-2026-12-01,
-`apps/web/package.json:74`; the playwright-core `types.d.ts` lines below were read in alpha-2026-11-20 and are the same as in alpha-2026-11-19; the header's Moved-since list gives each on alpha-2026-12-01): `Locator.visible()` for visible-only matching
-(`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:17416`;
-the `visible` option of `Locator.filter` at `:15694-15699` reads "Prefer the locator.visible() shortcut when matching
+comment that names the spec rows it realises. Playwright API used (`@playwright/test` 1.66.0-alpha-2026-12-04,
+`apps/web/package.json:74`; the playwright-core `types.d.ts` and playwright `test.d.ts` lines below are those of alpha-2026-12-04, re-derived by content on 2026-12-04 (first read in alpha-2026-11-19 and alpha-2026-11-20; the header's Moved-since list records alpha-2026-12-01)): `Locator.visible()` for visible-only matching
+(`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:17427`;
+the `visible` option of `Locator.filter` at `:15705-15710` reads "Prefer the locator.visible() shortcut when matching
 only visible elements", so no spec of this plan writes `filter({ visible: true })`), `page.addInitScript`, `page.goto` returning the main document's `Response`,
 `await response.headerValue('content-security-policy')` (`Response.headerValue(name: string): Promise<null|string>`,
-`types.d.ts:23134`; never `response.headers()`, which "does not return security-related headers, including
-cookie-related ones", `:23103-23104`; ruling 200) and `response.text()`. `networkidle` is the settle step (spikes 4
+`types.d.ts:23201`; never `response.headers()`, which "does not return security-related headers, including
+cookie-related ones", `:23170-23171`; ruling 200) and `response.text()`. `networkidle` is the settle step (spikes 4
 and 5 used it on this server), and a `networkidle` timeout on any path is a stop-and-report, never a dropped wait
 (ruling 200). Timeouts, one rule (ruling 218): Playwright's default test timeout is 30 s (`playwright.config.ts:103`
 at `a363840`, `:109` after Task 1, `timeout: 120_000`, is the web server's, not the tests'; Task 1's `globalTimeout`
 at `:58` bounds the whole run, 15 minutes locally and 45 under CI, rulings 229 and 240), so Task 18 sets `test.describe.configure({ timeout: 90_000 })`
-at the top level of `e2e/activity.spec.ts`, below the imports (installed `playwright/types/test.d.ts:4503` in
-alpha-2026-11-20, "Configures the enclosing scope. Can be executed either on the top level or inside a describe", and
-`:4546-4547`, "Each test in the file will be retried twice and have a timeout of 20 seconds"; the signature at
-`:4580`; `:4500`, `:4543-4544` and `:4577` in alpha-2026-11-19), and every
+at the top level of `e2e/activity.spec.ts`, below the imports (installed `playwright/types/test.d.ts:4512` in
+alpha-2026-12-04, "Configures the enclosing scope. Can be executed either on the top level or inside a describe", and
+`:4555-4556`, "Each test in the file will be retried twice and have a timeout of 20 seconds"; the signature at
+`:4589`; `:4500`, `:4543-4544` and `:4577` in alpha-2026-11-19), and every
 test of the file, the blocks Tasks 21 to 26 append among them, gets 90 s. A block that needs longer states its own:
 each test of Tasks 21 to 24 calls `test.setTimeout(120_000)`; the blocks of Tasks 25 and 26 set none and run under
 the file's 90 s.
@@ -3364,8 +3364,8 @@ K1).
      that a listener the page adds outside the menu later is caught.
    - Task 24 adds a second test to its block, `the Line's slash shortcut does not act from the hidden home page`
      (spec 6.6 A2's browser test). React hides an Activity subtree with `display: none`
-     (`hideInstance`, `apps/web/node_modules/react-dom/cjs/react-dom-client.development.js:24124-24129`, the installed
-     `react-dom@19.3.0-canary-e04_6ee2311ba868b49114be7c88cd204829`; frame check FC2-2), so a leaked handler's `field.focus()` on the
+     (`hideInstance`, `apps/web/node_modules/react-dom/cjs/react-dom-client.development.js:24183-24188`, the installed
+     `react-dom@19.3.0-canary-1b7_1eb0f8d2a54b9504299e51f3c62cfc4e`; frame check FC2-2), so a leaked handler's `field.focus()` on the
      hidden textarea does nothing and a focus assertion alone cannot fail; the observable effect is its
      `event.preventDefault()` (`line.tsx:118`). The test therefore measures `defaultPrevented` against the reference
      page:
@@ -3392,7 +3392,7 @@ K1).
    `page.getByRole('link', { name: en.nav.home, exact: true })` (`navigation.tsx:170-173`) to `/en`, `settle`;
    `duplicateIds(page)` equals `[]`; `new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze()` (import as
    `e2e/accessibility.spec.ts:1`) has no entry with id `duplicate-id-aria` in `violations` nor in `incomplete`
-   (axe-core 4.14.1-canary.32d9bd5 marks the rule `reviewOnFail`). Red before the rename of E9 A3: `examples-heading` twice (R57).
+   (axe-core 4.14.1-canary.2bd3ec7 marks the rule `reviewOnFail`). Red before the rename of E9 A3: `examples-heading` twice (R57).
 4. Task 26, two describe blocks (6 chromium cases; rulings 203, 204 and 238):
    - `test.describe('state on return (spec 6.6 A4)')`: one test per E9 A4 row marked "browser" (four rows: 1, 5, 7
      and 12), titled with the row's route and component. Rows 2 and 13 have no test (ruling 203), row 9 is a no-fix
@@ -3683,7 +3683,7 @@ Spec 7's "Request-time line" row and item 4: the CI smoke job, the Line job and 
 `Next.js encountered` or `unstable value` line. Under `CI` the Playwright `webServer` runs `pnpm start --port 3005`
 (`apps/web/playwright.config.ts:100` at `a363840`, `:106` after Task 1's six `globalTimeout` lines) and pipes its
 stderr by default (`stderr` defaults to `"pipe"`,
-`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts:11639-11642`,
+`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts:11673-11676`,
 `:11636-11639` in alpha-2026-11-19; the
 `webServer` block, `playwright.config.ts:99-104` at `a363840` and `:105-110` after Task 1, sets none, and no task
 sets it), so Next's `console.error` lines reach the step's
@@ -3707,7 +3707,7 @@ option the CI check cannot see a missing `io()`; it stays because it costs nothi
 option goes (K9), the header comment says so, and each milestone walk's default-form run (section B, Gates) reads
 the same two patterns on a build without the option. Playwright treats each argument
 as a regular expression matched against the absolute test file paths
-(`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/lib/program.js:62-63`, the file
+(`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/lib/program.js:62-63`, the file
 the same as in alpha-2026-11-19), the form
 the existing step uses for one file (`ci.yml:185`); no other file under `apps/web/e2e` matches the three paths, so
 they select exactly the three files. The two files add 114 chromium cases to the smoke job (E6: 110 and 4);
@@ -3815,8 +3815,8 @@ on a page that makes no client navigation are not rows. The rows, with the rule 
 | 8 | `e2e/smoke.spec.ts:43` | `getByTestId('locale-error-boundary')`, 0 | each case is a `page.goto` | keep: no client navigation precedes it, so no hidden route exists |
 
 - The rewrite: `page.locator(S)` becomes `page.locator(S).visible()`, the count unchanged (`Locator.visible()`,
-  `playwright-core/types/types.d.ts:17416`; the installed docs prefer it to `filter({ visible: true })` at
-  `:15694-15699`, frame check FC2-9). Rows 1 to 4 and 5 are 5 rewrites; rows 6 to 8 stay and carry a one-line
+  `playwright-core/types/types.d.ts:17427`; the installed docs prefer it to `filter({ visible: true })` at
+  `:15705-15710`, frame check FC2-9). Rows 1 to 4 and 5 are 5 rewrites; rows 6 to 8 stay and carry a one-line
   comment above the assertion with the reason in the table.
 - The gate (ruling 183): Task 9 adds the durable Vitest contract test `apps/web/test/contracts/e2e-selectors.test.ts`.
   It scans the files under `apps/web/e2e` for a bare `toHaveCount(` on a `page.locator(` or `page.getByTestId(`
@@ -4184,13 +4184,13 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   `RUN:cc/i-count.mjs:13-15` (the regular expressions that `route-table.mjs` copies: three at those lines, the
   top-level row, the group header and the child row); `RUN:cc/spike4-curl.sh:5` (the eleven URLs of R53 and their
   order); `RUN:cc/spike4-start.sh:10-12` (the background start and the Windows id, read again until it names the
-  development server); `@playwright/test` 1.66.0-alpha-2026-12-01 (`apps/web/package.json:74`; every line below
+  development server); `@playwright/test` 1.66.0-alpha-2026-12-04 (`apps/web/package.json:74`; every line below is the line of alpha-2026-12-04, re-derived by content on 2026-12-04; each
   was read in alpha-2026-11-19 and holds in alpha-2026-11-20 except `lib/runner/index.js:6496`, now `:6500`), resolved by
   `dev-page-check.mjs` through `createRequire` (`chromium`, `browser.newPage`, the `console` and `pageerror` events,
-  `goto` with `waitUntil: "networkidle"`: `playwright-core/types/types.d.ts:22726`, `:11310-11321`, `:1007`, `:1118`,
-  `:3543-3581`), and for the repairs and the kit's correction `types.d.ts:21031` and `:21036` (`clock.pauseAt`,
-  `clock.resume`), `playwright/types/test.d.ts:1490-1507` (`globalTimeout`) and `playwright/lib/runner/index.js:6500`,
-  `:4465-4469`, `:4486-4504`, `:4400` (the JSON reporter's merged spec entries and per-test `status`);
+  `goto` with `waitUntil: "networkidle"`: `playwright-core/types/types.d.ts:22793`, `:11316-11327`, `:1007`, `:1118`,
+  `:3543-3581`), and for the repairs and the kit's correction `types.d.ts:21098` and `:21103` (`clock.pauseAt`,
+  `clock.resume`), `playwright/types/test.d.ts:1499-1516` (`globalTimeout`) and `playwright/lib/runner/index.js:6538`,
+  `:4490-4496`, `:4513-4531`, `:4425` (the JSON reporter's merged spec entries and per-test `status`);
   `apps/web/lib/graphql/client.ts:150` (the `[GraphQL Error] <operation>: <message>` line of ruling 230); rulings
   197, 198, 199, 208, 225, 229, 230, 236 and 240.
 - **Produces:** the corrected `e2e-run.sh` (exits nonzero on any unexpected or flaky test of any project; every
@@ -4372,7 +4372,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   `sitemap()` from `app/sitemap.ts` (its imports are type-only or plain modules: `@/i18n/routing`,
   `@/lib/auth/protected-routes`, `@/lib/learn/topics`, `./[locale]/seo`); `toolsMenuItem` and `en` from
   `e2e/nav-locators.ts`; the nonce format of `proxy.ts:33-34`; `Response.headerValue(name): Promise<null | string>`
-  (`playwright-core/types/types.d.ts:23134`; `headers()` leaves out security-related headers, `:23103-23104`;
+  (`playwright-core/types/types.d.ts:23201`; `headers()` leaves out security-related headers, `:23170-23171`;
   ruling 200).
 - **Produces:** `ApolloWrapper({ children, nonce }: { children: ReactNode; nonce?: string | undefined })`, which
   passes `extraScriptProps={{ nonce }}` (the `[locale]` layout passes the request's nonce until Task 18's merged
@@ -4693,8 +4693,8 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Consumes:** E9 A1 (rows 1 to 5 rewritten as `page.locator(S).visible()`, the count unchanged; rows 6 to 8 kept
   under a one-line comment with the table's reason; the gate paragraph of ruling 183, which fixes the contract
   test's scan, its two cases and its allowlist); Playwright `Locator.visible()`
-  (`playwright-core/types/types.d.ts:17416`; the installed docs prefer it to `filter({ visible: true })` at
-  `:15694-15699`, frame check FC2-9).
+  (`playwright-core/types/types.d.ts:17427`; the installed docs prefer it to `filter({ visible: true })` at
+  `:15705-15710`, frame check FC2-9).
 - **Produces:** `test/contracts/e2e-selectors.test.ts`, A1's durable gate (ruling 183): it scans the files under
   `apps/web/e2e` for a bare `toHaveCount(` on a `page.locator(` or `page.getByTestId(` selector (the locator call
   followed directly by the closing parenthesis of `expect`, then `.toHaveCount(`), with an allowlist of rows 6 to 8
@@ -4998,7 +4998,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   replaced; `shell: bash` on every Playwright step that pipes through `tee`, ruling 179; the smoke step that runs
   `e2e/smoke.spec.ts`, `e2e/csp.spec.ts` and `e2e/request-time.spec.ts`, ruling 190); Playwright's file arguments
   as regular expressions over the absolute test file paths (E8;
-  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/lib/program.js:62-63`, the same
+  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/lib/program.js:62-63`, the same
   file as in alpha-2026-11-19); the
   Playwright `webServer` default `stderr: "pipe"` (E8; `playwright.config.ts:105-110` after Task 1, `:99-104` at `a363840`, sets none and stays so).
 - **Produces:** the smoke step `Run the smoke, CSP and request-time specs`, which runs the three files (ruling 190:
@@ -5361,8 +5361,8 @@ Tasks 16 to 31 give paths relative to the repository root.
   imports `expect`, `type Page` and `test` from `@playwright/test`, six names from `./activity-probes` in Biome's
   order and the two CSP names, defines the private `frameAfterLoad` and `switchRound`, and holds the block
   `language switch is a document navigation (spec 6.4, R55, R56)`, with `test.describe.configure({ timeout: 90_000 })`
-  at the file's top level, which every block inherits (installed `playwright/types/test.d.ts:4503`, `:4546-4547` and
-  `:4580` in alpha-2026-11-20; ruling
+  at the file's top level, which every block inherits (installed `playwright/types/test.d.ts:4512`, `:4555-4556` and
+  `:4589` in alpha-2026-12-04; ruling
   218; Tasks 21 to 25 each add one block, Task 26 two). Task 19's
   `no-request-locale` rule then finds 0 hits and `no-locale-router-call` finds only the allowlisted forum redirect.
 - **Realises:** spec 6.4 whole (the restructure, its consequences, the language switch, its cost); spec 7 rows
@@ -5915,7 +5915,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   the doc comments that name it at `app/[locale]/algorithms/layout.tsx:43` and `app/[locale]/game-theory/layout.tsx:27`,
   which the census's pattern counts; the entry names the files as the tree has them at this task. No other frame id
   needs an entry (E9 A3). `e2e/visual/foundation.spec.ts:460` is the one test that names one of the seven values.
-  axe-core 4.14.1-canary.32d9bd5 marks `duplicate-id-aria` `reviewOnFail`, so the block reads both `violations` and `incomplete`
+  axe-core 4.14.1-canary.2bd3ec7 marks `duplicate-id-aria` `reviewOnFail`, so the block reads both `violations` and `incomplete`
   (E6). Not covered (ruling 184): the same route mounted twice with different parameters (two `forum/[id]` pages
   under Activity) would repeat a literal id of a dynamic route (`forum/[id]`, `problems/[id]`, `learn/[topic]`,
   `share/[code]`); it is a register row for the page sweep, which Task 31 writes into the closure ledger, and this
@@ -6483,24 +6483,24 @@ Tasks 16 to 31 give paths relative to the repository root.
   in their order); `.claude/run/2026-11-16/cc/spike4-start.sh:10-12` (the background start, `P=$!`,
   `W=$(cat /proc/$P/winpid)`; read at once, that id can still name the forked `bash.exe`, so `dev-check.sh` reads it
   again until it names the development server); for the two repair commits and the kit's correction, the
-  installed Playwright that `apps/web/package.json:74` declares, `@playwright/test` 1.66.0-alpha-2026-12-01 (every
-  Playwright line cited in this list was read in alpha-2026-11-19 and holds at the same line in alpha-2026-11-20,
+  installed Playwright that `apps/web/package.json:74` declares, `@playwright/test` 1.66.0-alpha-2026-12-04 (every
+  Playwright line cited in this list is the line of alpha-2026-12-04, re-derived by content on 2026-12-04; first read in alpha-2026-11-19, each held at the same line in alpha-2026-11-20,
   except `lib/runner/index.js:6496`, now `:6500` with the same text; compared on 2026-11-20):
-  `playwright-core/types/types.d.ts:21031` (`clock.pauseAt`) and `:21036` (`clock.resume`),
-  `playwright/types/test.d.ts:1490-1507` (`globalTimeout`, "Zero timeout (default) disables this behavior"),
-  `playwright/lib/runner/index.js:6500` (`Timed out waiting <n>s for the <task> to run`), `:4465-4469` (the JSON
-  reporter pushes a later project's tests into the first project's spec entry), `:4486-4504` (each serialized test
-  has its own `ok`, `projectName` and `status: test.outcome()`) and `:4400` (the report's top-level `errors`); for
+  `playwright-core/types/types.d.ts:21098` (`clock.pauseAt`) and `:21103` (`clock.resume`),
+  `playwright/types/test.d.ts:1499-1516` (`globalTimeout`, "Zero timeout (default) disables this behavior"),
+  `playwright/lib/runner/index.js:6538` (`Timed out waiting <n>s for the <task> to run`), `:4490-4496` (the JSON
+  reporter pushes a later project's tests into the first project's spec entry), `:4513-4531` (each serialized test
+  has its own `ok`, `projectName` and `status: test.outcome()`) and `:4425` (the report's top-level `errors`); for
   `dev-page-check.mjs`'s one console-line entry (ruling 230), `apps/web/lib/graphql/client.ts:150` (Apollo's error
   link logs `[GraphQL Error] <operation>: <message>`); for `dev-page-check.mjs` (ruling 199), the same
   installed Playwright: its `index.js:17`
   (`module.exports = require('playwright/test')`), `playwright/test.js:18-24` (spreads `require('./index')`, which is
-  `playwright-core`, `playwright/index.js:17`) and `playwright-core/types/types.d.ts:22726`
-  (`export const chromium: BrowserType;`), `:17678` (`launch`), `:11310-11321` (`browser.newPage`, a page in a new
+  `playwright-core`, `playwright/index.js:17`) and `playwright-core/types/types.d.ts:22793`
+  (`export const chromium: BrowserType;`), `:17740` (`launch`), `:11316-11327` (`browser.newPage`, a page in a new
   context that closes with it), `:1007` and `:1118` (the `console` and `pageerror` events), `:3543-3581` (`goto`,
   `waitUntil: "networkidle"`, whose `timeout` defaults to `0`, no limit; `:3575` marks `networkidle` **DISCOURAGED**
   for testing, and ruling 200 keeps it for a settle reading, never a test assertion), `:5780` (`waitForTimeout`) and
-  `:21118-21167` (`ConsoleMessage`: `location()`, `text()`, `type()`).
+  `:21185-21234` (`ConsoleMessage`: `location()`, `text()`, `type()`).
 - Produces (every later `Gate:` line quotes these; E3 fixes each shape):
   - `bash .claude/run/2026-11-16/bin/build-check.sh <label>`: exit 0 with `web build exit 0`, the two `banner` and
     three `warning` count lines, `route-table.mjs`'s lines and `build-check <label>: done (log ...)`; exit 1 with
@@ -7487,7 +7487,7 @@ process.exit(total === 0 ? 0 : 1);
   doc and no element at all when there is no issue, so the package exposes no stable attribute for it (ruling 199:
   "or left out"); the console and page errors are the reading. Its noise list drops four URLs, the two known-noise
   scripts of section B and the two URLs the same two components load in development instead
-  (`@vercel/analytics` 2.1.0-canary.5 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1
+  (`@vercel/analytics` 2.1.0-canary.6 `dist/next/index.mjs:113-114`, `@vercel/speed-insights` 2.1.1
   `dist/next/index.mjs:77-78`), which `apps/web/proxy.ts:40-46` (`script-src` without that host) refuses, and one
   console line (ruling 230): a line that starts with `[GraphQL Error] ForumPosts: ` and contains `clientVersion`,
   the forum's posts query failing against the database `dev-check.sh` closes (Apollo's error link,
@@ -8621,18 +8621,18 @@ git status --short
   - `e2e/csp.spec.ts`: 110 chromium cases, the CSP gate of every later whole-suite run and of Tasks 12, 15, 18, 20,
     27, 30 and 31 (item 3); from Task 14 on CI's smoke job runs it too (ruling 190, E8).
 
-API truth (section B), read in the installed `@playwright/test` (`apps/web/package.json:74`; read in 1.66.0-alpha-2026-11-19
+API truth (section B), read in the installed `@playwright/test` (`apps/web/package.json:74`; the lines of 1.66.0-alpha-2026-12-04, re-derived by content on 2026-12-04; first read in 1.66.0-alpha-2026-11-19
 on 2026-11-19, every line below the same in 1.66.0-alpha-2026-11-20 on 2026-11-20), in
-`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts`:
+`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts`:
 `Page.addInitScript<Arg>(script: PageFunction<Arg, any> | { path?: string, content?: string }, arg?: Arg, ...): Promise<Disposable>`
 (`:327`, inside `interface Page` at `:84`); `Page.evaluate<R, Arg>(pageFunction, arg, ...): Promise<R>` (`:137`);
 `Page.goto(url, ...)` returns `Promise<null|Response>` (`:3543-3581`); `Page.waitForLoadState(state?:
 "load"|"domcontentloaded"|"networkidle", ...)` (`:5582`); `Page.waitForURL(url: string|RegExp|URLPattern|...)`
-(`:5797`); `Response.headerValue(name: string): Promise<null|string>` (`:23134`, inside `interface Response` at
-`:23075`: "Returns the value of the header matching the name. The name is case-insensitive. ... If no headers are
-found, `null` is returned.", `:23129-23131`), which the spec uses for the policy because `Response.headers()` "does
-not return security-related headers, including cookie-related ones" (`:23103-23104`, the doc of `headers()` at
-`:23108`; ruling 200); `Response.status(): number` (`:23211`), `Response.text(): Promise<string>` (`:23221`).
+(`:5797`); `Response.headerValue(name: string): Promise<null|string>` (`:23201`, inside `interface Response` at
+`:23142`: "Returns the value of the header matching the name. The name is case-insensitive. ... If no headers are
+found, `null` is returned.", `:23196-23198`), which the spec uses for the policy because `Response.headers()` "does
+not return security-related headers, including cookie-related ones" (`:23170-23171`, the doc of `headers()` at
+`:23175`; ruling 200); `Response.status(): number` (`:23278`), `Response.text(): Promise<string>` (`:23288`).
 The repository's TypeScript options include `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and
 `verbatimModuleSyntax` (`packages/tsconfig/base.json:10`, `:17`, `:26`), so an index read is `string | undefined` and every type import is
 `import type`. `apps/web/tsconfig.json:13` includes `**/*.ts`, so web's `typecheck` compiles both new e2e files.
@@ -9646,10 +9646,10 @@ git log --oneline -3
   database on the closed port 1 and log `prisma:error` lines (Known noise).
 - The two `_vercel` script errors are console errors, not `securitypolicyviolation` events; this spec collects only
   the latter, so they never fail it.
-- The policy is read with `await response.headerValue('content-security-policy')` (ruling 200; `types.d.ts:23134`),
+- The policy is read with `await response.headerValue('content-security-policy')` (ruling 200; `types.d.ts:23201`),
   because the installed doc of `response.headers()` says it "does not return security-related headers, including
-  cookie-related ones" (`:23103-23104`). `headerValue` returns `null` for a missing header, so the assertion is
-  `not.toBeNull()` (a `toBeDefined()` would pass on `null`). It joins repeated headers with `, ` (`:23129-23130`);
+  cookie-related ones" (`:23170-23171`). `headerValue` returns `null` for a missing header, so the assertion is
+  `not.toBeNull()` (a `toBeDefined()` would pass on `null`). It joins repeated headers with `, ` (`:23196-23197`);
   `proxy.ts` sets one policy per response (`intlResponse.headers.set(key, value)` at `proxy.ts:130`; `set`
   replaces), so `scriptNonce` reads one value. A case that fails on `the content-security-policy header` is K1
   (step 6): stop and report it, and never change the call or the assertion on your own.
@@ -9695,9 +9695,9 @@ git log --oneline -3
   CI's smoke job runs it too (ruling 190, E8). No exported symbol.
 
 API truth (section B): `Page.goto` returns `Promise<null|Response>` and `Response.status(): number`, in
-`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:3543-3581`
-and `:23266` (the installed `@playwright/test` 1.66.0-alpha-2026-12-01, `apps/web/package.json:74`; `:3543-3581`
-are the lines of alpha-2026-11-20 and 11-19 too, and `:23266` is their `:23211`).
+`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:3543-3581`
+and `:23278` (the installed `@playwright/test` 1.66.0-alpha-2026-12-04, `apps/web/package.json:74`; `:3543-3581`
+are the lines of alpha-2026-11-20 and 11-19 too, and `:23278` is their `:23211`).
 
 - [ ] **Step 1: Write the spec (no red at the base).**
 
@@ -10752,7 +10752,7 @@ git show --stat --format=%h%n%s HEAD
     `updated-label.test.tsx` block under "Test conventions (rulings 178 and 189)".
   - E4: "`i18n/request.ts`: before Task 7, after Task 7, after Task 18" (the object after Task 7, verbatim), and the
     request-config test with its identity mock of `next-intl/server` (Task 7's case).
-  - The installed next-intl 4.16.2: `getRequestConfig(createRequestConfig: (params: GetRequestConfigParams) =>
+  - The installed next-intl 4.16.3: `getRequestConfig(createRequestConfig: (params: GetRequestConfigParams) =>
     RequestConfig | Promise<RequestConfig>): (params: GetRequestConfigParams) => RequestConfig | Promise<RequestConfig>`
     and `GetRequestConfigParams = { locale?: Locale; requestLocale: Promise<string | undefined> }`
     (`apps/web/node_modules/next-intl/dist/types/server/react-server/getRequestConfig.d.ts:8-36`); the react-server
@@ -11457,9 +11457,9 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   allowlist shape of ruling 194); `sourceFiles(dirs, extensions)` and `lineOf(text, index)` from
   `apps/web/test/design/scan.ts:19-43` and `:98-102` (tree; `sourceFiles` walks every directory under the given ones,
   skips `node_modules`, `.next`, `playwright-report` and `test-results`, and returns `{ rel, text }` with `rel`
-  web-root-relative and POSIX, sorted); Playwright 1.66.0-alpha-2026-12-01 `Locator.visible()`
-  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:17416`
-  `visible(): Locator;`; the installed docs prefer it to `filter({ visible: true })`, `:15694-15699`: "Prefer the
+  web-root-relative and POSIX, sorted); Playwright 1.66.0-alpha-2026-12-04 `Locator.visible()`
+  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:17427`
+  `visible(): Locator;`; the installed docs prefer it to `filter({ visible: true })`, `:15705-15710`: "Prefer the
   [locator.visible()] shortcut when matching only visible elements"); `String.prototype.matchAll` typed
   `matchAll(regexp: RegExp): RegExpStringIterator<RegExpExecArray>` with `index: number`
   (TypeScript 7's `lib.es2020.string.d.ts:26`, `lib.es5.d.ts:979`, under
@@ -13187,7 +13187,7 @@ In progress on branch `modernize/2026-11-16` (the Cache Components slice): the f
 The cell is true from this commit until Task 29 removes the row: the slice is in progress on this branch, the flag
 is on from this commit, and the request locale moves to `next/root-params` in the same slice (Task 18); no task
 between edits the file (section D; ruling 260 (a)). The middle cell's first sentence (the lifted blocker: the
-closed next-intl issue 1493 and the deprecated `requestLocale` of installed next-intl 4.16.2) stays as it is. The
+closed next-intl issue 1493 and the deprecated `requestLocale` of installed next-intl 4.16.3) stays as it is. The
 row stays one line, so `:11` and `:14` keep their numbers and the file's `git diff --stat` count stays 2 (derived:
 both replacements applied to the base's file in a scratch copy on 2026-11-20 give `1 1` in `git diff --no-index
 --numstat`, `cc/plan/polish-PB.md`; the other three files are those of the rehearsal's Task 12 commit, whose four
@@ -14198,11 +14198,11 @@ and `?? apps/web/test/contracts/forbidden-patterns.ts` (any other line is a stop
     Playwright step that pipes through `tee`) and ruling 190 (the smoke step also runs `e2e/csp.spec.ts` and
     `e2e/request-time.spec.ts`, and the smoke job's header comment says so).
   - Playwright's file arguments are regular expressions matched against the absolute test file paths: installed
-    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/lib/program.js:62-63`, "Pass
+    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/lib/program.js:62-63`, "Pass
     arguments to filter test files. Each argument is treated as a regular expression. Matching is performed against
     the absolute file paths."
   - The `webServer` `stderr` option defaults to `"pipe"`: installed
-    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts:11639-11642`
+    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts:11673-11676`
     (`:11636-11639` in alpha-2026-11-19),
     "Whether to pipe the stderr of the command to the process stderr or ignore it. Defaults to `"pipe"`."
     `apps/web/playwright.config.ts:105-110` (`webServer: {`, ``command: isCI ? `pnpm start --port ${PORT}` : 'pnpm dev',``,
@@ -15384,8 +15384,8 @@ describe('ROOT_LAYOUT', () => {
   Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/scripts/root-layout.test.ts`
   Expected: FAIL (exit 1): the file fails to load with
   `Failed to resolve import "./root-layout" from "apps/web/scripts/root-layout.test.ts". Does the file exist?`
-  (Vite 8.4.0-beta.1's import analysis,
-  `node_modules/.pnpm/vite@8.4.0-beta.1_@types+no_67cbd262d9c4adcdbfa7c2e126204f1d/node_modules/vite/dist/node/chunks/node.js:26915`);
+  (Vite 8.4.1's import analysis,
+  `node_modules/.pnpm/vite@8.4.1_@types+node@26.6_0fa468983e8f7269224e7e8077e191e9/node_modules/vite/dist/node/chunks/node.js:27769`);
   `Test Files  1 failed (1)`, no test runs. This is the right red: the module the test imports does not exist yet.
 
 - [ ] **Step 2: Create the module.**
@@ -16210,7 +16210,7 @@ import { getTranslations } from 'next-intl/server';
 ```text
 refactor(web): drop setRequestLocale; next-intl reads the request locale
 
-setRequestLocale is deprecated in next-intl 4.16.2 in favour of
+setRequestLocale is deprecated in next-intl 4.16.3 in favour of
 next/root-params, and the locale's next home is the [locale] root
 parameter (spec 6.4). Without it, next-intl reads the locale the proxy
 sets on the request, as the nine algorithm pages already do (R44).
@@ -16325,7 +16325,7 @@ green), 16 (`ROOT_LAYOUT`), 17 (no `setRequestLocale` anywhere).
     with Cache Components "each root parameter must have at least one value or the build fails" (`:42`);
     `getPathname` is exported by `apps/web/i18n/navigation.ts:4`
     (`export const { Link, redirect, usePathname, useRouter, getPathname } = createNavigation(routing);`) and typed at
-    `apps/web/node_modules/next-intl/dist/types/navigation/react-client/createNavigation.d.ts:400`; happy-dom
+    `apps/web/node_modules/next-intl/dist/types/navigation/react-client/createNavigation.d.ts:100`; happy-dom
     21.0.4's `assign(url)` is a class method (`node_modules/.pnpm/happy-dom@21.0.4/node_modules/happy-dom/lib/location/Location.js:214-216`),
     `window.location` returns the one `Location` the window creates (`lib/window/BrowserWindow.js:720` and
     `:1559-1561`), so `vi.spyOn(window.location, 'assign')` replaces the method the component calls, and
@@ -17401,8 +17401,8 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
   (`toEqual` treats an `undefined` property as absent). `test.describe.configure({ timeout })` at the top level
   configures the whole file (`configure: (options: { mode?: ..., retries?: number, timeout?: number, lock?:
   string | string[] }) => void;` at
-  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-01/node_modules/playwright/types/test.d.ts:4580`; its doc at
-  `:4503`, "Can be executed either on the top level or inside a describe", and `:4546-4547` (`:4577`, `:4500` and `:4543-4544` in alpha-2026-11-19), "Each test in the file
+  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts:4589`; its doc at
+  `:4512`, "Can be executed either on the top level or inside a describe", and `:4555-4556` (`:4577`, `:4500` and `:4543-4544` in alpha-2026-11-19), "Each test in the file
   will be retried twice and have a timeout of 20 seconds"); the project sets no per-test timeout of its own
   (after Task 1, `apps/web/playwright.config.ts:58` is `globalTimeout`, which bounds the whole run, and `:109` is the
   web server's), so the default 30 s would apply without it. The blocks
@@ -18500,7 +18500,7 @@ case titled `releases what it started when hidden under Activity`. It renders th
 to the state in which the row's Starts column holds, asserts that state (the precondition: the listener, frame,
 worker or device exists), rerenders with `mode="hidden"` inside `act`, and asserts the release. A hide disconnects
 the subtree's effects: `recursivelyTraverseDisconnectPassiveEffects` and `disconnectPassiveEffect` in
-`apps/web/node_modules/react-dom/cjs/react-dom-client.development.js:17690` and `:17720` run every passive effect's
+`apps/web/node_modules/react-dom/cjs/react-dom-client.development.js:17735` and `:17765` run every passive effect's
 destroy function, so a correct cleanup is sufficient (spec 6.6 A2).
 
 **The kit module (ruling 202).** The frame queue and the listener ledger live in one module,
@@ -19406,7 +19406,7 @@ bash .claude/run/2026-11-16/bin/server-log-check.sh cc-t21-red
   before it passing, with `Expected: < 5` and a received value of about 60 (the hidden page's particle loop keeps
   requesting frames at the display rate; lane W3b read `Received: 61` at this assertion when it was written
   `toBe(0)`; the matcher's message, `Expected: < 5` over `Received:` and the value, is
-  `lib/matchers/expect.js:11497-11507` of the installed `playwright` 1.66.0-alpha-2026-12-01 (the same lines in
+  `lib/matchers/expect.js:11497-11507` of the installed `playwright` 1.66.0-alpha-2026-12-04 (the same lines in alpha-2026-12-01,
   alpha-2026-11-20 and alpha-2026-11-19), the package
   `@playwright/test` of that version runs). Restore the line with the reverse Edit, then:
 
@@ -22121,13 +22121,13 @@ Every Bash block of this task runs from the repository root and starts with
   `e2e/activity.spec.ts` (one test); `apps/web/test/contracts/route-ids.test.ts` with two cases (Task 27 step 1 and
   Task 31 item 7 count it inside the web count).
 
-API truth (section B), read in the installed packages on 2026-11-19:
+API truth (section B), read in the installed packages on 2026-11-19 (the axe-core lines re-derived by content on canary.2bd3ec7 on 2026-12-04):
 - `AxeBuilder.withRules(rules: string | string[]): this` and `analyze(): Promise<AxeResults>`:
   `apps/web/node_modules/@axe-core/playwright/dist/index.d.ts:21`, `:25` (the package as the lockfile names it,
   `4.14.2-ff3a772.0.sha-ff3a772`, its `package.json` `version`; its `axe-core` links to
-  `node_modules/.pnpm/axe-core@4.14.1-canary.32d9bd5/node_modules/axe-core`).
-- `duplicate-id-aria` is `reviewOnFail: true` in that axe-core: `node_modules/.pnpm/axe-core@4.14.1-canary.32d9bd5/node_modules/axe-core/axe.js:37695`
-  (`id: 'duplicate-id-aria'`) and `:37701` (`reviewOnFail: true`), so a duplicate lands in `incomplete`, and the block
+  `node_modules/.pnpm/axe-core@4.14.1-canary.2bd3ec7/node_modules/axe-core`).
+- `duplicate-id-aria` is `reviewOnFail: true` in that axe-core: `node_modules/.pnpm/axe-core@4.14.1-canary.2bd3ec7/node_modules/axe-core/axe.js:37740`
+  (`id: 'duplicate-id-aria'`) and `:37746` (`reviewOnFail: true`), so a duplicate lands in `incomplete`, and the block
   reads both arrays.
 - `useId` in a Server Component is not unique across routes: `apps/web/node_modules/next/dist/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1170`
   (`this.identifierCount = 1`) and `:6572-6581` (the id is `"_" + identifierPrefix + "S_" + id.toString(32) + "_"`),
@@ -22329,7 +22329,7 @@ test.describe('no duplicate id after a navigation chain (spec 6.6 A3)', () => {
     await settle(page);
 
     expect(await duplicateIds(page)).toEqual([]);
-    // axe-core 4.14.1-canary.32d9bd5 marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
+    // axe-core 4.14.1-canary.2bd3ec7 marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
     const axe = await new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze();
     const flagged = [...axe.violations, ...axe.incomplete]
       .filter((result) => result.id === 'duplicate-id-aria')
@@ -22567,7 +22567,7 @@ prints `13 files changed`; the last `git status --short` prints nothing.
   This keeps the entry's `files` true to the tree (the contract's "the entry names the files as the tree has them").
 - The collector counts text in comments (the census's pattern): a comment that names an old literal (`id="..."`) in
   two files would fail the case. Step 3's `git grep` proves none is left.
-- axe-core 4.14.1-canary.32d9bd5 marks `duplicate-id-aria` `reviewOnFail`, so the block reads `violations` and `incomplete`; the
+- axe-core 4.14.1-canary.2bd3ec7 marks `duplicate-id-aria` `reviewOnFail`, so the block reads `violations` and `incomplete`; the
   deprecated `duplicate-id` rule is not used.
 - Not covered (ruling 184): the same route mounted twice with different parameters (two `forum/[id]` pages under
   Activity) would repeat a literal id of a dynamic route (`forum/[id]`, `problems/[id]`, `learn/[topic]`,
@@ -23089,7 +23089,7 @@ test.describe('kept on return (F2)', () => {
 ```
 
   `Locator.visible()` is the installed visible-only matcher
-  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-01/node_modules/playwright-core/types/types.d.ts:17416`):
+  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:17427`):
   a hidden route keeps its DOM, so a CSS locator scoped to `#main-content` could otherwise match its elements.
 
 Run: `pnpm.exe exec biome check --write apps/web/e2e/activity.spec.ts`
@@ -24225,7 +24225,7 @@ Expected: the first prints one hit, inside the "Upstream-Blocked Items" table, t
 with the sentence Task 12 trued (ruling 201) and the resume cell Task 12 wrote once (rulings 259 (c) and 260 (a)):
 
 ```
-docs/ROADMAP.md:11:| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.2 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
+docs/ROADMAP.md:11:| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.3 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
 ```
 
 (derived: the base's row with Task 12's two replacements applied in a scratch copy, `cc/plan/polish-PB.md`); the
@@ -24293,7 +24293,7 @@ that asserts the file is gone), or stops.
   Delete line `:11`, the whole table row, which reads exactly as Task 12 left it and Step 1 printed it:
 
 ```markdown
-| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.2 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
+| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.3 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
 ```
 
   The table keeps its header, separator and the graphql 17 row. Then insert, after the blank line that follows the
