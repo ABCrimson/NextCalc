@@ -88,7 +88,7 @@ export async function windowMarker(page: Page): Promise<unknown> {
 
 /** Opens the language menu (retrying the click until the item shows) and picks `to`; waits for `url`, then settles. */
 export async function pickLocale(page: Page, from: string, to: string, url: RegExp): Promise<void> {
-  // The switch's accessible name is `Language: ` and the locale's name (navigation.tsx:126).
+  // The switch's accessible name is `Language: ` and the locale's name (navigation.tsx:129).
   const trigger = page.getByRole('button', { name: `Language: ${from}`, exact: true });
   const item = page.getByRole('menuitem', { name: to, exact: true });
   // The menu opens only after hydration, so the first click can land on inert markup.
