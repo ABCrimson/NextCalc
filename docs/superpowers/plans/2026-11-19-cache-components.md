@@ -2072,7 +2072,7 @@ Each site gets one Vitest case that records the order of the line and the read:
 ```ts
 const { io, order } = vi.hoisted(() => {
   const order: string[] = [];
-  return { order, io: vi.fn(async () => { order.push('io'); }) };
+  return { order, io: vi.fn(async () => { order.push(await Promise.resolve('io')); }) };
 });
 vi.mock('next/cache', () => ({ io }));
 // the read's own mock pushes its name, for example
@@ -2084,7 +2084,7 @@ it('awaits io() before the session read', async () => {
 });
 ```
 
-At the base `io` is never called, so the case fails with `['auth']` against `['io', 'auth']`: that is the red.
+At the base `io` is never called, so the case fails with `['auth']` against `['io', 'auth']`: that is the red. The io mock records one microtask late, so the case fails when the product drops the await (ruling 506).
 `order` is cleared in `beforeEach` (`order.length = 0`). A `vi.mock('next/cache', ...)` factory must export every
 `next/cache` member the module under test calls, because Vitest throws on access to an export the factory does
 not define; the one file that later needs a second member is `learn/[topic]/page.test.tsx`, where Task 28 extends
@@ -11866,7 +11866,7 @@ const { auth, captured, io, order } = vi.hoisted(() => {
     }),
     captured,
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -11918,7 +11918,7 @@ const { auth, io, order } = vi.hoisted(() => {
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -11959,7 +11959,7 @@ const { auth, io, order } = vi.hoisted(() => {
   return {
     auth: vi.fn(),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -12029,7 +12029,7 @@ const { setRequestLocale, getTranslations, auth, io, order } = vi.hoisted(() => 
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -12400,7 +12400,7 @@ const { getProblemById, getProblemBySlug, io, order } = vi.hoisted(() => {
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -12445,7 +12445,7 @@ const { managerMock, clientProps, io, order } = vi.hoisted(() => {
     managerMock: { getProblems: vi.fn(), getCatalogueStats: vi.fn() },
     clientProps: [] as ProblemsPageClientProps[],
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -12510,7 +12510,7 @@ const { findUnique, io, order } = vi.hoisted(() => {
   return {
     findUnique: vi.fn(),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -12573,7 +12573,7 @@ const { findUnique, io, order } = vi.hoisted(() => {
   return {
     findUnique: vi.fn(),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -15836,7 +15836,7 @@ const { setRequestLocale, getTranslations, auth, io, order } = vi.hoisted(() => 
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -15858,7 +15858,7 @@ const { getTranslations, auth, io, order } = vi.hoisted(() => {
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -23982,7 +23982,7 @@ const { getTranslations, auth, io, order } = vi.hoisted(() => {
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
@@ -24004,7 +24004,7 @@ const { getTranslations, auth, io, cacheLife, order } = vi.hoisted(() => {
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     cacheLife: vi.fn(),
     order,
