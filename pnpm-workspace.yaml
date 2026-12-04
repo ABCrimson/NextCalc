@@ -19,8 +19,8 @@ catalog:
   hono: "5.0.0-rc.1"
   katex: 0.19.1
   mathjs: 15.3.0
-  react: "19.3.0-canary-f0e50bd4-20261204"
-  react-dom: "19.3.0-canary-f0e50bd4-20261204"
+  react: "19.3.0-canary-1b7f0e29-20261204"
+  react-dom: "19.3.0-canary-1b7f0e29-20261204"
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
@@ -96,9 +96,9 @@ minimumReleaseAgeExclude:
   - next@16.6.0-canary.3
   - playwright-core@1.66.0-alpha-2026-12-04
   - playwright@1.66.0-alpha-2026-12-04
-  - react-dom@19.3.0-canary-f0e50bd4-20261204
-  - react@19.3.0-canary-f0e50bd4-20261204
-  - scheduler@0.28.0-canary-f0e50bd4-20261204
+  - react-dom@19.3.0-canary-1b7f0e29-20261204
+  - react@19.3.0-canary-1b7f0e29-20261204
+  - scheduler@0.28.0-canary-1b7f0e29-20261204
   - typescript@7.2.0-dev.20261204.2
   - wrangler@4.171.0
 

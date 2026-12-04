@@ -33,7 +33,7 @@ the wrap-up with the sweep and the closing measurements, and the controller's ex
 **Tech Stack (exact pins read on 2026-12-01 at `c1603db` from the root `package.json`, the `pnpm-workspace.yaml`
 catalog, `apps/web/package.json` and `.nvmrc`; they are re-read where they live at execution, never from this
 line; pnpm, turbo, @biomejs/biome, next-intl, @sentry/nextjs, @playwright/test, axe-core, @testing-library/user-event, typescript, react, react-dom and next those of 2026-12-04):** Node 26.14.0 (`.nvmrc`); pnpm 12.26.0 (`packageManager`); turbo 2.11.14-canary.8; @biomejs/biome 2.6.10;
-TypeScript 7.2.0-dev.20261204.2 (catalog); react and react-dom 19.3.0-canary-f0e50bd4-20261204 (catalog); vitest
+TypeScript 7.2.0-dev.20261204.2 (catalog); react and react-dom 19.3.0-canary-1b7f0e29-20261204 (catalog); vitest
 and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.6.0-canary.3; next-intl 4.16.3 (it links
 use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.23.0; @serwist/next 10.0.0-preview.14; nosecone and
 @nosecone/next 1.17.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
@@ -1152,7 +1152,7 @@ text after `act` has flushed the effects. `test/setup.ts:75-76` runs Testing Lib
 `apps/web/lib/time/use-now.test.ts` (Task 5) imports no next-intl. It follows the precedent
 `app/[locale]/use-supports-webgpu.test.tsx` (React's `act`, `renderToString` from `react-dom/server`, `hydrateRoot`
 from `react-dom/client` with `onRecoverableError` collecting errors) and uses `createElement`, so the file stays
-`.ts`. `Activity` is React's own export (installed `react@19.3.0-canary-f0e50bd4-20261204`). Its cases:
+`.ts`. `Activity` is React's own export (installed `react@19.3.0-canary-1b7f0e29-20261204`). Its cases:
 
 1. `is null on the server, hydrates without a mismatch, then reads the clock`
 2. `returns the system time after a client mount`
@@ -9915,7 +9915,7 @@ git status --short
   - `renderWithIntl(ui, { locale = 'en', messages = en, ...options }?)` from `apps/web/test/renderWithIntl.tsx:40-55`
     (the real `NextIntlClientProvider` with `timeZone="UTC"` and `onError={throwOnIntlError}`, which throws every
     intl error, `:24-29`).
-  - React 19.3.0-canary-f0e50bd4-20261204: `useSyncExternalStore` (`apps/web/node_modules/@types/react/index.d.ts:1931`),
+  - React 19.3.0-canary-1b7f0e29-20261204: `useSyncExternalStore` (`apps/web/node_modules/@types/react/index.d.ts:1931`),
     `Activity` (`:2022`; runtime `apps/web/node_modules/react/cjs/react.development.js:870`), `act` (`:1911-1912`;
     runtime `:882`).
   - use-intl 4.15.1 `format.relativeTime` and `format.dateTime` (E1, "Installed facts the contract rests on").
