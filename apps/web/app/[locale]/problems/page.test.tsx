@@ -9,7 +9,7 @@ const { managerMock, clientProps, io, order } = vi.hoisted(() => {
     managerMock: { getProblems: vi.fn(), getCatalogueStats: vi.fn() },
     clientProps: [] as ProblemsPageClientProps[],
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };

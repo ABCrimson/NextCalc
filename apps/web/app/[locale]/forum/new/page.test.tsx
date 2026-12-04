@@ -5,7 +5,7 @@ const { auth, io, order } = vi.hoisted(() => {
   return {
     auth: vi.fn(),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };

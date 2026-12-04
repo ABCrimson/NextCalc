@@ -11,7 +11,7 @@ const { setRequestLocale, getTranslations, auth, io, order } = vi.hoisted(() => 
       return null;
     }),
     io: vi.fn(async () => {
-      order.push('io');
+      order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
     order,
   };
