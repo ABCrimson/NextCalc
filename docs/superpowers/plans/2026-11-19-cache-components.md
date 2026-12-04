@@ -318,7 +318,7 @@ Labels: `cc-tNN` for a gate, `cc-tNN-<what>` for any other run of task NN (for e
 | The server-log check | `bash .claude/run/2026-11-16/bin/server-log-check.sh cc-tNN-e2e` (E3; after every browser run, on that run's label) | `server-log check cc-tNN-e2e: next-encountered 0 unstable-value 0 (<n> lines read)`, exit 0 |
 | The default-form run (milestone walks only: Tasks 15, 20, 27 and 31; ruling 250) | with the Edit tool, remove the six lines of `apps/web/next.config.ts` that set `experimental.cachedNavigations: false` (the dated comment and the key, E4); `git grep -c "cachedNavigations: false" -- apps/web/next.config.ts`; `build-check.sh cc-tNN-default`; `E2E_SKIP_BUILD=1 e2e-run.sh cc-tNN-default-e2e`, `e2e-fails.mjs` on its `chromium.json` and `server-log-check.sh cc-tNN-default-e2e`; the reverse Edit; `git diff --exit-code -- apps/web/next.config.ts`; `build-check.sh cc-tNN-shipped`. It runs after the walk's own browser suite and K2 reading (Task 31's own suite is Task 30's `cc-t30-e2e`) and before its development server, and nothing is committed while the lines are out | `grep exit 1` with nothing printed; `cc-tNN-default` and `cc-tNN-shipped` line for line the walk's own build output; the suite's count lines with the walk's own `expected` and `skipped` counts and `unexpected 0 flaky 0`, `0 failing`; `server-log check cc-tNN-default-e2e: next-encountered 0 unstable-value 0 (<n> lines read)`; `restore diff exit 0`. The evidence file keeps the chromium count line and the server-log line inside its `## Server log` fence (E7) |
 | Failures in detail | `node .claude/run/2026-11-16/bin/e2e-fails.mjs .claude/run/2026-11-16/e2e/<label>/chromium.json` | `0 failing` |
-| The development server | `DEV_CHECK_HOLD=1 bash .claude/run/2026-11-16/bin/dev-check.sh cc-tNN-dev`, then `node .claude/run/2026-11-16/bin/dev-page-check.mjs cc-tNN-dev`, then `bash .claude/run/2026-11-16/bin/dev-check.sh stop`, in one block (E3; rulings 198, 199, 212 and 213) | the held `dev-check` lines with `/en 200`, `/en/forum 200`, `/en/learn 200` and `next-encountered 0 navigation-insights <k>` (ruling 252: `<k>` is 0 at Tasks 1, 20, 27 and 31 and 1 at Task 15, F6's `/[locale]/learn` insight, recorded under F6 in `m1.md`; a different `<k>` is recorded and ruled, not a stop; `next-encountered` above 0 is a request-time error, a stop, and the script then refuses the hold); one `dev-page <path> console-errors 0 page-errors 0` line per path and `dev-page-check cc-tNN-dev errors 0` (exit 0; only Task 1's rc.1 base run (f735f86) read `errors 1` (re-recorded at f58c0d28 the base reads `errors 0`), Apollo's un-nonced script, which Task 3 fixes; E3); the two stop lines `dev-check: stopped <w>` and `dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0` (rulings 225 and 240; a restored exit other than 0 is a stop); recorded in that run order (ruling 214); a nonzero total stops the walk until the controller has ruled on each line (ruling 215 as worded by ruling 222) |
+| The development server | `DEV_CHECK_HOLD=1 bash .claude/run/2026-11-16/bin/dev-check.sh cc-tNN-dev`, then `node .claude/run/2026-11-16/bin/dev-page-check.mjs cc-tNN-dev`, then `bash .claude/run/2026-11-16/bin/dev-check.sh stop`, in one block (E3; rulings 198, 199, 212 and 213) | the held `dev-check` lines with `/en 200`, `/en/forum 200`, `/en/learn 200` and `next-encountered 0 navigation-insights <k>` (rulings 252 and 511: `<k>` is 0 at Tasks 1, 20, 27 and 31 and 4 at Task 15, F6's URL-data insights (`/[locale]` twice, `/[locale]/forum`'s metadata, `/[locale]/learn`), recorded under F6 in `m1.md`; a different `<k>` is recorded and ruled, not a stop; `next-encountered` above 0 is a request-time error, a stop, and the script then refuses the hold); one `dev-page <path> console-errors 0 page-errors 0` line per path and `dev-page-check cc-tNN-dev errors 0` (exit 0; only Task 1's rc.1 base run (f735f86) read `errors 1` (re-recorded at f58c0d28 the base reads `errors 0`), Apollo's un-nonced script, which Task 3 fixes; E3); the two stop lines `dev-check: stopped <w>` and `dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0` (rulings 225 and 240; a restored exit other than 0 is a stop); recorded in that run order (ruling 214); a nonzero total stops the walk until the controller has ruled on each line (ruling 215 as worded by ruling 222) |
 
 The fast loop inside a task: `pnpm.exe exec vitest run --project @nextcalc/web <paths>` and
 `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web` (its script is `next typegen && tsc --noEmit`). After
@@ -507,8 +507,8 @@ path, numbers); the controller rules and records the ruling in the ledger.
 - In the development server's log at the base: "Ecmascript file had an error" and "[Server HMR] Update failed"
   lines, all pointing at `apps/web/instrumentation.ts:44` (`process.version`) through the `@sentry/nextjs` 11.15.0
   value-injection loader (a register row, owner the page sweep; rulings 230 and 242). `dev-check.sh` counts only
-  `Next.js encountered` lines, so they gate nothing; of those it fails only on a line without
-  `during prerendering or a navigation`, a child page's navigation insight being counted apart (ruling 252).
+  `Next.js encountered` lines, so they gate nothing; of those it fails on every line but the installed build's two
+  URL-data wordings (`URL data during prerendering or a navigation`, ``URL data in `generateMetadata()` ``), navigation insights counted apart (rulings 252 and 511).
 - In every server log: `prisma:error` lines, `⨯ Error: [object ErrorEvent]`, `Next.js request error` lines with a
   digest for pages of unknown entities that the closed database turns into error-boundary renders (`/en/forum/1`,
   `/en/problems` and their kind; the digest changes with the build and is never matched, ruling 240), GraphQL
@@ -631,7 +631,7 @@ addendum the ones it edited.
 | `.claude/run/2026-11-16/bin/server-log-check.sh` | Create (git-ignored, never committed) | 1 | counts `Next.js encountered` and `unstable value` lines in a label's server log (E3) |
 | `.claude/run/2026-11-16/bin/http-status.sh` | Create (git-ignored, never committed) | 1 | the eleven R53 probes against `next start`, printed as the parity table (E3) |
 | `.claude/run/2026-11-16/bin/ttfb.sh` | Create (git-ignored, never committed) | 1 | median time to first byte and to the whole response of `/en`, `/en/learn`, `/en/forum` over 50 requests (E3; K2 on the whole response, ruling 236) |
-| `.claude/run/2026-11-16/bin/dev-check.sh` | Create (git-ignored, never committed) | 1 | `next dev` on 3006: ready, three routes 200, zero request-time `Next.js encountered` lines, a child page's navigation insights counted apart; refuses a busy 3006, stops only the process it recorded in `logs/dev-check.winpid`, and restores `apps/web/next-env.d.ts` on stop (E3; rulings 198, 225, 240 and 252) |
+| `.claude/run/2026-11-16/bin/dev-check.sh` | Create (git-ignored, never committed) | 1 | `next dev` on 3006: ready, three routes 200, zero request-time `Next.js encountered` lines, the URL-data navigation insights (F6) counted apart; refuses a busy 3006, stops only the process it recorded in `logs/dev-check.winpid`, and restores `apps/web/next-env.d.ts` on stop (E3; rulings 198, 225, 240, 252 and 511) |
 | `.claude/run/2026-11-16/bin/dev-page-check.mjs` | Create (git-ignored, never committed) | 1 | Chromium on the held development server: console and page errors per path; the noise list plus the closed-database `ForumPosts` line (E3; rulings 199 and 230) |
 | `docs/superpowers/evidence/2026-11-19-cache-components/README.md` | Create | 2 | the evidence table, the rewrite rule described without its literal prefixes, and the `cc/X` sentence (E7; ruling 197) |
 | `docs/superpowers/evidence/2026-11-19-cache-components/notes/A-next-docs.md` | Create | 2 | a spike note `cc/X` copied, absolute paths rewritten to repo-relative by prefixes derived at run time (E7; ruling 197) |
@@ -1922,10 +1922,10 @@ ttfb <label> /en/forum whole <w> ms (the same 50 requests, time to the whole res
   replaced); every stop that frees 3006 puts it back and proves it with `git diff --exit-code` (ruling 225). It
   waits for `/en` (new tries start for 180 s, each curl has `--max-time 180`, so the wait ends after up to about 360 s), requests `/en`,
   `/en/forum` and `/en/learn` once each with `--max-time 180` (the first compile of a route is slow), waits 5 s, and
-  counts the `Next.js encountered` lines in the log in two parts (ruling 252): a line that holds
-  `during prerendering or a navigation` is a child page's navigation insight (F6; at the M1 tree the one line
-  `Route "/[locale]/learn": Next.js encountered URL data during prerendering or a navigation`, which the root's
-  `instant = false` does not silence), counted as `navigation-insights` and never a failure; every other such line
+  counts the `Next.js encountered` lines in the log in two parts (rulings 252 and 511): a line that holds
+  `Next.js encountered URL data during prerendering or a navigation` or ``Next.js encountered URL data in `generateMetadata()` `` is a navigation insight (F6; at the M1 tree on next 16.6.0-canary.3 four lines,
+  `/[locale]` twice from `app/[locale]/layout.tsx:62`, `/[locale]/forum` from Next's generated metadata wrapper for `app/[locale]/opengraph-image.tsx` and `/[locale]/learn` from `locale-params.ts:11`, which the root's
+  `instant = false` does not silence), counted as `navigation-insights` and never a failure; every other such line (the installed build's runtime-data, uncached-data and `generateViewport()` wordings among them)
   is a request-time error, counted as `next-encountered`, which fails the check and refuses the hold. It then stops the tree it started: `taskkill` with that id and
   the tree and force flags (written `//PID`, `//T`, `//F` in Git Bash), removes the pid file and waits for 3006
   to refuse connections (fifteen tries, each a probe of up to 3 s and a 1 s sleep: about 15 s when the port refuses at once, up to about 60 s for a listener that accepts and never answers). It never ends a listener by port. With `DEV_CHECK_HOLD=1` and no failure it leaves
@@ -1952,7 +1952,7 @@ dev-check <label>: stopped
 - Failure: `dev-check <label>: port 3006 is in use; nothing started` (exit 2, before anything starts);
   `dev-check <label>: dev server did not answer on 3006 within 180 s` (exit 1, after the stop and up to about 360 s). A status other than
   200 or a `next-encountered` count above 0 prints every line above with its value and exits 1 (a held run is then
-  not held: the server is stopped); the `navigation-insights` count `<k>` never changes the exit (ruling 252). When the port still answers after the stop, the last line is
+  not held: the server is stopped); the `navigation-insights` count `<k>` never changes the exit (rulings 252 and 511). When the port still answers after the stop, the last line is
   `dev-check <label>: 3006 is still in use after the stop` (exit 1); when the restored `next-env.d.ts` still differs
   from HEAD, it is `dev-check <label>: stopped, but apps/web/next-env.d.ts still differs from HEAD` (exit 1). Without
   `DEV_CHECK_HOLD`, the restore line below comes before the `stopped` line.
@@ -3631,10 +3631,10 @@ K2 /en/forum: base <b> ms, now <m> ms, ratio <r> (recorded, does not decide K2)
   `dev-page-check <label> errors <total>`), and the two lines of `bash .claude/run/2026-11-16/bin/dev-check.sh stop`
   (`dev-check: stopped <w>`, then `dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0`, rulings
   225 and 240), in that run order (ruling 214). The `dev-check` count line reads
-  `next-encountered 0 navigation-insights <k>` (ruling 252): `<k>` is 0 in `baseline.md` (the flag is off at the
-  base) and 1 in `m1.md`, whose one insight, `Error: Route "/[locale]/learn": Next.js encountered URL data during
-  prerendering or a navigation.` (the page awaits `params` until Task 18; lane O5), stands below the fence in the
-  F6 line of Task 15's `m1.md` skeleton (`- F6, recorded and not fixed (ruling 252): ...`); `m2.md`, `m3.md` and
+  `next-encountered 0 navigation-insights <k>` (rulings 252 and 511): `<k>` is 0 in `baseline.md` (the flag is off at the
+  base) and 4 in `m1.md`, whose four insights, `Route "/[locale]"` twice (`app/[locale]/layout.tsx:62`), `Route "/[locale]/forum"` (URL data in `generateMetadata()`, Next's generated wrapper for `app/[locale]/opengraph-image.tsx`) and
+  `Route "/[locale]/learn"` (`locale-params.ts:11`; `params` is awaited until Task 18; on next 16.5 lane O5 read this line alone), stand below the fence in the
+  F6 lines of Task 15's `m1.md` skeleton (`- F6, recorded and not fixed (rulings 252 and 511): ...`); `m2.md`, `m3.md` and
   `closing.md` expect 0 (lanes W1b and P read no `Next.js encountered` line on the final tree), and a different
   count there is recorded, each line in an F6 line of the same form below the fence, and ruled by the controller,
   not a stop. The three commands run in one block, so the server is never left held; a refusal of a busy port 3006 (exit 2) is a stop-and-report (ruling 198). The milestone's Expected
@@ -5073,8 +5073,8 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Realises:** spec 8 M1's gate, every clause: the build's banners and no warning of spec 7's first row; the gate
   green; chromium 0 unexpected; the three-engine Line run 0 unexpected; the log check zero; the CSP spec green; K2
   measured and inside its bound; `next dev` starts, `/en`, `/en/forum` and `/en/learn` render, zero `Next.js
-  encountered` request-time lines (navigation insights are counted apart and recorded: F6's one is expected at M1,
-  and a different count is recorded and ruled, not a stop; ruling 252, the spec's M1 gate as ruling 260 (c) amends
+  encountered` request-time lines (navigation insights are counted apart and recorded: F6's four are expected at M1,
+  and a different count is recorded and ruled, not a stop; rulings 252 and 511, the spec's M1 gate as ruling 260 (c) amends
   it), and the development server's console and page errors counted by `dev-page-check.mjs` (ruling
   199, in place of the overlay's issue count). Items 1, 3, 4, 5, 9 and 12 at M1.
 - **Steps (outline):**
@@ -5096,11 +5096,11 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   4. One block: `DEV_CHECK_HOLD=1 bash .claude/run/2026-11-16/bin/dev-check.sh cc-t15-dev`, then
      `node .claude/run/2026-11-16/bin/dev-page-check.mjs cc-t15-dev` (its four lines teed to the scratch directory,
      log `.claude/run/2026-11-16/logs/dev-page-cc-t15-dev.log`), then `dev-check.sh stop` and a `curl` probe printing
-     `port 3006: 000`. The `dev-check` count line reads `next-encountered 0 navigation-insights 1` (ruling 252):
-     the one insight is F6's, `Error: Route "/[locale]/learn": Next.js encountered URL data during prerendering or a
-     navigation.`, printed because the pages await `params` until Task 18 (lane O5: `after 2 s`, `143 lines read`,
-     the line at `dev-server.log:126`); `grep -F 'during prerendering or a navigation'` on that log prints it for
-     `m1.md`'s F6 line. A different insight count is recorded with its lines in `m1.md` and ruled in step 6, not a
+     `port 3006: 000`. The `dev-check` count line reads `next-encountered 0 navigation-insights 4` (rulings 252 and 511):
+     the four insights are F6's class, `Route "/[locale]"` twice (`app/[locale]/layout.tsx:62`), `Route "/[locale]/forum"` (URL data in `generateMetadata()`, from Next's generated wrapper for `app/[locale]/opengraph-image.tsx`) and `Route "/[locale]/learn"` (`locale-params.ts:11`),
+     printed because the layout, the page and the generated metadata await `params` until Task 18 (on next 16.5 lane O5 read the `/[locale]/learn` line alone: `after 2 s`, `143 lines read`,
+     the line at `dev-server.log:126`); ``grep -E 'Next\.js encountered URL data (during prerendering or a navigation|in `generateMetadata\(\)`)'``, the script's own pattern, on that log prints all four for
+     `m1.md`'s F6 lines. A different insight count is recorded with its lines in `m1.md` and ruled in step 6, not a
      stop; a `next-encountered` count above 0 names a request-time read, a stop ruled as a server-log hit is, and the
      script then holds nothing. `dev-page-check exit 2` means no server was held (the `dev-check` lines say why); a
      re-run without a change reads the same lines (lane O5), so re-running is never the remedy. Exit 1, a nonzero total, stops the walk until the controller has ruled on
@@ -5137,8 +5137,8 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
      the read with `file:line`, whether it runs in a gate without data (E9 A5: rows 1, 34 and 38 yes, row 40 no,
      first seen by the deploy's logs through K8's check), and its owner (ruling 193: rows 1, 34 and 40 to the page
      sweep, row 38 to the next plot plan); the closure ledger (Task 31) carries the four rows. The controller rules
-     F6 on step 4's lines: the `navigation-insights 1` line is recorded, not fixed (Task 18's root parameters
-     replace the awaited `params` behind it; ruling 252), and a different count is ruled line by line. Then commit
+     F6 on step 4's lines: the four lines of `navigation-insights 4` are recorded, not fixed (Task 18's root parameters
+     replace the awaited `params` behind them; rulings 252 and 511), and a different count is ruled line by line. Then commit
      `docs(evidence): record the Cache Components M1 measurements`.
 - **Gate (the M1 gate; advance to M2 only on it):** four exits 0 and every test-count line equal to Task 14's
   reported counts (Biome and boundaries with no diagnostics, their `Checked` lines information, ruling 182);
@@ -5156,8 +5156,8 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   `e2e-run exit 0` (each run is piped to `tee`, so the line is `${PIPESTATUS[0]}`'s, on the terminal; section B,
   Gates); six `ttfb` lines with `status 200 x50` on each `median` line and the `K2 /en` and `K2 /en/learn`
   lines ending `within` (ratio of the whole-response medians at or under +0.250); `dev-check cc-t15-dev` with
-  `/en 200`, `/en/forum 200`, `/en/learn 200` and `next-encountered 0 navigation-insights 1`, the insight
-  recorded under F6 in `m1.md` (ruling 252; a different insight count is recorded and ruled, not a red clause);
+  `/en 200`, `/en/forum 200`, `/en/learn 200` and `next-encountered 0 navigation-insights 4`, the four insights
+  recorded under F6 in `m1.md` (rulings 252 and 511; a different insight count is recorded and ruled, not a red clause);
   `dev-page-check cc-t15-dev errors 0` with
   its three path lines at `console-errors 0 page-errors 0`; the two stop lines with `git diff --exit-code exit 0`;
   four register rows for E9 A5's render-path rows.
@@ -5178,7 +5178,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   during `ttfb.sh` (section B, K2 and K9). TTFB is read with no other server or build running (E3). A `dev-page-check` total above 0 is a
   red clause, ruled as step 4 says (ruling 215); F6's "recorded, not fixed" covers the navigation insights: the
   overlay's, which no script reads, and the server console's, which `dev-check.sh` counts as `navigation-insights`
-  (ruling 252); nothing is turned off. `dev-check.sh` refuses
+  (rulings 252 and 511); nothing is turned off. `dev-check.sh` refuses
   a busy 3006 and stops only its recorded process (ruling 198). The ledger is git-ignored and `git clean -fdx` would
   destroy it, so it is never cleaned (ruling 206). K7 (more than two of the seven sites unfit for the
   client form) is ruled here from Tasks 6, 7 and 12's reports. K8 is recorded as owner-physical (section B). A red
@@ -5544,7 +5544,7 @@ Tasks 16 to 31 give paths relative to the repository root.
      known-noise script URLs of section B and the closed-database `ForumPosts` line and logs each, rulings 212 and
      230); this is the step that has those lines, so `## Development server` is appended now, after `## Time to
      first byte`, with its block and any F6 line (ruling 255 (d); lane O7). The `dev-check` count line reads `next-encountered 0 navigation-insights 0` (ruling 252: Task 18's root
-     parameters replace the awaited `params` behind M1's one `/[locale]/learn` insight, and lanes W1b and P read no
+     parameters replace the awaited `params` behind M1's four URL-data insights, a metadata line that outlives them ruled here by ruling 511 (b), and lanes W1b and P read no
      `Next.js encountered` line on the final tree); a different insight count is recorded, each line in an F6 line
      below `m2.md`'s `## Development server` fence in the form of `m1.md`'s, and ruled by the controller, not a
      stop. `dev-page-check exit 2` means no server was held, and the `dev-check` lines say why, as Task 15's step 4
@@ -6542,9 +6542,9 @@ Tasks 16 to 31 give paths relative to the repository root.
     followed, when that saved copy exists, by `dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit
     <c>`, `<c>` being the stop's exit (ruling 225): a held server's stop prints two lines (ruling 240). An unheld run
     prints the same restore line before `dev-check <label>: stopped`. A start prints
-    `dev-check <label>: next-encountered <n> navigation-insights <k> (<l> lines read)` (ruling 252): `<k>` counts the
-    `Next.js encountered` lines of the development server's log that hold `during prerendering or a navigation`, a
-    child page's navigation insight (F6), and `<n>` every other such line; the check fails, and refuses to hold the
+    `dev-check <label>: next-encountered <n> navigation-insights <k> (<l> lines read)` (rulings 252 and 511): `<k>` counts the
+    `Next.js encountered` lines of the development server's log that hold `Next.js encountered URL data during prerendering or a navigation` or ``Next.js encountered URL data in `generateMetadata()` ``, a
+    navigation insight (F6), and `<n>` every other such line; the check fails, and refuses to hold the
     server, on `<n>` above 0 only.
   - `node .claude/run/2026-11-16/bin/dev-page-check.mjs <label> [path ...]` (ruling 199; while `dev-check.sh` holds
     the server; with no path it loads `/en`, `/en/forum` and `/en/learn`, the paths `dev-check.sh` requests): one
@@ -7175,8 +7175,8 @@ exit 0
 # Starts `next dev` on port 3006 with every service variable overridden (never `pnpm dev`, whose script pins
 # 3005), waits for /en (new tries start for 180 s; a try may run up to 180 s more, so up to about 360 s), requests /en, /en/forum and /en/learn once each, and counts the
 # `Next.js encountered` lines of e2e/<label>/dev-server.log (E3; spec 7, development server): a line that holds
-# `during prerendering or a navigation` is a child page's navigation insight (F6), counted apart and never a failure;
-# any other such line is a request-time error: it fails the check and refuses the hold (ruling 252). A lane never ends a
+# `Next.js encountered URL data during prerendering or a navigation` or ``Next.js encountered URL data in `generateMetadata()` `` is a navigation insight (F6), counted apart and never a failure;
+# any other such line is a request-time error: it fails the check and refuses the hold (rulings 252 and 511). A lane never ends a
 # process it did not start (ruling 198): the script refuses a port 3006 that already has a listener, and `stop`
 # ends only the process tree whose Windows id this script recorded, and only while that process is still the
 # development server on 3006 and the port still answers. The start saves apps/web/next-env.d.ts, which the
@@ -7323,12 +7323,12 @@ for p in /en /en/forum /en/learn; do
 done
 # Next prints a render's console errors after the response: the wait gives them time to reach the log.
 sleep 5
-# The development server's navigation validator prints a child page's insight with the same phrase, as
-# `Route "/[locale]/learn": Next.js encountered URL data during prerendering or a navigation` (F6, which the root's
-# `instant = false` does not silence): it is counted as an insight and only the other lines fail (ruling 252).
-INSIGHT='during prerendering or a navigation'
-NI="$(grep -F 'Next.js encountered' "$LOG" | grep -cF "$INSIGHT")"
-NE="$(grep -F 'Next.js encountered' "$LOG" | grep -vcF "$INSIGHT")"
+# The installed next sorts each such line by kind and place (dist/server/app-render/blocking-route-messages.js): URL
+# data during prerendering or a navigation (F6: the `params` reads of /[locale] and /[locale]/learn) and URL data in
+# `generateMetadata()` (/[locale]/forum's generated opengraph metadata) are insights; every other line fails (ruling 511).
+INSIGHT='Next\.js encountered URL data (during prerendering or a navigation|in `generateMetadata\(\)`)'
+NI="$(grep -F 'Next.js encountered' "$LOG" | grep -cE "$INSIGHT")"
+NE="$(grep -F 'Next.js encountered' "$LOG" | grep -vcE "$INSIGHT")"
 READ="$(wc -l < "$LOG" | tr -d ' ')"
 echo "dev-check $LABEL: next-encountered $NE navigation-insights $NI ($READ lines read)"
 [ "$NE" = 0 ] || FAIL=1
@@ -7496,10 +7496,10 @@ process.exit(total === 0 ? 0 : 1);
   dropped: Task 3 fixes it (ruling 227), so the base reads `errors 1` (Step 5). `dev-check.sh` re-reads the started
   server's Windows id until its command line is the development server's: read at once, `/proc/$P/winpid` named
   the forked `bash.exe` in one of three held starts of the rehearsal, and `stop` then refused its own server. It
-  counts a navigation insight apart from a request-time error (ruling 252): with the flag on and pages that still
-  await `params`, the development server prints one `Next.js encountered` line that is F6's insight, not an error
-  (lane O5 at the M1 tree: `Error: Route "/[locale]/learn": Next.js encountered URL data during prerendering or a
-  navigation.`, after `GET /en/learn 200`), and counting it as an error would refuse the hold that
+  counts a navigation insight apart from a request-time error (rulings 252 and 511): with the flag on and pages that still
+  await `params`, the development server prints `Next.js encountered` lines that are F6's insights, not errors
+  (on next 16.5 lane O5 at the M1 tree read one, `Error: Route "/[locale]/learn": Next.js encountered URL data during prerendering or a
+  navigation.`, after `GET /en/learn 200`), and counting such a line as an error would refuse the hold that
   `dev-page-check.mjs` needs.
 
   Write the scratch helper `.claude/run/2026-11-16/cc/exec/cc-t01/hold-3006.mjs` with the Write tool (a listener
@@ -14978,14 +14978,14 @@ echo "port 3006: $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://lo
 Expected:
 - `dev.out`, from `dev-check.sh` (E3): `dev-check cc-t15-dev: ready on http://localhost:3006 after <s> s`,
   `dev-check cc-t15-dev: /en 200`, `dev-check cc-t15-dev: /en/forum 200`, `dev-check cc-t15-dev: /en/learn 200`,
-  `dev-check cc-t15-dev: next-encountered 0 navigation-insights 1 (<n> lines read)`, and `dev-check cc-t15-dev:
+  `dev-check cc-t15-dev: next-encountered 0 navigation-insights 4 (<n> lines read)`, and `dev-check cc-t15-dev:
   held on http://localhost:3006 (windows pid <w>); stop with bash .claude/run/2026-11-16/bin/dev-check.sh stop`.
-  The one insight is F6's (ruling 252): the pages still await `params` until Task 18, and the development server
-  prints, after `GET /en/learn 200`, the line `Error: Route "/[locale]/learn": Next.js encountered URL data during
-  prerendering or a navigation.`, which the root's `instant = false` does not silence (spec R7); `dev-check.sh`
-  counts it apart and holds the server. Lane O5 read exactly these lines at this tree (`after 2 s`, `143 lines
-  read`, the line at `.claude/run/2026-11-16/e2e/cc-t15-dev/dev-server.log:126`). Print it for `m1.md`'s F6 line
-  with `grep -F 'during prerendering or a navigation' .claude/run/2026-11-16/e2e/cc-t15-dev/dev-server.log`. A
+  The four insights are F6's class (rulings 252 and 511): `params` is awaited until Task 18, and the development server
+  prints `Error: Route "/[locale]": Next.js encountered URL data during prerendering or a navigation.` twice (`app/[locale]/layout.tsx:62`), ``Error: Route "/[locale]/forum": Next.js encountered URL data in `generateMetadata()`.`` (Next's generated wrapper for `app/[locale]/opengraph-image.tsx`) and, after `GET /en/learn 200`, `Error: Route "/[locale]/learn": Next.js encountered URL data during
+  prerendering or a navigation.` (`locale-params.ts:11`), which the root's `instant = false` does not silence (spec R7); `dev-check.sh`
+  counts them apart and holds the server. On next 16.5 lane O5 read these lines at this tree with the `/[locale]/learn` insight alone (`after 2 s`, `143 lines
+  read`, the line at `.claude/run/2026-11-16/e2e/cc-t15-dev/dev-server.log:126`). Print all four for `m1.md`'s F6 lines
+  with ``grep -E 'Next\.js encountered URL data (during prerendering or a navigation|in `generateMetadata\(\)`)' .claude/run/2026-11-16/e2e/cc-t15-dev/dev-server.log``, the script's own pattern. A
   different insight count is recorded with its lines in `m1.md` and ruled by the controller in Step 6, not a stop;
   a `next-encountered` count above 0 is a request-time error and a stop (below);
 - `dev-page.out`, exactly four lines, the paths in the order `dev-check.sh` requests them:
@@ -15019,7 +15019,7 @@ two `/_vercel/` scripts of production and the two `va.vercel-scripts.com` debug 
 packages load in development) and one console line of the closed database, a line that starts with
 `[GraphQL Error] ForumPosts: ` and contains `clientVersion` (ruling 230), and logs every dropped line; no overlay
 count is read (ruling 212). F6's "recorded, not fixed" covers the navigation insights: the overlay's, which no
-script reads, and the server console's, which `dev-check.sh` counts as `navigation-insights` (ruling 252); nothing
+script reads, and the server console's, which `dev-check.sh` counts as `navigation-insights` (rulings 252 and 511); nothing
 is turned off.
 
 - [ ] **Step 5: Write `m1.md`, then the K2 reading (rulings 187 and 188).**
@@ -15095,7 +15095,7 @@ lines (ruling 255).
 <the two stop lines, the last two lines of $X/dev.out>
 ```
 
-- F6, recorded and not fixed (ruling 252): the one navigation insight of `e2e/cc-t15-dev/dev-server.log`, `<the line the grep of Step 4 printed>`
+- F6, recorded and not fixed (rulings 252 and 511): the four navigation insights of `e2e/cc-t15-dev/dev-server.log`, `<the four lines the grep of Step 4 printed>`
 ````
 
 Then the K2 reading (rulings 236 and 248), which reads the `whole` lines of both files, so it runs only after the
@@ -15196,8 +15196,8 @@ The rulings, each written into the same ledger row with its evidence:
 - F6: the four `dev-page-check cc-t15-dev` lines of Step 4, recorded; a nonzero total that is not K7 is ruled with
   its log line, fixed in a task or added to the script's noise list with its reason (ruling 215). F6's "recorded,
   not fixed" covers the navigation insights: the overlay's, which no script reads, and the server console's
-  `navigation-insights 1`, the `/[locale]/learn` line `m1.md` records under F6 (ruling 252), which Task 18's root
-  parameters remove (Task 20 expects 0). A different insight count is ruled here with its lines, not a stop.
+  `navigation-insights 4`, the four lines `m1.md` records under F6 (rulings 252 and 511), which Task 18's root
+  parameters remove (Task 20 expects 0; a metadata line that outlives Task 18 is ruled there, ruling 511 (b)). A different insight count is ruled here with its lines, not a stop.
 - The M1 gate, every clause (spec 8 M1): four exits 0 with the counts of Task 14; both banners 1, the three warnings
   0, `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium (`baseline.md` re-recorded at f58c0d28 reads 532, Task 3's 110 and Task 4's 4 included) `expected <baseline + 0> unexpected 0 flaky 0
   skipped 2`, mobile `expected 6`; three engines `unexpected 0`; `e2e-run exit 0` after each of the four browser
@@ -15211,7 +15211,7 @@ The rulings, each written into the same ledger row with its evidence:
   unanswered` and a parity diff of exactly the two rows `/wasm/nope` and `/favicons/nope.png`, 404 at the base and
   200 here (ruling 235; Task 18's parity is exact again); six `ttfb` lines, the three `median` lines with `status
   200 x50`, and the `K2 /en` and `K2 /en/learn` lines (whole response) ending `within`; `dev-check cc-t15-dev` with `/en 200`, `/en/forum 200`, `/en/learn
-  200` and `next-encountered 0 navigation-insights 1` (the insight recorded under F6, ruling 252);
+  200` and `next-encountered 0 navigation-insights 4` (the four insights recorded under F6, rulings 252 and 511);
   `dev-page-check cc-t15-dev errors 0`; the two stop lines, the restored line at
   `git diff --exit-code exit 0`; four register rows. All green: advance to M2 (Task
   16). A red clause is not advanced past: rule it, record the ruling, and re-run the clause.
@@ -18229,7 +18229,7 @@ echo "port 3005: $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://lo
   - `dev.out`, from `dev-check.sh` (E3): `dev-check cc-t20-dev: ready on http://localhost:3006 after <s> s`,
     `dev-check cc-t20-dev: /en 200`, `dev-check cc-t20-dev: /en/forum 200`, `dev-check cc-t20-dev: /en/learn 200`,
     `dev-check cc-t20-dev: next-encountered 0 navigation-insights 0 (<n> lines read)` (ruling 252: Task 18's root
-    parameters replace the awaited `params` behind M1's one `/[locale]/learn` insight, and lanes W1b and P read no
+    parameters replace the awaited `params` behind M1's four URL-data insights (a metadata line that outlives them is ruled here, ruling 511 (b)), and lanes W1b and P read no
     `Next.js encountered` line on the final tree; a different insight count is recorded, each line in an F6 line
     below `m2.md`'s `## Development server` block in the form of `m1.md`'s, and ruled by the controller in the
     walk's rulings, not a stop), then
@@ -23797,8 +23797,8 @@ file is already written): the chromium count line of `default-e2e.out` and the l
 Run: `DEV_CHECK_HOLD=1 bash .claude/run/2026-11-16/bin/dev-check.sh cc-t27-dev`
 Expected: `dev-check cc-t27-dev: ready on http://localhost:3006 after <s> s`, `/en 200`, `/en/forum 200`,
 `/en/learn 200`, `next-encountered 0 navigation-insights 0 (<n> lines read)`, and the held line with its Windows
-process id. The insight count is ruling 252's: M1's one `/[locale]/learn` insight went with Task 18's root
-parameters, and lanes W1b and P read no `Next.js encountered` line on the final tree. A different insight count is
+process id. The insight count is rulings 252 and 511's: M1's four URL-data insights went with Task 18's root
+parameters (a metadata line that outlived them was ruled at Task 20, ruling 511 (b)), and lanes W1b and P read no `Next.js encountered` line on the final tree. A different insight count is
 recorded, each line in an F6 line below `m3.md`'s `## Development server` block in the form of `m1.md`'s, and ruled
 by the controller, not a stop; a `next-encountered` count above 0 is a request-time error, and the script then
 refuses the hold (below).
@@ -25374,7 +25374,7 @@ section F and the kill criteria of section B):
 | Tasks 15, 20, 27, 31; the default-form run | a `Next.js encountered` or `unstable value` line in `server-log check cc-tNN-default-e2e`, a count line other than the walk's own, or `restore diff exit` other than 0 (ruling 250) | a stop: a log line names a request-time read with no `io()` in front of it, which the controller rules and dispatches as its own task before the walk is re-run from its first step; a nonzero restore exit holds the walk until the reverse Edit makes it 0; nothing is committed while the lines are out |
 | K9; a `next` bump | `experimental.cachedNavigations` gone or renamed in the newly installed build, or the K2 measurement over the bound after the bump | the bump is held; the owner chooses between paying the cost, holding Next, and the nonce fork F1 (ruling 247) |
 | Tasks 15, 20, 27, 31; F6 | `dev-page-check` exits 1 (a console or page error total above 0) | the walk stops until the controller has ruled on each line (ruling 215 as worded by ruling 222): a hydration mismatch or an error that names a relative-time module is K7's, judged by K7's kill criterion (the fallback for that one call site; for all only when more than two of the seven need it); any other error is ruled with its log line (fixed in a task, or added to the script's noise list with its reason); F6's "recorded, not fixed" covers the navigation insights, the overlay's, which no script reads, and the server console's, which `dev-check.sh` counts as `navigation-insights` (ruling 252); exit 2 means no server was held, and the `dev-check` lines say why (next row, ruling 198's row) |
-| Tasks 15, 20, 27, 31; F6; ruling 252 | `dev-check`'s `navigation-insights` count other than the walk's Expected (1 at Task 15, F6's `/[locale]/learn` insight; 0 at Tasks 20, 27 and 31), or a `next-encountered` count above 0 | the insight count is recorded, each line in an F6 line below the evidence file's `## Development server` fence, and ruled by the controller, not a stop; a `next-encountered` count above 0 is a stop: the script refuses the hold, and each counted line names a request-time read, ruled as a server-log hit and fixed in its own task before the block runs again; re-running without a change reads the same lines and is never the remedy |
+| Tasks 15, 20, 27, 31; F6; rulings 252 and 511 | `dev-check`'s `navigation-insights` count other than the walk's Expected (4 at Task 15, F6's URL-data insights: `/[locale]` twice, `/[locale]/forum`'s metadata, `/[locale]/learn`; 0 at Tasks 20, 27 and 31), or a `next-encountered` count above 0 | the insight count is recorded, each line in an F6 line below the evidence file's `## Development server` fence, and ruled by the controller, not a stop; a `next-encountered` count above 0 is a stop: the script refuses the hold, and each counted line names a request-time read, ruled as a server-log hit and fixed in its own task before the block runs again; re-running without a change reads the same lines and is never the remedy |
 | Task 18; K3 | a root-level route or the not-found path broken, a Server Action without its locale | the worker stops; K3 firing is a stop and a report to the owner: K3's fallback is the M1 state (keep `app/layout.tsx` and `requestLocale`, a register row and a dated code note) with the root 404 restored through `experimental.globalNotFound` and `app/global-not-found.tsx` (fork F7's alternative), because M1 alone is not shippable, and that task is not in this plan (ruling 259 (k)) |
 | Task 18 | a typecheck that names `.next/types/validator.ts` and `../../app/layout.js` | not a defect: run `build-check.sh` first, which regenerates `.next/types` |
 | Task 19 | a locale-rule hit other than the forum redirect | none: stop (an earlier task left a call) |
