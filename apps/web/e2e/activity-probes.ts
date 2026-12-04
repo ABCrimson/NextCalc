@@ -100,3 +100,93 @@ export async function pickLocale(page: Page, from: string, to: string, url: RegE
   await page.waitForURL(url);
   await settle(page);
 }
+
+/** Init script: counts live listeners on `window` and `document` per `<target>:<type>`, and every requestAnimationFrame call. */
+export async function installListenerLedger(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Entry = { key: string; listener: unknown; capture: boolean };
+    const live: Entry[] = [];
+    const w: Record<string, unknown> = Object(window);
+    w['__listenerLedger'] = live;
+    w['__frameCount'] = 0;
+    // The browser identifies a listener by its function and capture flag, so a repeated add is one listener.
+    const captureOf = (options: unknown): boolean =>
+      typeof options === 'boolean' ? options : Reflect.get(Object(options), 'capture') === true;
+    const targetName = (target: EventTarget): string | null =>
+      target === window ? 'window' : target === document ? 'document' : null;
+    const indexOf = (key: string, listener: unknown, capture: boolean): number =>
+      live.findIndex((e) => e.key === key && e.listener === listener && e.capture === capture);
+    const add = EventTarget.prototype.addEventListener;
+    const remove = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (
+      this: EventTarget,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      const name = targetName(this);
+      const once = typeof options === 'object' && options.once === true;
+      if (name !== null && listener !== null && !once) {
+        const key = `${name}:${type}`;
+        const capture = captureOf(options);
+        if (indexOf(key, listener, capture) === -1) {
+          live.push({ key, listener, capture });
+          // A listener added with a signal leaves when the signal aborts.
+          const signal = typeof options === 'object' ? options.signal : undefined;
+          signal?.addEventListener(
+            'abort',
+            () => {
+              const at = indexOf(key, listener, capture);
+              if (at !== -1) live.splice(at, 1);
+            },
+            { once: true },
+          );
+        }
+      }
+      add.call(this, type, listener, options);
+    };
+    EventTarget.prototype.removeEventListener = function (
+      this: EventTarget,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | EventListenerOptions,
+    ): void {
+      const name = targetName(this);
+      if (name !== null) {
+        const at = indexOf(`${name}:${type}`, listener, captureOf(options));
+        if (at !== -1) live.splice(at, 1);
+      }
+      remove.call(this, type, listener, options);
+    };
+    const request = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback: FrameRequestCallback): number => {
+      w['__frameCount'] = Number(w['__frameCount']) + 1;
+      return request(callback);
+    };
+  });
+}
+
+/** The live listener count for each key, e.g. `document:keydown`; 0 for a key with none. */
+export async function globalListeners(
+  page: Page,
+  keys: readonly string[],
+): Promise<Record<string, number>> {
+  return page.evaluate(
+    (wanted) => {
+      const ledger = Reflect.get(window, '__listenerLedger');
+      const live: Array<{ key: string }> = Array.isArray(ledger) ? ledger : [];
+      return Object.fromEntries(
+        wanted.map((key) => [key, live.filter((entry) => entry.key === key).length]),
+      );
+    },
+    [...keys],
+  );
+}
+
+/** requestAnimationFrame calls made during one second of waiting. */
+export async function framesInOneSecond(page: Page): Promise<number> {
+  const count = () => page.evaluate(() => Number(Reflect.get(window, '__frameCount')));
+  const before = await count();
+  await page.waitForTimeout(1_000);
+  return (await count()) - before;
+}

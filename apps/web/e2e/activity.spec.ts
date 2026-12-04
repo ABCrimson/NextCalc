@@ -7,12 +7,16 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   collectPageProblems,
   frameSnapshot,
+  framesInOneSecond,
+  globalListeners,
+  installListenerLedger,
   pickLocale,
   settle,
   setWindowMarker,
   windowMarker,
 } from './activity-probes';
 import { collectCspViolations, cspViolations } from './csp-probe';
+import { en, toolsMenuItem } from './nav-locators';
 
 // Each test waits for several settled document loads and the menu's hydration retries, which Playwright's
 // 30 s default does not cover; this binds every block of the file.
@@ -70,5 +74,46 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
     if (baseURL === undefined) throw new Error('playwright.config.ts sets use.baseURL');
     await context.addCookies([{ name: 'theme', value: 'dark', url: baseURL }]);
     await switchRound(page, 'dark');
+  });
+});
+
+test.describe('hidden route: /en/graphs-full (A2 batch 1)', () => {
+  // Both keys exist only while the graphs-full context menu is open (graphs-full/page.tsx:743-758), and this test
+  // does not open it: they read 0 on both pages, and stay listed so that a listener the page adds outside the
+  // menu later is caught. The particle loop (cancelled at page.tsx:1080) is what this block tells apart.
+  const KEYS = ['document:mousedown', 'document:keydown'] as const;
+
+  test('leaving /en/graphs-full releases its window and document listeners and its animation frames', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+
+    const ref = await context.newPage();
+    await installListenerLedger(ref);
+    await ref.goto('/en/solver');
+    await settle(ref);
+    const reference = await globalListeners(ref, KEYS);
+    const referenceFrames = await framesInOneSecond(ref);
+    await ref.close();
+    // Every frame count in this file must read fewer than 5, not exactly 0: an animation loop that survives
+    // a hide reads about 60 in the second, while one late callback on a loaded machine is not a loop. A loop
+    // slower than 5 frames a second is caught by the module's Vitest cleanup test (cancelAnimationFrame).
+    expect(referenceFrames, 'the reference page /en/solver must not animate (E6)').toBeLessThan(5);
+
+    await installListenerLedger(page);
+    await page.goto('/en/graphs-full');
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.solver)).click();
+    await page.waitForURL(/[/]en[/]solver$/);
+    await settle(page);
+
+    expect(await globalListeners(page, KEYS)).toEqual(reference);
+    expect(await framesInOneSecond(page)).toBeLessThan(5);
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
   });
 });
