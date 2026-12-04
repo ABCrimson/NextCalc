@@ -192,9 +192,9 @@ re-reads the file (section B, Process, last bullet) and uses the line given here
   17676 and 23975 were read on Biome 2.6.8 (the head pins 2.6.10), and plan line 13990's reporter output on Vitest
   5.1.1; the task that meets one runs it on the installed build first and reports a difference.
 
-**Cumulative deltas (Task 1's baseline to Task 31; rulings 203, 238 and 249):** web `Test Files` +47 and `Tests`
-+123 (Task 3's two fixes add 2 files and 6 tests), coverage the same; the other packages +0; chromium `expected` +128
-(Task 3 +110, Task 4 +4, Task 18 +2, Tasks 21 to 24 +5, Task 25 +1, Task 26 +6); mobile +0. Task 26 adds one test
+**Cumulative deltas (Task 1's rc.1 baseline, f735f86, to Task 31; rulings 203, 238 and 249; from `baseline.md` as re-recorded at f58c0d28, which already holds Task 3's and Task 4's, web `Test Files` +45 and `Tests` +117, coverage the same, chromium `expected` +14: Task 18 +2, Tasks 21 to 24 +5, Task 25 +1, Task 26 +6):** web `Test Files` +47 and `Tests`
++123 (from the rc.1 record; Task 3's two fixes add 2 files and 6 tests), coverage the same; the other packages +0; chromium `expected` +128
+(from the rc.1 record's 418: Task 3 +110, Task 4 +4, Task 18 +2, Tasks 21 to 24 +5, Task 25 +1, Task 26 +6); mobile +0. Task 26 adds one test
 file and two cases: its row 10 case goes into Task 6's `profile-overview.test.tsx` (ruling 204). `e2e/activity.spec.ts`
 holds 14 cases from Task 26 on (2 + 5 + 1 + 6). The rehearsal's final tree read web 385 files and 3461 tests against
 the base's 338 and 3338 (lane P, with ruling 249's guard and its fourth zod case; lanes Z1 and W1a read 3460 with
@@ -318,7 +318,7 @@ Labels: `cc-tNN` for a gate, `cc-tNN-<what>` for any other run of task NN (for e
 | The server-log check | `bash .claude/run/2026-11-16/bin/server-log-check.sh cc-tNN-e2e` (E3; after every browser run, on that run's label) | `server-log check cc-tNN-e2e: next-encountered 0 unstable-value 0 (<n> lines read)`, exit 0 |
 | The default-form run (milestone walks only: Tasks 15, 20, 27 and 31; ruling 250) | with the Edit tool, remove the six lines of `apps/web/next.config.ts` that set `experimental.cachedNavigations: false` (the dated comment and the key, E4); `git grep -c "cachedNavigations: false" -- apps/web/next.config.ts`; `build-check.sh cc-tNN-default`; `E2E_SKIP_BUILD=1 e2e-run.sh cc-tNN-default-e2e`, `e2e-fails.mjs` on its `chromium.json` and `server-log-check.sh cc-tNN-default-e2e`; the reverse Edit; `git diff --exit-code -- apps/web/next.config.ts`; `build-check.sh cc-tNN-shipped`. It runs after the walk's own browser suite and K2 reading (Task 31's own suite is Task 30's `cc-t30-e2e`) and before its development server, and nothing is committed while the lines are out | `grep exit 1` with nothing printed; `cc-tNN-default` and `cc-tNN-shipped` line for line the walk's own build output; the suite's count lines with the walk's own `expected` and `skipped` counts and `unexpected 0 flaky 0`, `0 failing`; `server-log check cc-tNN-default-e2e: next-encountered 0 unstable-value 0 (<n> lines read)`; `restore diff exit 0`. The evidence file keeps the chromium count line and the server-log line inside its `## Server log` fence (E7) |
 | Failures in detail | `node .claude/run/2026-11-16/bin/e2e-fails.mjs .claude/run/2026-11-16/e2e/<label>/chromium.json` | `0 failing` |
-| The development server | `DEV_CHECK_HOLD=1 bash .claude/run/2026-11-16/bin/dev-check.sh cc-tNN-dev`, then `node .claude/run/2026-11-16/bin/dev-page-check.mjs cc-tNN-dev`, then `bash .claude/run/2026-11-16/bin/dev-check.sh stop`, in one block (E3; rulings 198, 199, 212 and 213) | the held `dev-check` lines with `/en 200`, `/en/forum 200`, `/en/learn 200` and `next-encountered 0 navigation-insights <k>` (ruling 252: `<k>` is 0 at Tasks 1, 20, 27 and 31 and 1 at Task 15, F6's `/[locale]/learn` insight, recorded under F6 in `m1.md`; a different `<k>` is recorded and ruled, not a stop; `next-encountered` above 0 is a request-time error, a stop, and the script then refuses the hold); one `dev-page <path> console-errors 0 page-errors 0` line per path and `dev-page-check cc-tNN-dev errors 0` (exit 0; only Task 1's base run reads `errors 1`, Apollo's un-nonced script, which Task 3 fixes; E3); the two stop lines `dev-check: stopped <w>` and `dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0` (rulings 225 and 240; a restored exit other than 0 is a stop); recorded in that run order (ruling 214); a nonzero total stops the walk until the controller has ruled on each line (ruling 215 as worded by ruling 222) |
+| The development server | `DEV_CHECK_HOLD=1 bash .claude/run/2026-11-16/bin/dev-check.sh cc-tNN-dev`, then `node .claude/run/2026-11-16/bin/dev-page-check.mjs cc-tNN-dev`, then `bash .claude/run/2026-11-16/bin/dev-check.sh stop`, in one block (E3; rulings 198, 199, 212 and 213) | the held `dev-check` lines with `/en 200`, `/en/forum 200`, `/en/learn 200` and `next-encountered 0 navigation-insights <k>` (ruling 252: `<k>` is 0 at Tasks 1, 20, 27 and 31 and 1 at Task 15, F6's `/[locale]/learn` insight, recorded under F6 in `m1.md`; a different `<k>` is recorded and ruled, not a stop; `next-encountered` above 0 is a request-time error, a stop, and the script then refuses the hold); one `dev-page <path> console-errors 0 page-errors 0` line per path and `dev-page-check cc-tNN-dev errors 0` (exit 0; only Task 1's rc.1 base run (f735f86) read `errors 1` (re-recorded at f58c0d28 the base reads `errors 0`), Apollo's un-nonced script, which Task 3 fixes; E3); the two stop lines `dev-check: stopped <w>` and `dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0` (rulings 225 and 240; a restored exit other than 0 is a stop); recorded in that run order (ruling 214); a nonzero total stops the walk until the controller has ruled on each line (ruling 215 as worded by ruling 222) |
 
 The fast loop inside a task: `pnpm.exe exec vitest run --project @nextcalc/web <paths>` and
 `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web` (its script is `next typegen && tsc --noEmit`). After
@@ -1857,7 +1857,7 @@ http-status <label>: 11 probes, 0 unanswered
 #### ttfb.sh
 
 - Usage: `bash .claude/run/2026-11-16/bin/ttfb.sh <label>` (after a `build-check.sh` of the same tree, with no other
-  server or build running; K2). Task 1 runs it once at the base (`cc-t01-ttfb`, ruling 188), and that run is the
+  server or build running; K2). Task 1 ran it once at the base (`cc-t01-ttfb`, ruling 188; the re-record at f58c0d28 ran it as `cc-base2-ttfb`), and the run `baseline.md` holds is the
   baseline every K2 reading divides by; the controller runs it at Tasks 15, 20, 27 and 31 (rulings 187 and 188). No
   other task runs it.
 - What it does: starts the production server (log `$RUN/e2e/<label>/server.log`). For `/en`, `/en/learn` and
@@ -2000,8 +2000,8 @@ dev-check: apps/web/next-env.d.ts restored; git diff --exit-code exit 0
   starts with `[GraphQL Error] ForumPosts: ` and contains `clientVersion`, the forum's posts query failing on the
   closed database port (Apollo's error link logs `[GraphQL Error] <operation>: <message>`,
   `apps/web/lib/graphql/client.ts:150`); any other GraphQL error counts. Apollo's un-nonced inline script on
-  `/en/forum` is never dropped: Task 3 fixes it (ruling 227), so the base reads `dev-page-check cc-t01-dev errors 1`
-  (that one line, Task 1's baseline records it with the reason) and every run from Task 3 on reads `errors 0`. A
+  `/en/forum` is never dropped: Task 3 fixes it (ruling 227), so the rc.1 base (f735f86) read `dev-page-check cc-t01-dev errors 1`
+  (that one line, Task 1's rc.1 baseline recorded it with the reason; the re-record at f58c0d28 reads `dev-page-check cc-base2-dev errors 0`) and every run from Task 3 on reads `errors 0`. A
   `networkidle` timeout is a stop-and-report, never a dropped wait (ruling 200). Log:
   `.claude/run/2026-11-16/logs/dev-page-<label>.log`, every counted and every dropped message.
 - Prints one line per path, then the total:
@@ -3131,7 +3131,7 @@ the file's 90 s.
 
 Chromium case counts each task adds (section B's browser deltas): Task 3 +110 (+4 at the M0 close fix e3ea170, ruling 490), Task 4 +4, Task 18 +2, Task 21 +1,
 Task 22 +1, Task 23 +1, Task 24 +2, Task 25 +1, Task 26 +6 (the 4 A4 rows that keep a browser test in E9 and the 2
-kept-state tests of F2; rulings 203, 204 and 238). In all, +128 by Task 31 (lane M read 542 against the base's 418 with 106 CSP cases; the committed 110 give 546).
+kept-state tests of F2; rulings 203, 204 and 238). In all, +128 by Task 31 against the rc.1 base's 418 (f735f86), +14 against `baseline.md` as re-recorded at f58c0d28, whose 532 already holds Task 3's 110 and Task 4's 4 (lane M read 542 against the base's 418 with 106 CSP cases; the committed 110 give 546).
 
 #### e2e/csp-probe.ts (Task 3 creates it; `activity.spec.ts` imports two of its exports from Task 18 on, and the blocks of Tasks 21 to 26 call them; no later task edits it)
 
@@ -3468,7 +3468,7 @@ amends it, says "the plan's Task 2 copies" the evidence, and the baseline is Tas
 
 #### baseline.md and the later measurement files: the exact format
 
-Each file has a title line, a header list and nine sections with these fixed headings, in this order. Every
+Each file has a title line, a header list and nine sections with these fixed headings, in this order (`baseline.md` as re-recorded at f58c0d28 has more header lines and a tenth section after them, `## Against the rc.1 measurement (f735f86)`). Every
 section body is one fenced block of plain lines, copied verbatim from the command named in the section (no
 reformatting), so that a later `Expected:` line can say "baseline + N" against the same line. The other files
 (`m1.md`, `m2.md`, `m3.md`, `closing.md`) use the same title shape, header list, headings and line shapes, with their
@@ -3584,7 +3584,7 @@ node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));
   2026-11-20, with `<label>` = `cc-t30-pf`, it printed `keystroke warm p75 97.5 ms (gate 150 ms)` and
   `keystroke cold p75 96.1 ms (gate 150 ms)` and exited 0, lane O11's numbers (ruling 260 (e),
   `cc/plan/polish-PB.md`): the bodies' Expected form rests on that run.
-- Server log (rulings 186 and 250): `baseline.md` holds the five `server-log check` lines of Task 1's labels. `m1.md`,
+- Server log (rulings 186 and 250): `baseline.md` holds the five `server-log check` lines of Task 1's labels (`cc-base2-*` since the re-record at f58c0d28). `m1.md`,
   `m2.md` and `m3.md` hold the five lines of their walk's labels (`-e2e`, `-3eng`, `-pf`, `-http`, `-ttfb`), then
   the default-form run's two lines (section B, Gates): the chromium count line of `cc-tNN-default-e2e` and
   `server-log check cc-tNN-default-e2e: next-encountered 0 unstable-value 0 (<n> lines read)`, seven lines with six
@@ -3594,7 +3594,7 @@ node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));
   fence lines; the `- Labels:` line of the four later files names `cc-tNN-default` and `cc-tNN-default-e2e` (the
   restore build `cc-tNN-shipped` is not listed).
 - Time to first byte (rulings 187, 188 and 236): every file holds the six `ttfb` lines of its own run, both medians
-  per route (`baseline.md` Task 1's `cc-t01-ttfb`; `m1.md` `cc-t15-ttfb`, `m2.md` `cc-t20-ttfb`, `m3.md`
+  per route (`baseline.md` Task 1's `cc-t01-ttfb` at f735f86, `cc-base2-ttfb` since the re-record at f58c0d28; `m1.md` `cc-t15-ttfb`, `m2.md` `cc-t20-ttfb`, `m3.md`
   `cc-t27-ttfb`, `closing.md` `cc-t31-ttfb`). In the four later files the controller pastes those six lines first,
   then runs this command with the later file's path in place of `<file>` and pastes the three lines it prints below
   them (the K2 lines; it reads the `whole` lines of both files, so it runs only after the paste; the first-byte
@@ -3624,7 +3624,7 @@ K2 /en/forum: base <b> ms, now <m> ms, ratio <r> (recorded, does not decide K2)
   replaced, on the final tree with `experimental.cachedNavigations: false` against lane K2's two base runs: every
   deciding line `within`, `/en` +0.009 to +0.029 and `/en/learn` +0.009 to +0.036 (`/en/forum` +0.000 to +0.019).
 - Development server (rulings 187, 188, 198 and 199): every file holds, in the order they ran, the lines of one
-  block with one label (`cc-t01-dev` in `baseline.md`; `cc-t15-dev`, `cc-t20-dev`, `cc-t27-dev`, `cc-t31-dev` in
+  block with one label (`cc-t01-dev` in `baseline.md` at f735f86, `cc-base2-dev` since the re-record at f58c0d28; `cc-t15-dev`, `cc-t20-dev`, `cc-t27-dev`, `cc-t31-dev` in
   `m1.md`, `m2.md`, `m3.md`, `closing.md`): the six lines of `DEV_CHECK_HOLD=1 bash
   .claude/run/2026-11-16/bin/dev-check.sh <label>` (the held line stands in for `dev-check <label>: stopped`), the
   four lines of `node .claude/run/2026-11-16/bin/dev-page-check.mjs <label>` (one `dev-page` line per path, then
@@ -3639,9 +3639,9 @@ K2 /en/forum: base <b> ms, now <m> ms, ratio <r> (recorded, does not decide K2)
   count there is recorded, each line in an F6 line of the same form below the fence, and ruled by the controller,
   not a stop. The three commands run in one block, so the server is never left held; a refusal of a busy port 3006 (exit 2) is a stop-and-report (ruling 198). The milestone's Expected
   is `dev-page-check <label> errors 0`; a nonzero total stops the walk until the controller has ruled on each line
-  (ruling 215 as worded by ruling 222, E3). `baseline.md` alone reads `dev-page-check cc-t01-dev errors 1`
+  (ruling 215 as worded by ruling 222, E3). `baseline.md` at f735f86 (rc.1) alone read `dev-page-check cc-t01-dev errors 1`
   (`dev-page /en/forum console-errors 1 page-errors 0`: Apollo's un-nonced inline script, which Task 3 fixes, so
-  every file from Task 3 on reads `errors 0`; rulings 227 and 230). The script drops the four known-noise script
+  every file from Task 3 on reads `errors 0`, `baseline.md` as re-recorded at f58c0d28 among them; rulings 227 and 230). The script drops the four known-noise script
   URLs of section B and the one closed-database `ForumPosts` console line, and logs every dropped line; no
   file has an overlay line, because no task reads the overlay's own issue count (E3, ruling 212). Task 1's file
   check counts `grep -c '^dev-page'` as 4, `grep -c '^dev-check: '` as 2 and
@@ -4889,7 +4889,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   5. The four-exit gate (`cc-t12`).
   6. Commit `feat(web): adopt Cache Components with partial prefetching; every route is a blocking route`.
 - **Gate:** `build-check.sh` (step 3's lines); the four-exit gate; the whole browser suite (chromium `expected`
-  as at Task 4's suite, `unexpected 0 flaky 0 skipped 2`; mobile `expected 6`; `e2e/csp.spec.ts`,
+  as at the suite of `baseline.md` re-recorded at f58c0d28, 532 (Task 4's own run read 528, before the M0 close fix e3ea170 added 4), `unexpected 0 flaky 0 skipped 2`; mobile `expected 6`; `e2e/csp.spec.ts`,
   `e2e/request-time.spec.ts`, `e2e/density.spec.ts` and `e2e/offline.spec.ts` inside it); three engines
   `unexpected 0` with `Y2` passing (Task 1 repaired it; a red `Y2` is a stop); every browser run `e2e-run exit 0`;
   keystroke warm and cold p75 at or under 150 ms; `server-log-check.sh` zero on `cc-t12-e2e`, `cc-t12-3eng`,
@@ -5143,7 +5143,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
 - **Gate (the M1 gate; advance to M2 only on it):** four exits 0 and every test-count line equal to Task 14's
   reported counts (Biome and boundaries with no diagnostics, their `Checked` lines information, ruling 182);
   `banner "Cache Components enabled": 1`, `banner "Partial Prefetching enabled": 1`, the three warnings 0,
-  `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium `expected <baseline + 114> unexpected 0 flaky 0
+  `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium (`baseline.md` re-recorded at f58c0d28 reads 532, Task 3's 110 and Task 4's 4 included) `expected <baseline + 0> unexpected 0 flaky 0
   skipped 2`, mobile `expected 6`; three engines `unexpected 0`; keystroke warm and cold p75 at or under 150 ms;
   five server-log lines `next-encountered 0 unstable-value 0`; the default-form run (ruling 250): its build as
   `cc-t15-build`, its suite with the walk's counts and `unexpected 0` (or `unexpected 1` with `expected` one lower
@@ -5169,7 +5169,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   31 (item 9).
 - **Expected deltas:** against Task 14: web, coverage and the other packages +0 (the gate is re-run, nothing is
   added before the commit); Biome and boundaries exit 0 with no diagnostics (ruling 182); chromium against
-  `D:baseline.md`: +114 (Task 3's 110 and Task 4's 4); mobile +0; three engines +0.
+  `D:baseline.md`: +0 (the baseline re-recorded at f58c0d28 reads 532, Task 3's 110 and Task 4's 4 included); mobile +0; three engines +0.
 - **Hazards:** K2 over its bound is a stop for the controller and a report to the owner (ruling 251): spec 9's
   fallback, `experimental.cachedNavigations: false` (it defaults on under the flag, `N:server/config.js:1626-1636`),
   is in the tree from Task 12 (ruling 247), and no further fallback is applied without the owner (the spec's K2 row
@@ -6274,7 +6274,7 @@ Tasks 16 to 31 give paths relative to the repository root.
      each placeholder line and keeps the heading (ruling 255 (d)); commit
      `docs(evidence): closing measurements (Task 30)`.
 - **Gate:** the four-exit gate; `build-check.sh cc-t30-build` (both banners 1, the three warnings 0, item 6's route
-  table); the whole browser suite `cc-t30-e2e` (chromium 0 unexpected and expected Task 1's baseline + 128 (110, 4,
+  table); the whole browser suite `cc-t30-e2e` (chromium 0 unexpected and expected `baseline.md` as re-recorded at f58c0d28 + 14 (its 532 holds Task 3's 110 and Task 4's 4; then
   2, 5, 1, 6; lane M read 542 against 418 with 106 CSP cases), mobile 6, skipped 2, `e2e-run exit 0`; `activity.spec.ts` with its 14
   cases, rulings 203 and 238, `csp.spec.ts` 110, `request-time.spec.ts` 4 and `offline.spec.ts` inside it);
   `cc-t30-3eng` 0 unexpected (44, `Y2` repaired by Task 1; an unexpected `Y2` is a stop); `cc-t30-pf` warm and cold
@@ -7966,7 +7966,7 @@ pnpm.exe exec biome ci --error-on-warnings $B; echo "biome exit $?"
   keystroke run followed by the two `keystroke` lines, the five server-log lines, the whole `http.out` and the six
   lines of `ttfb.out`, then `dev.out`, `dev-page.out` and the two lines of `dev-stop.out` in that order, and that the
   header list's `Read with:` line names the `whole` medians and the one counted error. A gap is fixed in the captured
-  `.out` file from the run's own output, never typed from memory.
+  `.out` file from the run's own output, never typed from memory. Since the re-record at f58c0d28 (rulings 485 and 498) the file has a tenth section `## Against the rc.1 measurement (f735f86)` and the labels `cc-base2*`: the heading count reads 10, the two `cc-t01-ttfb` greps read 0 (with `cc-base2-ttfb` in their place, 3 and 3), and the file reads `dev-page-check cc-base2-dev errors 0`. The same note covers the counts at 3647-3648 and 4234-4235.
 
 - [ ] **Step 7: Commit.**
 
@@ -10047,10 +10047,10 @@ grep -E "Checked [0-9]+ files|Tasks: +[0-9]+ successful|Test Files|Tests +[0-9]"
   Expected: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`. Biome `Checked <n> files in
   <t>. No fixes applied.` with no diagnostics and boundaries `Checked <n> files in 11 packages, no issues found`
   (ruling 182: both `Checked` counts are information; copy them into the report). turbo `Tasks:    21 successful, 21
-  total`. `@nextcalc/web`: `Test Files  <Task 4's reported web count + 2> passed (<same>)` and
-  `Tests  <Task 4's reported web count + 14> passed (<same>)`; every other package's `Test Files` and `Tests` lines
-  equal Task 4's (+0). Coverage: `Test Files  <Task 4's reported coverage count + 2> passed (<same>)` and
-  `Tests  <Task 4's reported coverage count + 14> passed | 2 expected fail (<sum>)`. The report states each count
+  total`. `@nextcalc/web`: `Test Files  <baseline + 2> passed (<same>)` (the newest measurement is `baseline.md` as re-recorded at f58c0d28, after Task 4 and the bump waves, ruling 502 (b): web 340 and 3347) and
+  `Tests  <baseline + 14> passed (<same>)`; every other package's `Test Files` and `Tests` lines
+  equal the re-recorded `baseline.md`'s (+0; graphql 25 and 725 there, where Task 4's report read 24 and 718 before the @apollo/server lane). Coverage: `Test Files  <baseline + 2> passed (<same>)` and
+  `Tests  <baseline + 14> passed | 2 expected fail (<sum>)` (coverage 543 and 10841 in the re-record). The report states each count
   before and after; a delta that does not match is a stop-and-report (commit nothing, return BLOCKED with both
   numbers and the command). No build-check and no browser run: no route renders the new modules until Task 6.
 
@@ -10094,7 +10094,7 @@ git show --stat --format=%h%n%s HEAD
   lists the same four files and nothing else.
 
   Report: the red block of Step 2, the green block of Step 4, the four summary lines and each count line of Step 5
-  with Task 4's count beside it, the two `Checked` lines, the commit's short sha, and the quoted first ten lines of
+  with the re-recorded `baseline.md`'s count beside it (it supersedes Task 4's report), the two `Checked` lines, the commit's short sha, and the quoted first ten lines of
   `use-now.ts` and the `RelativeTime` signature lines as committed (re-read from disk).
 
 **Hazards:**
@@ -10653,8 +10653,8 @@ grep -E "Checked [0-9]+ files|Tasks: +[0-9]+ successful|Test Files|Tests +[0-9]"
     `○ /manifest.webmanifest`, `○ /robots.txt`, `○ /sitemap.xml`; then
     `build-check cc-t06-build: done (log .claude/run/2026-11-16/logs/builds/cc-t06-build/build.log)`.
   - `e2e-run.sh`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
-    `chromium expected <cc-t04-e2e's chromium expected + 0> unexpected 0 flaky 0 skipped 2 duration <s>s` (Task 5 ran
-    no browser suite, so Task 4's run is the previous one; `e2e/csp.spec.ts` runs inside it),
+    `chromium expected <cc-base2-e2e's chromium expected + 0> unexpected 0 flaky 0 skipped 2 duration <s>s` (Task 5 ran
+    no browser suite, so the re-record's run `cc-base2-e2e` (532, `baseline.md` at f58c0d28) is the previous one; Task 4's `cc-t04-e2e` read 528, before the M0 close fix e3ea170 added 4; `e2e/csp.spec.ts` runs inside it),
     `mobile expected 6 unexpected 0 flaky 0 skipped 0 duration <s>s`, then `e2e-run exit 0`. A run whose only
     unexpected case is `e2e/line-performance.spec.ts:178` follows section B's Known noise rule (green only with a green
     one-worker keystroke gate run of the same tree; the report names it). That run comes after the block, whose gate
@@ -13272,7 +13272,7 @@ bash .claude/run/2026-11-16/bin/http-status.sh cc-t12-http
 Expected:
 - `cc-t12-e2e`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
   `chromium expected <cc-t11-e2e's expected + 0> unexpected 0 flaky 0 skipped 2 duration <s>s` (Task 11's whole
-  suite, which equals Task 4's: no task from 5 to 11 adds a browser case), `mobile expected 6 unexpected 0 flaky 0
+  suite, which equals the 532 of `baseline.md` re-recorded at f58c0d28: no task from 5 to 11 adds a browser case), `mobile expected 6 unexpected 0 flaky 0
   skipped 0 duration <s>s`, `e2e-run exit 0`. `e2e/csp.spec.ts`, `e2e/request-time.spec.ts`, `e2e/density.spec.ts` and
   `e2e/offline.spec.ts` run inside it. The only tolerated unexpected case is
   `e2e/line-performance.spec.ts:178` timing out, and only when `cc-t12-pf` below is green (section B, Known noise;
@@ -14832,8 +14832,8 @@ Expected (each browser run is followed on the terminal, not in its `.out` file, 
 `${PIPESTATUS[0]}` of a run piped to `tee` is the script's own exit, where `$?` would be `tee`'s; lane O5 recorded
 `e2e-run exit 0` for the three runs, `rehearsal/O5-T15.md`):
 - `e2e.out`: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
-  `chromium expected <baseline + 114> unexpected 0 flaky 0 skipped 2 duration <s>s` (`baseline.md`'s chromium
-  expected plus Task 3's 110 and Task 4's 4; it equals `cc-t12-e2e`'s), `mobile expected 6 unexpected 0 flaky 0
+  `chromium expected <baseline + 0> unexpected 0 flaky 0 skipped 2 duration <s>s` (`baseline.md`'s chromium
+  expected, 532 since the re-record at f58c0d28, which already counts Task 3's 110 and Task 4's 4; it equals `cc-t12-e2e`'s), `mobile expected 6 unexpected 0 flaky 0
   skipped 0 duration <s>s`; then `e2e-run exit 0`;
 - `3eng.out`: `chromium exit 0` and `chromium expected <cc-t12-3eng's expected> unexpected 0 flaky 0 skipped
   <cc-t12-3eng's skipped>` (three engines +0 against `baseline.md`); then `e2e-run exit 0`;
@@ -15199,7 +15199,7 @@ The rulings, each written into the same ledger row with its evidence:
   `navigation-insights 1`, the `/[locale]/learn` line `m1.md` records under F6 (ruling 252), which Task 18's root
   parameters remove (Task 20 expects 0). A different insight count is ruled here with its lines, not a stop.
 - The M1 gate, every clause (spec 8 M1): four exits 0 with the counts of Task 14; both banners 1, the three warnings
-  0, `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium `expected <baseline + 114> unexpected 0 flaky 0
+  0, `route table: 59 patterns: ƒ 50, ◐ 5, ○ 3, ● 1`; chromium (`baseline.md` re-recorded at f58c0d28 reads 532, Task 3's 110 and Task 4's 4 included) `expected <baseline + 0> unexpected 0 flaky 0
   skipped 2`, mobile `expected 6`; three engines `unexpected 0`; `e2e-run exit 0` after each of the four browser
   runs (the Known-noise case below excepted); keystroke warm and cold p75 at or under 150 ms;
   five server-log lines at `next-encountered 0 unstable-value 0`; the default-form run (ruling 250): its build as
@@ -21978,7 +21978,7 @@ bash .claude/run/2026-11-16/bin/server-log-check.sh cc-t24-e2e
   `server-log check cc-t24-spec: next-encountered 0 unstable-value 0 (<n> lines read)`; the whole suite
   `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
   `chromium expected <Task 20's whole-suite expected + 5> unexpected 0 flaky 0 skipped 2 duration <s>s` (Tasks 21,
-  22 and 23 one case each, this task two; against Task 1's baseline `cc-t01-e2e`, + 121: Task 3's 110, Task 4's 4,
+  22 and 23 one case each, this task two; against `baseline.md` as re-recorded at f58c0d28, `cc-base2-e2e` (532, Task 3's 110 and Task 4's 4 included), + 7:
   Task 18's 2 and these 5; lane W3b counted the same total at this state), `mobile expected 6 unexpected 0 flaky 0
   skipped 0 duration <s>s`, `e2e-run exit 0` (lane O8 read it after both runs),
   `0 failing`, `server-log check cc-t24-e2e: next-encountered 0 unstable-value 0 (<n> lines read)`, exit 0. A
@@ -24620,7 +24620,7 @@ E3's ten rows in this order: `○ /_not-found`, `◐ /[locale]/[...rest]`, `◐ 
 Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh cc-t30-e2e; echo "e2e-run exit $?"`
 Expected: `home page rendered error boundaries (expect 0): 0`, `chromium exit 0`, `mobile exit 0`,
 `chromium expected <Task 28's whole-suite expected + 0> unexpected 0 flaky 0 skipped 2 ...` (against Task 1's
-baseline `cc-t01-e2e`, + 128: Task 3's 110, Task 4's 4, Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6),
+baseline as re-recorded at f58c0d28, `cc-base2-e2e` (532, Task 3's 110 and Task 4's 4 included), + 14: Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6),
 `mobile expected 6 unexpected 0 flaky 0 skipped 0 ...`, `e2e-run exit 0` (the kit exits nonzero on any unexpected
 case of any project, ruling 229). Inside it: `e2e/activity.spec.ts` with its 14 cases (rulings 203 and 238),
 `csp.spec.ts` (110 cases), `request-time.spec.ts` (4), `offline.spec.ts`. Lane M read this shape on the final tree
@@ -24788,10 +24788,10 @@ paragraph; ruling 259 (g); lane O12 read the clone's count the same way).
   | Item | Command (from the repo root) | Expected | Label |
   |---|---|---|---|
   | 1. Config and the build | `git grep -n "cacheComponents: true" -- apps/web/next.config.ts`; `git grep -n "partialPrefetching: true" -- apps/web/next.config.ts`; `git grep -n useCache -- apps/web/next.config.ts`; then `closing.md` `## Production build` | one hit, one hit, no output; `web build exit 0`, both banners 1, the three warnings 0 | firsthand |
-  | 2. The gate and its deltas | `diff <(sed -n '/^## Gate/,/^## Production build/p' docs/superpowers/evidence/2026-11-19-cache-components/baseline.md) <(sed -n '/^## Gate/,/^## Production build/p' docs/superpowers/evidence/2026-11-19-cache-components/closing.md)` | the four exit lines equal; each package's `Test Files` and `Tests` difference equals the sum of the deltas the task reports name for that package (the ledger lists each task's delta beside the total, and an unexplained difference is a finding): web `Test Files` +47 and `Tests` +123, coverage the same, every other package +0 (the bodies' deltas, Task 3 to Task 28; the rehearsal's final tree with the zod guard's typecheck case read web 385 and 3461 against Task 1's 338 and 3338, ruling 249); the `biome:` and `boundaries:` file counts are information (ruling 182) | firsthand |
+  | 2. The gate and its deltas | `diff <(sed -n '/^## Gate/,/^## Production build/p' docs/superpowers/evidence/2026-11-19-cache-components/baseline.md) <(sed -n '/^## Gate/,/^## Production build/p' docs/superpowers/evidence/2026-11-19-cache-components/closing.md)` | the four exit lines equal; each package's `Test Files` and `Tests` difference equals the sum of the deltas the task reports name for that package (the ledger lists each task's delta beside the total, and an unexplained difference is a finding): web `Test Files` +45 and `Tests` +117, coverage the same, every other package +0 (the bodies' deltas, Task 5 to Task 28; the baseline re-recorded at f58c0d28 already holds Task 3's +2 files and +6 tests, and its graphql line the @apollo/server lane's +1 file and +7 tests; the rehearsal's final tree with the zod guard's typecheck case read web 385 and 3461 against Task 1's 338 and 3338, ruling 249); the `biome:` and `boundaries:` file counts are information (ruling 182) | firsthand |
   | 3. The nonce | `closing.md` `## Browser suite`; `node .claude/run/2026-11-16/bin/e2e-fails.mjs .claude/run/2026-11-16/e2e/cc-t30-e2e/chromium.json` | `chromium ... unexpected 0`; `0 failing`. `e2e/csp.spec.ts`'s 110 cases and every `e2e/activity.spec.ts` case assert `cspViolations(page)` equal to `[]`, so no `securitypolicyviolation` fired in the whole chromium run | firsthand |
   | 4. The request-time line | `closing.md` `## Server log` (Task 30's four lines and the default-form run's two, Step 3) and Step 3's `cc-t31-ttfb` check; `git grep -n "Check the server log for request-time errors" -- .github/workflows/ci.yml .github/workflows/e2e-nightly.yml`; `git grep -n "e2e/smoke.spec.ts e2e/csp.spec.ts e2e/request-time.spec.ts" -- .github/workflows/ci.yml` | six lines `next-encountered 0 unstable-value 0`, `cc-t31-default-e2e`'s among them: on the shipped config the log shows no line for a missing `io()`, so that run, on a build without the `cachedNavigations` line, is the one of the six that could (spec 10 item 4 as amended; ruling 250); three step hits (the smoke and Line jobs of `ci.yml`, the nightly run) and one smoke run line (ruling 190, E8) | firsthand for the local checks and the workflow text; CI-deferred for the CI runs themselves |
-  | 5. The browser suite | `closing.md` `## Browser suite`, `## Line in three engines`, `## Keystroke gate` | chromium 0 unexpected, skipped 2, and `expected` equal to `baseline.md`'s + 128 (Task 3's 110, Task 4's 4, Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6; lane M read 542 against Task 1's 418 with 106 CSP cases); mobile `expected 6 unexpected 0`; the three-engine line 0 unexpected; warm and cold p75 at or under 150 ms; `offline.spec.ts` inside the green run (`git grep -n "test(" -- apps/web/e2e/offline.spec.ts` names its cases, none in `e2e-fails.mjs`'s output) | firsthand |
+  | 5. The browser suite | `closing.md` `## Browser suite`, `## Line in three engines`, `## Keystroke gate` | chromium 0 unexpected, skipped 2, and `expected` equal to `baseline.md`'s + 14 (the baseline re-recorded at f58c0d28 already counts Task 3's 110 and Task 4's 4; Task 18's 2, Tasks 21 to 24's 5, Task 25's 1, Task 26's 6; lane M read 542 against Task 1's 418 with 106 CSP cases); mobile `expected 6 unexpected 0`; the three-engine line 0 unexpected; warm and cold p75 at or under 150 ms; `offline.spec.ts` inside the green run (`git grep -n "test(" -- apps/web/e2e/offline.spec.ts` names its cases, none in `e2e-fails.mjs`'s output) | firsthand |
   | 6. The route table | `closing.md` `## Production build` and Step 3's `cc-t31-build` | `route table: 59 patterns: ƒ 49, ◐ 5, ○ 4, ● 1` with E3's ten rows in order, the same in both builds | firsthand |
   | 7. No deprecated locale API, no forbidden pattern | `pnpm.exe exec vitest run --project @nextcalc/web test/contracts/forbidden-patterns.test.ts test/contracts/route-ids.test.ts test/contracts/e2e-selectors.test.ts`; `git grep -nE "setRequestLocale|experimental\.useCache|unstable_cache|unstable_noStore" -- apps/web ":!*.test.*" ":!apps/web/test/contracts/forbidden-patterns.ts"` | all three files passed; the grep prints nothing and exits 1 (the excluded file is the gate's rules module, whose four rules name these APIs in their descriptions, patterns and samples, Tasks 13 and 19: lane O12 read 11 such lines there and no other line without the exclusion at the rehearsal's ledger commit, and the grep with the exclusion prints nothing there, exit 1, fix round R5); a printed line is a finding unless it matches the forbidden-pattern gate's allowlist entry and reason | firsthand |
   | 12. HTTP status parity | `diff <(grep '^| /' docs/superpowers/evidence/2026-11-19-cache-components/baseline.md) <(grep '^| /' docs/superpowers/evidence/2026-11-19-cache-components/closing.md)` | no output: the parity is exact against the base (ruling 235). The eleven statuses equal the base's, `/wasm/nope` and `/favicons/nope.png` included: they answered 200 between Tasks 12 and 17 and 404 again from Task 18 on, so a printed line, those two rows included, is a finding that stops the close. An unknown asset path's body differs by design (F7) and the diff does not read bodies. Lane W1b read an empty diff at the rehearsal's final tree | firsthand |
