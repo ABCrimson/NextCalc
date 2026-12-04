@@ -1,5 +1,6 @@
 import { prisma } from '@nextcalc/database';
 import type { Metadata } from 'next';
+import { io } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { cache } from 'react';
@@ -10,6 +11,8 @@ import { PostDetailClient } from './post-detail-client';
  * result. Returns null for a missing or soft-deleted post.
  */
 const getPost = cache(async (id: string) => {
+  // Request time from here: the post row.
+  await io();
   const post = await prisma.forumPost.findUnique({
     where: { id },
     select: { title: true, content: true, deletedAt: true },

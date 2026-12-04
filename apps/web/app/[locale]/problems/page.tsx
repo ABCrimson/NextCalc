@@ -14,6 +14,7 @@
  * ProblemBrowser with appropriate fallbacks.
  */
 
+import { io } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import type { DifficultyLevel } from '@/components/ui/difficulty-badge';
 import type { MathTopic } from '@/components/ui/topic-tag';
@@ -147,6 +148,8 @@ export default async function ProblemsPage({
   const page = parsePage(params['page']);
   const filters = parseProblemsFilters(params);
 
+  // Request time from here: the problem list and the catalogue counts.
+  await io();
   const [result, stats, t, tCommon] = await Promise.all([
     fetchProblemsPage(filters, page),
     ProblemManager.getCatalogueStats(),

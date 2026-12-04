@@ -1,9 +1,19 @@
 import { notFound } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
+const { findUnique, io, order } = vi.hoisted(() => {
+  const order: string[] = [];
+  return {
+    findUnique: vi.fn(),
+    io: vi.fn(async () => {
+      order.push('io');
+    }),
+    order,
+  };
+});
 
 vi.mock('@nextcalc/database', () => ({ prisma: { forumPost: { findUnique } } }));
+vi.mock('next/cache', () => ({ io }));
 // React's request-scoped cache() only memoizes inside a server render; model it
 // with a per-id memo so the test can assert that both callers share one read.
 vi.mock('react', async (importOriginal) => ({
@@ -28,6 +38,7 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 beforeEach(() => {
   vi.mocked(notFound).mockClear();
   findUnique.mockReset();
+  order.length = 0;
 });
 
 describe('forum post page', () => {
@@ -61,5 +72,18 @@ describe('forum post page', () => {
     findUnique.mockRejectedValue(new Error('db down'));
     const meta = await generateMetadata(params('x'));
     expect(meta.title).toBe('postTitle');
+  });
+
+  it('awaits io() before the post row read, for the page and the metadata', async () => {
+    findUnique.mockImplementation(async () => {
+      order.push('prisma');
+      return null;
+    });
+    await PostDetailPage(params('order'));
+    expect(order.slice(0, 2)).toEqual(['io', 'prisma']);
+    order.length = 0;
+    // A fresh id: the react mock above memoizes the read per id.
+    await generateMetadata(params('order-meta'));
+    expect(order.slice(0, 2)).toEqual(['io', 'prisma']);
   });
 });

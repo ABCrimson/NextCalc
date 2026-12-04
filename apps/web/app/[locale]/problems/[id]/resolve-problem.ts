@@ -15,6 +15,7 @@ import {
   type Problem,
   ProblemType,
 } from '@nextcalc/math-engine/problems';
+import { io } from 'next/cache';
 import { cache } from 'react';
 import { ProblemManager } from '@/lib/cms/problem-manager';
 
@@ -118,6 +119,8 @@ export function toSolverProblem(row: DbProblemRow): Problem {
  * the result through React `cache`.
  */
 export const resolveProblem = cache(async (param: string): Promise<ResolvedProblem | null> => {
+  // Request time from here: the problem row.
+  await io();
   const row =
     (await ProblemManager.getProblemBySlug(param)) ?? (await ProblemManager.getProblemById(param));
   if (row) {

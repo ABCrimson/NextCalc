@@ -3,10 +3,19 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProblemsPageClientProps } from './problems-page-client';
 
-const { managerMock, clientProps } = vi.hoisted(() => ({
-  managerMock: { getProblems: vi.fn(), getCatalogueStats: vi.fn() },
-  clientProps: [] as ProblemsPageClientProps[],
-}));
+const { managerMock, clientProps, io, order } = vi.hoisted(() => {
+  const order: string[] = [];
+  return {
+    managerMock: { getProblems: vi.fn(), getCatalogueStats: vi.fn() },
+    clientProps: [] as ProblemsPageClientProps[],
+    io: vi.fn(async () => {
+      order.push('io');
+    }),
+    order,
+  };
+});
+
+vi.mock('next/cache', () => ({ io }));
 
 vi.mock('@/lib/cms/problem-manager', () => ({ ProblemManager: managerMock }));
 vi.mock('./problems-page-client', () => ({
@@ -60,6 +69,7 @@ const visit = (page?: string) =>
 
 beforeEach(() => {
   clientProps.length = 0;
+  order.length = 0;
   managerMock.getCatalogueStats.mockResolvedValue({ problems: 2, topics: 1, difficulties: 1 });
 });
 
@@ -111,5 +121,15 @@ describe('problems page', () => {
 
     await expect(visit()).rejects.toBe(leak);
     expect(clientProps).toHaveLength(0);
+  });
+
+  it('awaits io() before the problem list and the catalogue counts', async () => {
+    managerMock.getProblems.mockResolvedValue(pageResult([], 0, 0));
+    managerMock.getCatalogueStats.mockImplementation(async () => {
+      order.push('ProblemManager');
+      return { problems: 0, topics: 0, difficulties: 0 };
+    });
+    await visit();
+    expect(order.slice(0, 2)).toEqual(['io', 'ProblemManager']);
   });
 });

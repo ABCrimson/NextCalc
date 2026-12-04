@@ -1,9 +1,19 @@
 import { notFound } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
+const { findUnique, io, order } = vi.hoisted(() => {
+  const order: string[] = [];
+  return {
+    findUnique: vi.fn(),
+    io: vi.fn(async () => {
+      order.push('io');
+    }),
+    order,
+  };
+});
 
 vi.mock('@nextcalc/database', () => ({ prisma: { user: { findUnique } } }));
+vi.mock('next/cache', () => ({ io }));
 vi.mock('./user-profile-client', () => ({ UserProfileClient: () => null }));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
@@ -16,6 +26,7 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 beforeEach(() => {
   vi.mocked(notFound).mockClear();
   findUnique.mockReset();
+  order.length = 0;
 });
 
 describe('forum user profile page', () => {
@@ -29,6 +40,15 @@ describe('forum user profile page', () => {
     findUnique.mockResolvedValue({ id: 'u1' });
     await UserProfilePage(params('u1'));
     expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it('awaits io() before the user row read', async () => {
+    findUnique.mockImplementation(async () => {
+      order.push('prisma');
+      return null;
+    });
+    await UserProfilePage(params('order'));
+    expect(order.slice(0, 2)).toEqual(['io', 'prisma']);
   });
 });
 
