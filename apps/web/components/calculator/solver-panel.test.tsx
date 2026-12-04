@@ -106,6 +106,8 @@ vi.mock('@nextcalc/math-engine/verify', async (importOriginal) => {
 });
 
 beforeAll(async () => {
+  // KaTeX's cold import is paid here, so no case's wait bounds it (ruling 487).
+  await import('katex');
   const { verifyRoots } = await import('@nextcalc/math-engine/verify');
   verifyRoots('x^2 - 4 = 0', 'x', {
     kind: 'set',
@@ -696,6 +698,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     // No step to expand or collapse, so no toggle (RW-1).
     expect(screen.queryByRole('button', { name: /^(Expand|Collapse) all steps$/ })).toBeNull();
     const details = document.querySelector('details');
+    expect(details).not.toBeNull();
     // Wait for the receipt's struck-through output to be typeset, so the reads below are not
     // vacuous: every MathRenderer of this commit writes its TeX on the same katex promise.
     await waitFor(() => expect(details?.querySelector('annotation')).not.toBeNull());
