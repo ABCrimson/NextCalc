@@ -179,7 +179,7 @@ re-reads the file (section B, Process, last bullet) and uses the line given here
   at the same lines: `PC:types/types.d.ts` `:84`, `:137`, `:327`, `:1007`, `:1118`, `:3543-3581`, `:3575`, `:5582`,
   `:5780`, `:5797`, `:11310-11321`; `PW:lib/program.js:62-63`; `PW:lib/matchers/expect.js:11497-11507`.
 - Vitest 5.2.0-beta.1 (`V:` = `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/`)
-  and `@vitest/spy` 5.2.0-beta.1: `V:dist/index.d.ts` `:809` (`stubEnv`) is `:811` and `:634` (`hoisted`) is `:636`;
+  and `@vitest/spy` 5.2.0-beta.1: `V:dist/index.d.ts` `:809` (`stubEnv`) is `:811`, `:817` (`unstubAllEnvs`) is `:819` and `:634` (`hoisted`) is `:636`;
   `chunks/config.d.BpJq6tRA.d.ts:2698` is `V:dist/chunks/config.d.J3crgLwR.d.ts:2820`; `chunks/run.zBhXlcZQ.js:3080-3089`
   is `V:dist/chunks/run.DZNZEVd0.js:3703-3712`; `chunks/index.C7Nn66Gy.js` (`:449-458`, `:1199-1235`, `:1219-1233`) is
   `V:dist/chunks/index.BU-1VmBk.js` at the same lines; `chunks/index.DNcttN5a.js:7251-7259` is
