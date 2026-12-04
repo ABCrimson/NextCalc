@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { buildEnv, stackEnv } from '../../lib/stack-env';
 import { formatVersion, STACK_MANIFEST_KEYS } from '../../lib/stack-versions';
+import { ROOT_LAYOUT } from '../../scripts/root-layout';
 
 /**
  * Guards the homepage hero badges against version drift.
@@ -131,7 +132,7 @@ describe('badge wiring', () => {
 
 describe('no hardcoded versions in user-facing copy', () => {
   const HOMEPAGE = resolve(WEB_ROOT, 'app/[locale]/page.tsx');
-  const LAYOUT = resolve(WEB_ROOT, 'app/layout.tsx');
+  const LAYOUT = resolve(WEB_ROOT, ROOT_LAYOUT);
   const VERSION_LITERAL = /(TypeScript|Tailwind|React|Next\.js|Turbopack)\s+v?\d+\.\d+/g;
 
   it('the SEO metadata never hardcodes a stack version literal', () => {
@@ -140,7 +141,7 @@ describe('no hardcoded versions in user-facing copy', () => {
     const offenders = [...readFileSync(LAYOUT, 'utf8').matchAll(VERSION_LITERAL)].map((m) => m[0]);
     expect(
       offenders,
-      `Hardcoded version literal(s) in app/layout.tsx: ${offenders.join(', ')}. ` +
+      `Hardcoded version literal(s) in ${ROOT_LAYOUT}: ${offenders.join(', ')}. ` +
         'Build the string from STACK_VERSIONS instead.',
     ).toEqual([]);
   });

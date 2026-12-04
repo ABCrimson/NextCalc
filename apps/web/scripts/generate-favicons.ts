@@ -29,6 +29,7 @@ import {
 } from '../lib/brand/favicons';
 import { packIco, pngSize } from '../lib/brand/ico';
 import { rewriteLayoutIcoSizes, rewriteManifestIcoSizes } from './favicon-rewrites';
+import { ROOT_LAYOUT } from './root-layout';
 
 const webRoot = join(import.meta.dirname, '..');
 const publicDir = join(webRoot, 'public');
@@ -132,7 +133,7 @@ async function applyConcept(id: FaviconId): Promise<void> {
     rewriteManifestIcoSizes(readFileSync(manifestPath, 'utf8'), icoSizes),
     'utf8',
   );
-  const layoutPath = join(webRoot, 'app', 'layout.tsx');
+  const layoutPath = join(webRoot, ROOT_LAYOUT);
   writeFileSync(
     layoutPath,
     rewriteLayoutIcoSizes(readFileSync(layoutPath, 'utf8'), icoSizes),
@@ -145,7 +146,7 @@ async function applyConcept(id: FaviconId): Promise<void> {
   console.log(
     '  Colors are not written: edit THEME_BACKGROUND in lib/theme-constants.ts to change the brand surface.',
   );
-  console.log(`  app/manifest.ts + app/layout.tsx updated (favicon.ico sizes → ${icoSizes})`);
+  console.log(`  app/manifest.ts + ${ROOT_LAYOUT} updated (favicon.ico sizes → ${icoSizes})`);
 }
 
 main().catch((error: unknown) => {

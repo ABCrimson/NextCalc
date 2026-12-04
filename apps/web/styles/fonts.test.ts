@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { ROOT_LAYOUT } from '@/scripts/root-layout';
 import { buildGlobalsCss } from '@/test/design/tailwind-build';
 import { fontVariableClasses } from './fonts';
 
@@ -92,7 +93,7 @@ describe('next/font faces (spec 5.3)', () => {
   });
 
   it('no longer loads Inter or JetBrains Mono', () => {
-    for (const file of ['app/layout.tsx', 'styles/fonts.ts']) {
+    for (const file of [ROOT_LAYOUT, 'styles/fonts.ts']) {
       const source = readFileSync(resolve(import.meta.dirname, '..', file), 'utf8');
       expect(source, file).not.toMatch(/(?<![A-Za-z_])Inter(?![A-Za-z_])/);
       expect(source, file).not.toMatch(/JetBrains/);
