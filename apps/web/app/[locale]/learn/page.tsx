@@ -1,5 +1,6 @@
 import { getAllTopics, getDefinitionCountByTopic } from '@nextcalc/math-engine/knowledge';
 import type { Metadata } from 'next';
+import { cacheLife } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { localeFromParams } from '@/app/[locale]/locale-params';
 import { LearnContent } from './learn-content';
@@ -34,6 +35,9 @@ export async function generateMetadata({
  */
 async function getLearnPageData() {
   'use cache';
+  // The knowledge base changes only with a deployment, and the cache key
+  // already includes the build id, so the longest profile is the true lifetime.
+  cacheLife('max');
 
   const topicsReadonly = await getAllTopics();
   const definitionCountsMap = await getDefinitionCountByTopic();

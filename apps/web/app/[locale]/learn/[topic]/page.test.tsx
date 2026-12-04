@@ -1,7 +1,7 @@
 import { MathTopic } from '@nextcalc/math-engine/knowledge';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getTranslations, auth, io, order } = vi.hoisted(() => {
+const { getTranslations, auth, io, cacheLife, order } = vi.hoisted(() => {
   const order: string[] = [];
   return {
     getTranslations: vi.fn(async () => (key: string) => key),
@@ -12,12 +12,14 @@ const { getTranslations, auth, io, order } = vi.hoisted(() => {
     io: vi.fn(async () => {
       order.push(await Promise.resolve('io')); // one microtask late: a dropped await shows
     }),
+    cacheLife: vi.fn(),
     order,
   };
 });
 
 vi.mock('next-intl/server', () => ({ getTranslations }));
-vi.mock('next/cache', () => ({ io }));
+// cacheLife throws outside a 'use cache' scope of a Next render, so the test records the call (ruling 177).
+vi.mock('next/cache', () => ({ io, cacheLife }));
 vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
@@ -82,5 +84,10 @@ describe('learn/[topic] page', () => {
   it('awaits io() below the cached content and before the session read', async () => {
     await TopicPage({ params: Promise.resolve({ locale: 'de', topic: 'logic' }) });
     expect(order.slice(0, 3)).toEqual(['content', 'io', 'auth']);
+  });
+
+  it('gives the topic scope the longest lifetime', async () => {
+    await TopicPage({ params: Promise.resolve({ locale: 'en', topic: 'logic' }) });
+    expect(cacheLife).toHaveBeenCalledWith('max');
   });
 });

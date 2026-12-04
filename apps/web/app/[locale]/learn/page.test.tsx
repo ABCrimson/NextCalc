@@ -8,6 +8,10 @@ vi.mock('@nextcalc/math-engine/knowledge', () => ({
   getDefinitionCountByTopic: async () => new Map([['Calculus', 3]]),
 }));
 vi.mock('./learn-content', () => ({ LearnContent: () => null }));
+// cacheLife throws outside a 'use cache' scope of a Next render (next/dist/server/use-cache/cache-life.js:16-31),
+// so the test records the call instead (ruling 177).
+const { cacheLife } = vi.hoisted(() => ({ cacheLife: vi.fn() }));
+vi.mock('next/cache', () => ({ cacheLife }));
 
 import LearnPage from './page';
 
@@ -15,5 +19,10 @@ describe('LearnPage', () => {
   it('resolves for a locale read from the awaited params', async () => {
     const page = LearnPage({ params: Promise.resolve({ locale: 'fr' }) });
     await expect(page).resolves.toBeTruthy();
+  });
+
+  it('gives the knowledge-base scope the longest lifetime', async () => {
+    await LearnPage({ params: Promise.resolve({ locale: 'en' }) });
+    expect(cacheLife).toHaveBeenCalledWith('max');
   });
 });

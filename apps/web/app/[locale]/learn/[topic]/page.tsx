@@ -3,7 +3,7 @@ import { type Definition, getDefinitionsByTopic, MathTopic } from '@nextcalc/mat
 import { getProblemsByTopic, type Problem } from '@nextcalc/math-engine/problems';
 import { ArrowLeft, BookOpen, Code, Puzzle } from 'lucide-react';
 import type { Metadata } from 'next';
-import { io } from 'next/cache';
+import { cacheLife, io } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { localeFromParams } from '@/app/[locale]/locale-params';
@@ -65,6 +65,9 @@ export async function generateMetadata({
  */
 async function getTopicStaticContent(topic: MathTopic) {
   'use cache';
+  // The knowledge base changes only with a deployment, and the cache key
+  // already includes the build id, so the longest profile is the true lifetime.
+  cacheLife('max');
 
   const definitions = getDefinitionsByTopic(topic);
   const problems = getProblemsByTopic(topic);
