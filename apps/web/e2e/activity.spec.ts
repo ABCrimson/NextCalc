@@ -192,3 +192,94 @@ test.describe('hidden route: /en/plot (A2 batch 3)', () => {
     expect(problems.consoleErrors).toEqual([]);
   });
 });
+
+test.describe('hidden route: /en (A2 batch 4)', () => {
+  // Home carries the Line's document keydown capture listener (line.tsx:129) and the install prompt's two window
+  // listeners (InstallPWA, rendered by HomeInstallPrompt,
+  // app/[locale]/_components/home-calculator.tsx:39-40). The frame's own document keydown listeners (the
+  // command palette, the theme toggle) are on the reference page too, which is why the block compares against
+  // /en/solver rather than against 0.
+  const KEYS = ['document:keydown', 'window:beforeinstallprompt', 'window:appinstalled'] as const;
+
+  test('leaving /en releases its window and document listeners and its animation frames', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+
+    const ref = await context.newPage();
+    await installListenerLedger(ref);
+    await ref.goto('/en/solver');
+    await settle(ref);
+    const reference = await globalListeners(ref, KEYS);
+    const referenceFrames = await framesInOneSecond(ref);
+    await ref.close();
+    expect(referenceFrames, 'the reference page /en/solver must not animate (E6)').toBeLessThan(5);
+
+    await installListenerLedger(page);
+    await page.goto('/en');
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.solver)).click();
+    await page.waitForURL(/[/]en[/]solver$/);
+    await settle(page);
+
+    expect(await globalListeners(page, KEYS)).toEqual(reference);
+    expect(await framesInOneSecond(page)).toBeLessThan(5);
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
+  });
+
+  test("the Line's slash shortcut does not act from the hidden home page", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+
+    // React hides an Activity subtree with display: none, so a leaked handler's field.focus() on the hidden
+    // textarea does nothing; its observable act is event.preventDefault() (line.tsx:118). The probe blurs the
+    // focused element, so the Line's editable-target guard (line.tsx:116) does not apply, then records in a
+    // bubble-phase window listener, which runs after every document capture listener, whether the slash was
+    // prevented.
+    const installSlashProbe = (target: Page) =>
+      target.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        window.addEventListener('keydown', (event) => {
+          if (event.code === 'Slash')
+            Reflect.set(window, '__slashPrevented', event.defaultPrevented);
+        });
+      });
+    const slashPrevented = (target: Page) =>
+      target.evaluate(() => Reflect.get(window, '__slashPrevented'));
+
+    const ref = await context.newPage();
+    await ref.goto('/en/solver');
+    await settle(ref);
+    await installSlashProbe(ref);
+    await ref.keyboard.press('/');
+    const reference = await slashPrevented(ref);
+    await ref.close();
+    expect(reference, 'no handler on /en/solver prevents the slash (E6)').toBe(false);
+
+    await page.goto('/en');
+    // LINE_INPUT_ID (components/line/line-input.tsx:31) is 'line-input'.
+    await expect(page.locator('#line-input')).toBeVisible();
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.solver)).click();
+    await page.waitForURL(/[/]en[/]solver$/);
+    await settle(page);
+    await installSlashProbe(page);
+    await page.keyboard.press('/');
+
+    expect(await slashPrevented(page)).toBe(reference);
+    await expect(page.locator('#line-input')).not.toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('line-input');
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
+  });
+});

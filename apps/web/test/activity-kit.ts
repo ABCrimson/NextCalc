@@ -113,3 +113,27 @@ export function trackListeners(host: EventTarget): ListenerLedger {
       live.filter((entry) => entry.type === type && where(entry.target)).length,
   };
 }
+
+/**
+ * The MediaQueryList objects of test/setup.ts's matchMedia mock that had a listener added: the queries the module
+ * watches. Each carries its own addEventListener and removeEventListener spies. The mock's call history starts
+ * empty in every test (the web project's `mockReset`), so a test may read it at any point of the case.
+ */
+export function watchedQueries(): MediaQueryList[] {
+  return vi
+    .mocked(window.matchMedia)
+    .mock.results.flatMap((result) =>
+      result.type === 'return' && vi.mocked(result.value.addEventListener).mock.calls.length > 0
+        ? [result.value]
+        : [],
+    );
+}
+
+/** True when every watched query had each listener it was given removed again. */
+export function everyWatchReleased(): boolean {
+  return watchedQueries().every((query) => {
+    const added = vi.mocked(query.addEventListener).mock.calls.map(([, listener]) => listener);
+    const removed = vi.mocked(query.removeEventListener).mock.calls.map(([, listener]) => listener);
+    return added.every((listener) => removed.includes(listener));
+  });
+}
