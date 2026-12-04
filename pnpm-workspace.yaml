@@ -12,7 +12,7 @@ catalog:
   "@types/node": 26.6.11
   "@types/three": 0.187.0
   "@webgpu/types": 0.1.74
-  axe-core: 4.14.1-canary.32d9bd5
+  axe-core: 4.14.1-canary.2bd3ec7
   fast-check: 5.0.0-beta
   graphql: 17.1.0
   happy-dom: 21.0.4
@@ -26,7 +26,7 @@ catalog:
   tsx: 4.23.15
   typescript: "7.1.0-dev.20261201.1"
   vitest: 5.2.0-beta.1
-  wrangler: 4.170.0
+  wrangler: 4.171.0
   zod: 4.6.7
 
 catalogMode: strict
@@ -65,6 +65,16 @@ permissions:
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  - "@cloudflare/workers-utils@0.61.0"
+  - "@playwright/test@1.66.0-alpha-2026-12-04"
+  - "@tanstack/react-virtual@3.14.32"
+  - "@tanstack/virtual-core@3.19.17"
+  - axe-core@4.14.1-canary.2bd3ec7
+  - miniflare@5.20261201.0-beta
+  - playwright-core@1.66.0-alpha-2026-12-04
+  - playwright@1.66.0-alpha-2026-12-04
+  - wrangler@4.171.0
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).

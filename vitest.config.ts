@@ -155,7 +155,7 @@ export default defineConfig({
       },
       {
         extends: false,
-        // UPSTREAM BLOCKER (evaluated 2026-07-09, re-verified 2026-12-01):
+        // UPSTREAM BLOCKER (evaluated 2026-07-09, re-verified 2026-12-04):
         // @cloudflare/vitest-pool-workers was evaluated for this worker's DO storage
         // read-modify-write path (the strongest candidate of the 3 workers, per repo
         // convention). Latest published version is 0.23.0 (npm dist-tag "latest"; no
