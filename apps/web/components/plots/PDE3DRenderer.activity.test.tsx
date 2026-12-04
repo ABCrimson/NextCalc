@@ -1,0 +1,74 @@
+import { act, render } from '@testing-library/react';
+import { Activity } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { queueFrames } from '@/test/activity-kit';
+
+const fakes = vi.hoisted(() => ({
+  renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
+  controls: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
+}));
+
+vi.mock('three', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('three')>();
+  class FakeWebGLRenderer {
+    domElement = document.createElement('canvas');
+    toneMapping = actual.NoToneMapping;
+    toneMappingExposure = 1;
+    outputColorSpace = actual.SRGBColorSpace;
+    dispose = vi.fn();
+    setPixelRatio = vi.fn();
+    setSize = vi.fn();
+    render = vi.fn();
+    constructor() {
+      fakes.renderers.push(this);
+    }
+  }
+  return { ...actual, WebGLRenderer: FakeWebGLRenderer };
+});
+
+vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
+  OrbitControls: class {
+    target = { set: vi.fn() };
+    update = vi.fn();
+    dispose = vi.fn();
+    constructor() {
+      fakes.controls.push(this);
+    }
+  },
+}));
+
+import { PDE3DRenderer } from './PDE3DRenderer';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('PDE3DRenderer under Activity (E9 A2 row 22)', () => {
+  it('releases what it started when hidden under Activity', () => {
+    const frames = queueFrames();
+    const view = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <PDE3DRenderer
+          scalarField={new Float32Array(4 * 4 * 4)}
+          gridSize={4}
+          renderMode="slices"
+          isovalue={0.5}
+          slicePositions={[0.5, 0.5, 0.5]}
+          colormap="viridis"
+        />
+      </Activity>
+    );
+    const { rerender } = render(view('visible'));
+    expect(frames.queued('animate')).toBe(1);
+    expect(fakes.renderers).toHaveLength(1);
+    expect(fakes.controls).toHaveLength(1);
+
+    act(() => {
+      rerender(view('hidden'));
+    });
+
+    expect(frames.queued('animate')).toBe(0);
+    expect(fakes.controls[0]?.dispose).toHaveBeenCalledTimes(1);
+    expect(fakes.renderers[0]?.dispose).toHaveBeenCalledTimes(1);
+  });
+});

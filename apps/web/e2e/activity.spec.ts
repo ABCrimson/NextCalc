@@ -154,3 +154,41 @@ test.describe('hidden route: /en/algorithms/dijkstra (A2 batch 2)', () => {
     expect(problems.consoleErrors).toEqual([]);
   });
 });
+
+test.describe('hidden route: /en/plot (A2 batch 3)', () => {
+  // The plot page passes enableAnnotations to Plot2D (plot/page.tsx:968, :1318), so its window keydown listener
+  // (Plot2D.tsx:502) is live at rest and must leave with the page (:503). Frames are counted on /en/solver, which
+  // does not animate (the reference's precondition), so a frame counted there comes from the hidden page.
+  const KEYS = ['window:keydown'] as const;
+
+  test('leaving /en/plot releases its window and document listeners and its animation frames', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+
+    const ref = await context.newPage();
+    await installListenerLedger(ref);
+    await ref.goto('/en/solver');
+    await settle(ref);
+    const reference = await globalListeners(ref, KEYS);
+    const referenceFrames = await framesInOneSecond(ref);
+    await ref.close();
+    expect(referenceFrames, 'the reference page /en/solver must not animate (E6)').toBeLessThan(5);
+
+    await installListenerLedger(page);
+    await page.goto('/en/plot');
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.solver)).click();
+    await page.waitForURL(/[/]en[/]solver$/);
+    await settle(page);
+
+    expect(await globalListeners(page, KEYS)).toEqual(reference);
+    expect(await framesInOneSecond(page)).toBeLessThan(5);
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
+  });
+});
