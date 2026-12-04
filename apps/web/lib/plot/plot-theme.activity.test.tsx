@@ -28,7 +28,7 @@ function recordMutationObservers() {
   return records;
 }
 
-/** Subscribes to the plot theme store, as every plot does. */
+/** Subscribes to the plot theme store, as Plot2D, FunctionInput and the Line's graph view do. */
 function Probe() {
   return <output>{usePlotTheme() === null ? 'none' : 'theme'}</output>;
 }

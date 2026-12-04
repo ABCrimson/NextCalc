@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { everyWatchReleased, watchedQueries } from '@/test/activity-kit';
 import { useReducedMotion } from './use-reduced-motion';
 
-/** Subscribes to the reduced-motion store, as every animated component does. */
+/** Subscribes to the reduced-motion store, as the share button and the variable sliders do. */
 function Probe() {
   return <output>{String(useReducedMotion())}</output>;
 }
