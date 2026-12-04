@@ -3724,7 +3724,7 @@ two before a job comment).
   # Typecheck, unit tests and the build can all pass while every page renders
   # an error screen, so each pull request loads the app in a real browser.
   # csp.spec.ts checks the script nonce on every sitemap route in two locales,
-  # and request-time.spec.ts renders four routes no other case here visits.
+  # and request-time.spec.ts asserts the status and the body of four routes.
   # The server-log check below reads the server's output of these runs; while
   # next.config.ts sets cachedNavigations: false it cannot see a missing io(),
   # and it regains that when the option goes. The full matrix stays in
@@ -14406,7 +14406,7 @@ New string, exactly (E8):
   # Typecheck, unit tests and the build can all pass while every page renders
   # an error screen, so each pull request loads the app in a real browser.
   # csp.spec.ts checks the script nonce on every sitemap route in two locales,
-  # and request-time.spec.ts renders four routes no other case here visits.
+  # and request-time.spec.ts asserts the status and the body of four routes.
   # The server-log check below reads the server's output of these runs; while
   # next.config.ts sets cachedNavigations: false it cannot see a missing io(),
   # and it regains that when the option goes. The full matrix stays in
@@ -14603,8 +14603,8 @@ unless the run was cancelled, so the nightly run, red on
 math-parity.spec.ts until its -linux baselines exist, still reports it.
 The smoke step also runs e2e/csp.spec.ts and e2e/request-time.spec.ts,
 so the nonce gate runs on every pull request (K1's fallback, ruling 190)
-and the check reads the server output of the four routes no other case
-visits; the smoke job's header comment says so. While next.config.ts
+and the check reads the server output of the four routes whose status
+and body request-time.spec.ts asserts; the smoke job's header comment says so. While next.config.ts
 sets cachedNavigations: false the server prints nothing for a missing
 io(), so the check costs nothing until the option goes (ruling 250).
 

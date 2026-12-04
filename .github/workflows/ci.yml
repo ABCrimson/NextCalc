@@ -130,7 +130,7 @@ jobs:
   # Typecheck, unit tests and the build can all pass while every page renders
   # an error screen, so each pull request loads the app in a real browser.
   # csp.spec.ts checks the script nonce on every sitemap route in two locales,
-  # and request-time.spec.ts renders four routes no other case here visits.
+  # and request-time.spec.ts asserts the status and the body of four routes.
   # The server-log check below reads the server's output of these runs; while
   # next.config.ts sets cachedNavigations: false it cannot see a missing io(),
   # and it regains that when the option goes. The full matrix stays in
