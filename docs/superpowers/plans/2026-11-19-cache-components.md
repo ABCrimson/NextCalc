@@ -1602,7 +1602,7 @@ Task 8's tests (its red at the base: the stubbed date is not what the base print
   with `vi.stubEnv('BUILD_DATE', '2026-11-19T00:00:00.000Z')`, the 16 entries whose URL is
   `` `${APP_URL}/${locale}` `` or `` `${APP_URL}/${locale}/forum` `` carry `lastModified` equal
   (`toEqual`) to `new Date('2026-11-19T00:00:00.000Z')` and the other 384 carry none; with
-  `vi.stubEnv('BUILD_DATE', undefined)` (Vitest 5.2.0-beta.1 accepts `undefined`, `vitest/dist/index.d.ts:809`) no entry
+  `vi.stubEnv('BUILD_DATE', undefined)` (Vitest 5.2.0-beta.1 accepts `undefined`, `vitest/dist/index.d.ts:811`) no entry
   carries `lastModified`. At the base both cases fail: the base stamps the current time (`:133` `const now = new
   Date();`) on the 16 entries whatever the variable holds, so the first fails on the value and the second on
   `not.toHaveProperty('lastModified')`.
@@ -3049,7 +3049,7 @@ it('gives every rule a unique id', () => {
 ```
 
 `describe.each` over objects interpolates `$id` and `$task` into the title (installed Vitest 5.2.0-beta.1,
-`vitest/dist/chunks/run.DZNZEVd0.js:3080-3089`). Test counts for the deltas of section B: Task 13 adds 1 web test
+`vitest/dist/chunks/run.DZNZEVd0.js:3703-3712`). Test counts for the deltas of section B: Task 13 adds 1 web test
 file and 22 tests (3 stripper cases, 3 per rule for 6 rules, 1 for the ids; ruling 189 added the sixth rule, 3 cases);
 Task 19 adds 0 files and 12 tests (3 per rule for 4 rules). After Task 19 the file holds 34 tests over 10 rules.
 
@@ -5648,7 +5648,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   `collectPageProblems`; `collectCspViolations`, `cspViolations` (Task 3); `toolsMenuItem` and `en` from
   `e2e/nav-locators.ts`; Task 18's `./activity-probes` import of `activity.spec.ts` as exact text (ruling 210);
   `vi.spyOn` on a prototype (`@vitest/spy` 5.2.0-beta.1 `dist/index.js:277-362`) and `vi.stubGlobal` over happy-dom's
-  window getters (`index.notDaLGe.js:7251-7259`, `index.BU-1VmBk.js:1219-1233`), read, not run (ruling 209 runs the
+  window getters (`index.notDaLGe.js:7485-7493`, `index.BU-1VmBk.js:1219-1233`), read, not run (ruling 209 runs the
   32 tests).
 - **Produces:** in `apps/web/test/activity-kit.ts` (imported as `@/test/activity-kit`), `type FrameQueue = { queued:
   (name?: string) => number; step: (now?: number) => void }`, `queueFrames(): FrameQueue`, `type ListenerLedger = {
@@ -11112,9 +11112,9 @@ git show --stat --format=%h%n%s HEAD
   `sitemap` and `dynamicContentPaths` (`apps/web/app/sitemap.ts:131`, `:129`, tree); `APP_URL`
   (`apps/web/app/[locale]/seo`, tree) and `routing` (`apps/web/i18n/routing`, tree), both already imported by
   `sitemap.test.ts:4` and `:6`; Vitest 5.2.0-beta.1 `vi.stubEnv` and `vi.unstubAllEnvs`
-  (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/index.d.ts:809`:
+  (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/index.d.ts:811`:
   `stubEnv: <T extends string>(name: T, value: T extends "PROD" | "DEV" | "SSR" ? boolean | undefined : string | undefined) => VitestUtils;`,
-  and `:817` `unstubAllEnvs: () => VitestUtils;`).
+  and `:819` `unstubAllEnvs: () => VitestUtils;`).
 - Produces:
   - `export const buildEnv: { readonly BUILD_DATE: string }` in `apps/web/lib/stack-env.ts` (written
     `{ BUILD_DATE: new Date().toISOString() } as const`), read by `apps/web/next.config.ts` in this task.
@@ -13529,9 +13529,9 @@ Expected: before the add, `git status --short` prints exactly ` M apps/web/app/[
   - Node 26.14.0 `path.posix.matchesGlob(path, pattern): boolean` (installed `@types/node` 26.6.11,
     `node_modules/.pnpm/@types+node@26.6.11/node_modules/@types/node/path.d.ts:87`).
   - Vitest 5.2.0-beta.1 `describe.each` over a `ReadonlyArray<T>`
-    (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/chunks/config.d.J3crgLwR.d.ts:2698`,
+    (`node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/chunks/config.d.J3crgLwR.d.ts:2820`,
     `<T>(cases: ReadonlyArray<T>): EachFunctionReturn<T[]>`), whose title interpolates `$id` and `$task` from an
-    object item (`.../vitest/dist/chunks/run.DZNZEVd0.js:3080-3089`, `formatAttribute`).
+    object item (`.../vitest/dist/chunks/run.DZNZEVd0.js:3703-3712`, `formatAttribute`).
   - E5 in full: the module's exported shape, the literal bodies, the six rules of Task 13 with `CLOCK`, `RANDOM` and
     the three Route Handler allowlist entries, the literal test file, and the step order that shows each rule failing.
   - From earlier tasks: Task 8 removed the clock read at `app/sitemap.ts:133` (`const now = new Date();` at the
@@ -17968,7 +17968,7 @@ git show --stat --oneline HEAD
 - Globs never contain `[`, which a glob reads as a character class; allowlist entries are exact `SourceFile.rel`
   paths compared with `===` (E5).
 - The test file is not edited; its `describe.each` interpolates `$id` and `$task` into each title (installed Vitest
-  5.2.0-beta.1, `vitest/dist/chunks/run.DZNZEVd0.js:3080-3089`, E5), which is how the failure titles above read.
+  5.2.0-beta.1, `vitest/dist/chunks/run.DZNZEVd0.js:3703-3712`, E5), which is how the failure titles above read.
 - `getPathname({ href, locale })` builds a document URL and is not a navigation: no rule names it, so Task 18's
   switch (`const target = getPathname({ href: pathname, locale: newLocale });` then `window.location.assign(...)`)
   stays legal, and `.assign(` is not one of the matched calls (E5).
@@ -18513,7 +18513,7 @@ file, the same way `test/renderWithIntl.tsx` adds none. The grounding of its two
 - `queueFrames`: Vitest 5.2.0-beta.1's happy-dom environment makes `window` the global object (`populateGlobal` ends with
   `global.window = global`,
   `node_modules/.pnpm/vitest@5.2.0-beta.1_@opente_ad261fbcf8650f73a14f267480451a58/node_modules/vitest/dist/chunks/index.BU-1VmBk.js:1199-1235`),
-  and `vi.stubGlobal` defines the value on `globalThis` (`.../dist/chunks/index.notDaLGe.js:7251-7259`), so one stub
+  and `vi.stubGlobal` defines the value on `globalThis` (`.../dist/chunks/index.notDaLGe.js:7485-7493`), so one stub
   covers both `requestAnimationFrame(...)` and `window.requestAnimationFrame(...)`. `queued(name)` counts only the
   frames whose callback has that function name, for the modules whose own loop sits beside the frames of the real
   motion library.
@@ -20899,10 +20899,10 @@ Create `apps/web/components/plots/webgpu-heatmap.activity.test.tsx` (row 29: the
 effect at `:552` (`getContext('webgpu')` `:583`), whose cleanup `:640-647` cancels the paint frame (`:642`) and
 destroys the render resources with the device (`:646`, `destroyRenderResources` at `:461-465`); the solver loop
 `tick` of the effect at `:765`, which runs with `gpuSolverEnabled` once a renderer exists, queued at `:788` and
-`:790`, whose cleanup cancels it (`:793`) and destroys the compute resources (`:795`)). The module's only test file
-(`webgpu-heatmap.test.ts`) tests pure functions, so the fakes are built from the module alone: the GPU fake of Task
-21's number-theory file (every property a callable fake, `then` absent, devices recorded), with `navigator.gpu`
-defined before any render (the detection effect at `:541` reads `isWebGPUAvailable()`, `:274`).
+`:790`, whose cleanup cancels it (`:793`) and destroys the compute resources (`:795`)). The module's test files
+(`webgpu-heatmap.test.ts`, `webgpu-heatmap.buffers.test.ts`) test pure functions, so the fakes are built from the module
+alone: the GPU fake of Task 21's number-theory file (every property a callable fake, `then` absent, devices recorded),
+with `navigator.gpu` defined before any render (the detection effect at `:541` reads `isWebGPUAvailable()`, `:274`).
 
 ```tsx
 import { act, render, waitFor } from '@testing-library/react';
@@ -21171,8 +21171,8 @@ git status --short
   `Plot2D` (`app/[locale]/plot/page.tsx:968`, `:1318`; the effect at `Plot2D.tsx:491` returns early only without
   annotations, `:492`); `AnnotationToolbar`'s listener exists only outside the `idle` mode
   (`AnnotationToolbar.tsx:144-145`), so its case renders a non-idle mode.
-- `Plot2D.tsx` has no `Plot2D.test.tsx` at the base (its `Plot2D.theme.test.tsx` and `Plot2D.viewport.test.tsx` test
-  other concerns); the new file takes the viewport test's renderer fake.
+- `Plot2D.tsx` has no `Plot2D.test.tsx` at the base (its `Plot2D.theme.test.tsx`, `Plot2D.viewport.test.tsx` and
+  `Plot2D.relation.test.tsx` test other concerns); the new file takes the viewport test's renderer fake.
 - Rows 23, 28 and 29 assert less in Vitest than their E9 rows list (ruling 207; E9 states it in each row):
   - Row 23 (`Plot2D.tsx`): the case asserts the releases of the canvas `click` listener (`:485`), the `window`
     `keydown` listener (`:503`) and the `matchMedia` `change` listener (`:605`). It does not assert the one-shot
@@ -22626,7 +22626,7 @@ Every Bash block of this task runs from the repository root and starts with
   object. The one change to a Task 6 mock (ruling 217): `useUser` reads a hoisted holder that stays `null` unless a
   case sets it, `const session = vi.hoisted(() => ({ user: null as { id: string; role: 'USER' | 'MODERATOR' |
   'ADMIN' } | null }))` with the factory `vi.mock('@/lib/auth/hooks', () => ({ useUser: () => session.user }))`
-  (`vi.hoisted`, `apps/web/node_modules/vitest/dist/index.d.ts:634`), so Task 6's case still renders signed out and
+  (`vi.hoisted`, `apps/web/node_modules/vitest/dist/index.d.ts:636`), so Task 6's case still renders signed out and
   stays unchanged.
 - Produces: the blocks `state on return (spec 6.6 A4)` (4 tests) and `kept on return (F2)` (2 tests) in
   `e2e/activity.spec.ts`, 6 Chromium cases (rulings 203 and 238; Task 27 and Task 31 read them); the describe block
@@ -22719,7 +22719,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await page.goto('/en/worksheet');
     await settle(page);
     await addMathCellAfterFirst(page);
-    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx:57, lib/actions/worksheet.ts:64).
+    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx:59, lib/actions/worksheet.ts:64).
     const saveError = page
       .getByRole('alert')
       .filter({ hasText: message('worksheet.autosave.signIn') });
@@ -22769,7 +22769,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
       .getByRole('link', { name: navLabel(en.nav.worksheet) })
       .click();
     await page.waitForURL(/[/]en[/]worksheet$/);
-    // The button's name is the component's own copy (collab-bar.tsx:237-240, signed out: no session).
+    // The button's name is the component's own copy (collab-bar.tsx:240-243, signed out: no session).
     const share = page.getByRole('button', {
       name: 'Open share and collaborate panel',
       exact: true,
