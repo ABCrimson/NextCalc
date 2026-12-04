@@ -55,7 +55,7 @@
     "next-auth": "5.0.0-beta.32",
     "next-intl": "4.16.3",
     "nosecone": "1.17.0",
-    "radix-ui": "1.8.2-rc.1796411593667",
+    "radix-ui": "1.8.2",
     "react": "catalog:",
     "react-dom": "catalog:",
     "rxjs": "catalog:",

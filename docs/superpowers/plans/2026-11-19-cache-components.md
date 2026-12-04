@@ -23535,7 +23535,7 @@ git status --short
   the migrated tree, then fail under the mutation (lane W3a). An F2 test red at Step 2 before the mutation is still a
   stop and report (ruling 210).
 - The share dialog's accessible name is its title, `Share & Collaborate`: Radix's content sets `aria-labelledby` to the
-  `DialogTitle` (`@radix-ui/react-dialog` 1.3.2-rc.1796411593667, `dist/index.mjs:287`), which wins over the
+  `DialogTitle` (`@radix-ui/react-dialog` 1.3.2, `dist/index.mjs:287`), which wins over the
   `aria-label` on `DialogContent` (`share-dialog.tsx:463`), so that `aria-label` never names the dialog (a register
   row for the page sweep, Task 31; ruling 238). A locator on the `aria-label` text finds no dialog and fails before
   the return step on any tree.
