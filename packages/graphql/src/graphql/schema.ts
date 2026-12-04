@@ -29,11 +29,13 @@ export const typeDefs = gql`
   Static cache hints consumed by ApolloServerPluginCacheControl (server.ts).
   Types reached by publicly-cacheable root fields opt in via inheritMaxAge: true
   so they don't reset the root's maxAge to 0; user-scoped fields opt out with
-  maxAge: 0 so any query selecting them stays uncacheable.
+  maxAge: 0 so any query selecting them stays uncacheable. Every usage names a
+  scope: Apollo Server 6 rejects a nullable scope at startup. The inheritMaxAge
+  types say PUBLIC, which never overrides a PRIVATE policy.
   """
   directive @cacheControl(
     maxAge: Int
-    scope: CacheControlScope
+    scope: CacheControlScope!
     inheritMaxAge: Boolean
   ) on FIELD_DEFINITION | OBJECT | INTERFACE | UNION
 
@@ -233,7 +235,7 @@ export const typeDefs = gql`
   """
   Complete worksheet with cells
   """
-  type Worksheet @cacheControl(inheritMaxAge: true) {
+  type Worksheet @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     id: ID!
     title: String!
     description: String
@@ -311,7 +313,7 @@ export const typeDefs = gql`
   """
   Forum post in the community
   """
-  type ForumPost @cacheControl(inheritMaxAge: true) {
+  type ForumPost @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     id: ID!
     title: String!
     content: String!
@@ -369,7 +371,7 @@ export const typeDefs = gql`
   """
   Paginated forum post list
   """
-  type ForumPostConnection @cacheControl(inheritMaxAge: true) {
+  type ForumPostConnection @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     nodes: [ForumPost!]!
     pageInfo: PageInfo!
   }
@@ -381,7 +383,7 @@ export const typeDefs = gql`
   """
   Offset-based pagination information (legacy)
   """
-  type PageInfo @cacheControl(inheritMaxAge: true) {
+  type PageInfo @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     hasNextPage: Boolean!
     hasPreviousPage: Boolean!
     totalCount: Int!
@@ -392,7 +394,7 @@ export const typeDefs = gql`
   """
   Offset-paginated worksheet list (legacy)
   """
-  type WorksheetConnection @cacheControl(inheritMaxAge: true) {
+  type WorksheetConnection @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     nodes: [Worksheet!]!
     pageInfo: PageInfo!
   }
@@ -404,7 +406,7 @@ export const typeDefs = gql`
   """
   Cursor-based pagination information following the Relay specification
   """
-  type CursorPageInfo @cacheControl(inheritMaxAge: true) {
+  type CursorPageInfo @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     "Whether there are more items after the last edge"
     hasNextPage: Boolean!
     "Whether there are more items before the first edge"
@@ -418,7 +420,7 @@ export const typeDefs = gql`
   """
   Cursor-paginated worksheet list
   """
-  type WorksheetCursorConnection @cacheControl(inheritMaxAge: true) {
+  type WorksheetCursorConnection @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     edges: [WorksheetEdge!]!
     pageInfo: CursorPageInfo!
     totalCount: Int!
@@ -427,7 +429,7 @@ export const typeDefs = gql`
   """
   A worksheet edge in a cursor-paginated connection
   """
-  type WorksheetEdge @cacheControl(inheritMaxAge: true) {
+  type WorksheetEdge @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     node: Worksheet!
     cursor: String!
   }
@@ -452,7 +454,7 @@ export const typeDefs = gql`
   """
   Cursor-paginated forum post list
   """
-  type ForumPostCursorConnection @cacheControl(inheritMaxAge: true) {
+  type ForumPostCursorConnection @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     edges: [ForumPostEdge!]!
     pageInfo: CursorPageInfo!
     totalCount: Int!
@@ -461,7 +463,7 @@ export const typeDefs = gql`
   """
   A forum post edge in a cursor-paginated connection
   """
-  type ForumPostEdge @cacheControl(inheritMaxAge: true) {
+  type ForumPostEdge @cacheControl(inheritMaxAge: true, scope: PUBLIC) {
     node: ForumPost!
     cursor: String!
   }
