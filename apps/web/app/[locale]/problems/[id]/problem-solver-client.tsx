@@ -66,14 +66,14 @@ export function ProblemSolverClient({
   const [revealedHints, setRevealedHints] = useState<number[]>([]);
   /** Hint texts served by requestHint, keyed by hint order (database problems). */
   const [hintTexts, setHintTexts] = useState<ReadonlyMap<number, string>>(() => new Map());
-  /** The failed requestHint result last received; each request's result is a new object. */
+  /** The failed requestHint result, or null after a hint is served; each request's result is a new object. */
   const [hintFailure, setHintFailure] = useState<ActionResult<RequestHintResult> | null>(null);
   const [timeSpent, setTimeSpent] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval>>(null);
 
   /**
-   * Set by a submit, which stops the clock; the next hide zeroes the time and the show restarts the
-   * clock from 0.
+   * Set by a submit, which stops the clock; a hide after the grade has settled zeroes the time and
+   * the show restarts the clock from 0.
    */
   const submitted = useRef(false);
 
@@ -86,8 +86,9 @@ export function ProblemSolverClient({
   // identities, not the moment the result lands. In development, Strict Mode runs this cleanup
   // again when the page is shown (preserving-ui-state.md, "State updated while hidden"), so there a
   // result that settled while hidden is dismissed too. The clock restarts from 0 only after a
-  // submit stopped it; an unsubmitted attempt keeps its time, paused while hidden, because the
-  // draft answer and the revealed hints survive the hide.
+  // graded submit stopped it (a submit still pending at hide keeps its stopped time beside its
+  // verdict); an unsubmitted attempt keeps its time, paused while hidden, because the draft answer
+  // and the revealed hints survive the hide.
   const [dismissed, setDismissed] = useState<typeof answerState | null>(null);
   const [dismissedHintFailure, setDismissedHintFailure] = useState<typeof hintFailure>(null);
   const onScreenRef = useRef(answerState);
@@ -96,11 +97,16 @@ export function ProblemSolverClient({
     onScreenRef.current = answerState;
     hintFailureOnScreenRef.current = hintFailure;
   }, [answerState, hintFailure]);
+  // A submit still being graded when the page is hidden keeps its stopped clock on return.
+  const pendingRef = useRef(false);
+  useLayoutEffect(() => {
+    pendingRef.current = answerPending;
+  }, [answerPending]);
   useLayoutEffect(() => {
     return () => {
       setDismissed(onScreenRef.current);
       setDismissedHintFailure(hintFailureOnScreenRef.current);
-      if (submitted.current) {
+      if (submitted.current && !pendingRef.current) {
         submitted.current = false;
         setTimeSpent(0);
       }
@@ -108,6 +114,7 @@ export function ProblemSolverClient({
   }, []);
 
   useEffect(() => {
+    if (submitted.current) return; // a submit stopped the clock and no settled hide restarted it
     const id = setInterval(() => setTimeSpent((s) => s + 1), 1000);
     timerRef.current = id;
     return () => clearInterval(id);

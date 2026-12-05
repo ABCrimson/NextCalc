@@ -55,6 +55,24 @@ function Route({ mode, source }: { mode: 'visible' | 'hidden'; source?: 'db' | '
   );
 }
 
+type SubmitResult = Awaited<ReturnType<typeof submitAnswer>>;
+
+/** The next submit returns a promise the test settles. */
+function pendingSubmit() {
+  let resolveSubmit: (result: SubmitResult) => void = () => {};
+  vi.mocked(submitAnswer).mockImplementationOnce(
+    () =>
+      new Promise<SubmitResult>((resolve) => {
+        resolveSubmit = resolve;
+      }),
+  );
+  return async (result: SubmitResult) => {
+    await act(async () => {
+      resolveSubmit(result);
+    });
+  };
+}
+
 describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => {
   it('clears the verdict, the score and the submit error when hidden and shown again', async () => {
     const user = userEvent.setup();
@@ -178,27 +196,21 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
       expect(screen.getByRole('button', { name: 'hint' })).toBeVisible();
       expect(screen.getByRole('alert')).toHaveTextContent('hintUnavailable');
     });
+
+    it('shows a new hint failure after a return dismissed the old one', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Route mode="visible" source="db" />);
+      await user.click(screen.getByRole('button', { name: 'hint' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('hintUnavailable');
+
+      await hideAndShow(rerender);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'hint' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('hintUnavailable');
+    });
   });
 
   describe('a submit result by result identity', () => {
-    type SubmitResult = Awaited<ReturnType<typeof submitAnswer>>;
-
-    /** The next submit returns a promise the test settles. */
-    function pendingSubmit() {
-      let resolveSubmit: (result: SubmitResult) => void = () => {};
-      vi.mocked(submitAnswer).mockImplementationOnce(
-        () =>
-          new Promise<SubmitResult>((resolve) => {
-            resolveSubmit = resolve;
-          }),
-      );
-      return async (result: SubmitResult) => {
-        await act(async () => {
-          resolveSubmit(result);
-        });
-      };
-    }
-
     async function hideAndShow(rerender: (ui: ReactNode) => void) {
       await act(async () => {
         rerender(<Route mode="hidden" />);
@@ -326,6 +338,8 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'submit' }));
       });
+      // The grade settled before the hide
+      expect(screen.getByText('graded-correct 10')).toBeInTheDocument();
 
       await act(async () => {
         rerender(<Route mode="hidden" />);
@@ -343,6 +357,35 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
       });
       const form = vi.mocked(submitAnswer).mock.calls.at(-1)?.[1];
       expect(form?.get('timeSpent')).toBe('2');
+    });
+
+    it('keeps the stopped time beside the verdict of a submit still being graded when hidden', async () => {
+      vi.useFakeTimers();
+
+      const settle = pendingSubmit();
+      const { rerender } = render(<Route mode="visible" />);
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+      });
+
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+      await settle({
+        success: true,
+        data: { correct: true, pointsEarned: 10, feedback: '', attemptId: null, saved: true },
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.getByText('time 5')).toBeInTheDocument();
+      expect(screen.getByText('graded-correct 10')).toBeInTheDocument();
     });
   });
 });
