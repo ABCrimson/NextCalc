@@ -220,9 +220,9 @@ const algorithmDefs: Algorithm[] = [
  * - Screen reader announcements
  */
 export default function AlgorithmsPage() {
-  // useSearchParams opts the subtree below its Suspense boundary into client
-  // rendering. Only the filtered view waits on the URL; the fallback prerenders
-  // the unfiltered list, so the static HTML keeps the full content.
+  // Every route here reads request data (the root layout's nonce and theme
+  // cookie), so the server renders this Suspense boundary per request with the
+  // URL's search params; the fallback is the unfiltered list.
   return (
     <Suspense fallback={<AlgorithmsView searchParams={new URLSearchParams()} />}>
       <AlgorithmsContent />

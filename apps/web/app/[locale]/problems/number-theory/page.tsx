@@ -383,7 +383,7 @@ async function initGPUWithShader(
 }
 
 // GPUShaderStage enum constants — inlined to avoid SSR ReferenceError
-// (GPUShaderStage is a browser-only global, unavailable during Next.js static generation)
+// (GPUShaderStage is a browser-only global, unavailable when the server renders the page)
 const GPU_VERTEX = 0x1;
 const GPU_FRAGMENT = 0x2;
 const GPU_COMPUTE = 0x4;

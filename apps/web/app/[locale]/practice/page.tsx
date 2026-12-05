@@ -682,8 +682,8 @@ function PracticePageInner() {
 }
 
 /**
- * Page shell: useSearchParams (drill deep-links) requires a Suspense
- * boundary for static prerendering.
+ * Page shell: useSearchParams (drill deep-links) sits below a Suspense
+ * boundary, which the server renders per request with the URL's search params.
  */
 export default function PracticePage() {
   return (

@@ -7,7 +7,7 @@ import { LearnContent } from './learn-content';
 
 /**
  * Metadata for the Learning Hub page.
- * Exported from the server component so Next.js can statically generate it.
+ * Exported from the server component and rendered per request, as every route of this app is.
  */
 export async function generateMetadata({
   params,

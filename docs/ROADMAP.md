@@ -6,9 +6,9 @@ The push-to-newest modernization and idiom-adoption work tracked here previously
 
 Parked pending changes outside this repo's control. Each has a concrete resume condition.
 
-| Item | Blocked on | Resume condition |
-|:-----|:-----------|:------------------|
-| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.3 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
+None at present: every item below was resolved, newest first.
+
+> **Resolved 2026-12-04:** the former **`cacheComponents` ⟂ next-intl** item is done. `apps/web` sets Next's top-level `cacheComponents` option with `partialPrefetching` (next 16.6.0-canary.3), and the deprecated `experimental.useCache` flag is gone. Every route stays a blocking route rendered per request, so the nonce-based Content-Security-Policy is unchanged (the two routes that broke it before the migration, Apollo's un-nonced data script on the forum and zod's `eval` probe on the worksheet, were fixed without widening it), and the locale comes from `next/root-params` instead of next-intl's deprecated `requestLocale` (next-intl 4.16.3). See [CHANGELOG.md](../CHANGELOG.md) under **[Unreleased]**.
 
 > **Resolved 2026-12-04:** the former **graphql 17 peer support** blocker cleared upstream — `@apollo/server` 6.0.0-alpha.0 peers `graphql` `^17.1.0`, and every package in the lockfile now accepts 17 — so the `overrides.graphql` entry is gone from `pnpm-workspace.yaml` and the workspace resolves one `graphql` 17.1.0 from the catalog without forcing it.
 

@@ -37,8 +37,8 @@ export function Calculator() {
   // On first mount, read `?expr=`, `?result=`, `?mode=`, `?angle=` (or the
   // opaque `?share=` blob) from the URL and pre-populate the calculator store.
   //
-  // `useSearchParams` is safe here because this component is always wrapped
-  // in <Suspense> by page.tsx — required by Next.js 16+ App Router.
+  // `useSearchParams` runs only in the browser: home-calculator.tsx loads this
+  // component with `ssr: false`, so no server render reads the URL here.
   // -------------------------------------------------------------------------
   const searchParams = useSearchParams();
   const hasRestoredRef = useRef(false);

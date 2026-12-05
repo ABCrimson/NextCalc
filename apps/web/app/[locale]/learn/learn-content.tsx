@@ -223,8 +223,8 @@ function TopicCard({ definition, definitionCount }: TopicCardProps) {
 /**
  * LearnContent — client component that renders the full Learning Hub UI.
  *
- * Receives pre-fetched data from the server component to keep the page
- * statically optimizable while enabling Motion animations.
+ * Receives the topic data from page.tsx's cached loader ('use cache'), so the
+ * client side only renders it and runs the Motion animations.
  *
  * Accessibility:
  * - Reduced motion: honoured app-wide by MotionProvider (reducedMotion="user").

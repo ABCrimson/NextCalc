@@ -271,7 +271,7 @@ mutation ToggleUpvote($targetId: ID!, $targetType: UpvoteTargetType!) {
 
 2. **Vercel Edge** (CDN)
    - Static content caching
-   - ISR for worksheets
+   - Worksheet pages render per request (blocking routes under Cache Components; no ISR)
 
 3. **Upstash Redis** (application)
    - Rate limit counters
