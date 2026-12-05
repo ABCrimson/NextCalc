@@ -463,7 +463,6 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
         setGpuAvailable(true);
       }
 
-      // Build and attach the TSL GPU particle system.
       // Builds the TSL particle system, first disposing the one a previous call built; the scene cleanup
       // below releases it on a data change, an Activity hide and unmount.
       const setupGPUParticles = (count: number) => {
