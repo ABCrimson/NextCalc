@@ -5,7 +5,7 @@
  * other transition (a client navigation is one).
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { Activity, type ReactNode, useState, useTransition } from 'react';
+import { Activity, Component, type ReactNode, useState, useTransition } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CheckWorkPanel } from './check-work-panel';
 
@@ -122,4 +122,52 @@ describe('CheckWorkPanel under Activity', () => {
     expect(await screen.findAllByText('equivalent', {}, { timeout: 5000 })).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'check' })).not.toHaveAttribute('aria-busy', 'true');
   });
+
+  it('hands a failed engine chunk to the nearest error boundary, not to unhandledrejection', async () => {
+    const unhandled = vi.fn();
+    window.addEventListener('unhandledrejection', unhandled);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(
+        <Boundary>
+          <Route mode="visible" />
+        </Boundary>,
+      );
+      vi.resetModules();
+      vi.doMock('@nextcalc/math-engine/equivalence', async () => {
+        throw new Error('chunk failed');
+      });
+
+      startCheck();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('chunk failed');
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('unhandledrejection', unhandled);
+    }
+  });
 });
+
+/**
+ * The nearest error boundary a page gives the panel: it shows the caught error's message. A throwing
+ * `vi.doMock` factory reaches the importer wrapped in Vitest's own error, the factory's error as its
+ * `cause` (@vitest/mocker dist/chunk-registry.js, `createHelpfulError`), so the boundary shows the
+ * cause's message when there is one.
+ */
+class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  override render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    const shown = error.cause instanceof Error ? error.cause : error;
+    return <p role="alert">{shown.message}</p>;
+  }
+}

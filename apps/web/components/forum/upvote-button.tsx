@@ -4,22 +4,26 @@
  * Reusable Upvote Button
  *
  * Animated upvote button using Motion and an Apollo Client mutation.
- * The flip is optimistic via React's useOptimistic: the async transition keeps
- * the optimistic state alive until the mutation settles. On success the
- * server-confirmed {upvoted, upvoteCount} is written onto the normalized
- * ForumPost/Comment cache entity (the UpvoteResult payload itself carries no
- * id, so it is never normalized), which re-renders every watching query with
- * the confirmed values. On failure the optimistic flip reverts and the error
- * is surfaced inline. When signed out the button stays focusable with
- * aria-disabled (a native disabled button never opens its tooltip) and the
- * tooltip explains that signing in is required.
+ * A click flips the button at once: `flip` holds the clicked state until the
+ * latest mutation settles, and the shown count is the props' count moved by
+ * one when the flip differs from the props. The mutation runs outside any
+ * transition, so a client navigation started while it is in flight does not
+ * wait for it (docs/ARCHITECTURE.md, "Client work and transitions"). On
+ * success the server-confirmed {upvoted, upvoteCount} is written onto the
+ * normalized ForumPost/Comment cache entity (the UpvoteResult payload itself
+ * carries no id, so it is never normalized), which re-renders every watching
+ * query with the confirmed values, and the flip gives way to those props. On
+ * failure the flip reverts to the props and the error is surfaced inline.
+ * When signed out the button stays focusable with aria-disabled (a native
+ * disabled button never opens its tooltip) and the tooltip explains that
+ * signing in is required.
  */
 
 import { useMutation } from '@apollo/client/react';
 import { ThumbsUp } from 'lucide-react';
 import { m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useCallback, useLayoutEffect, useOptimistic, useState, useTransition } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSession } from '@/lib/auth/hooks';
 import { TOGGLE_UPVOTE_MUTATION } from '@/lib/graphql/forum-operations';
@@ -42,64 +46,65 @@ export function UpvoteButton({
   const t = useTranslations('forum');
   const { status } = useSession();
   const isAuthenticated = status === 'authenticated';
-  const [, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
   // A failed upvote's message belongs to the visit that showed it: hiding the page (Activity)
   // drops it (preserving-ui-state.md, "Resetting stale status messages").
   useLayoutEffect(() => () => setFailed(false), []);
 
-  const [optimistic, setOptimistic] = useOptimistic(
-    { count: initialCount, upvoted: initialUpvoted },
-    (state, newUpvoted: boolean) => ({
-      count: state.count + (newUpvoted ? 1 : -1),
-      upvoted: newUpvoted,
-    }),
-  );
+  // The clicked state while a mutation is in flight; null shows the props. Only the latest
+  // click's mutation clears it, so an earlier one settling does not undo a later flip.
+  const [flip, setFlip] = useState<boolean | null>(null);
+  const flipRequest = useRef(0);
+  const upvoted = flip ?? initialUpvoted;
+  const count =
+    flip === null || flip === initialUpvoted ? initialCount : initialCount + (flip ? 1 : -1);
 
   const [toggleUpvote] = useMutation(TOGGLE_UPVOTE_MUTATION);
 
   const handleToggle = useCallback(() => {
     if (!isAuthenticated) return;
 
-    const newUpvoted = !optimistic.upvoted;
     setFailed(false);
-    // The mutation promise must be part of the transition — otherwise React
-    // considers the transition finished immediately and reverts the optimistic
-    // flip before the server responds.
-    startTransition(async () => {
-      setOptimistic(newUpvoted);
-      try {
-        const { data, error } = await toggleUpvote({
-          variables: { targetId, targetType },
-          update(cache, result) {
-            const confirmed = result.data?.toggleUpvote;
-            if (!confirmed) return;
-            const cacheId = cache.identify({
-              __typename: targetType === 'POST' ? 'ForumPost' : 'Comment',
-              id: targetId,
-            });
-            if (!cacheId) return;
-            cache.modify({
-              id: cacheId,
-              fields: {
-                upvoteCount: () => confirmed.upvoteCount,
-                hasUpvoted: () => confirmed.upvoted,
-              },
-            });
+    setFlip(!upvoted);
+    const id = ++flipRequest.current;
+    // Not awaited in a transition: the router commits a client navigation in one, and an async
+    // action would hold it until the mutation settles (docs/ARCHITECTURE.md, "Client work and
+    // transitions"). React applies the updates below to a page hidden under Activity as well.
+    void toggleUpvote({
+      variables: { targetId, targetType },
+      update(cache, result) {
+        const confirmed = result.data?.toggleUpvote;
+        if (!confirmed) return;
+        const cacheId = cache.identify({
+          __typename: targetType === 'POST' ? 'ForumPost' : 'Comment',
+          id: targetId,
+        });
+        if (!cacheId) return;
+        cache.modify({
+          id: cacheId,
+          fields: {
+            upvoteCount: () => confirmed.upvoteCount,
+            hasUpvoted: () => confirmed.upvoted,
           },
         });
+      },
+    })
+      .then(({ data, error }) => {
         // errorPolicy 'all' (client default) resolves with `error` set instead
         // of rejecting — treat both shapes as a failure.
         if (error || !data?.toggleUpvote) {
           throw error ?? new Error('toggleUpvote returned no data');
         }
-      } catch (err) {
-        // Transition end reverts the optimistic flip back to the props.
+      })
+      .catch((err: unknown) => {
         console.error(`[ToggleUpvote] ${targetType} ${targetId}:`, err);
         setFailed(true);
-      }
-    });
-  }, [isAuthenticated, optimistic.upvoted, setOptimistic, toggleUpvote, targetId, targetType]);
+      })
+      .finally(() => {
+        // The flip gives way to the props: the confirmed values on success, the old ones on failure.
+        if (flipRequest.current === id) setFlip(null);
+      });
+  }, [isAuthenticated, upvoted, toggleUpvote, targetId, targetType]);
 
   const button = (
     <m.button
@@ -111,31 +116,23 @@ export function UpvoteButton({
       className={cn(
         'flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all duration-200',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        optimistic.upvoted
+        upvoted
           ? 'bg-foreground text-background'
           : 'bg-muted/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground',
         !isAuthenticated && 'cursor-default opacity-80',
       )}
       whileTap={{ scale: 0.85 }}
-      aria-label={
-        optimistic.upvoted
-          ? t('removeUpvoteAria', { count: optimistic.count })
-          : t('upvoteAria', { count: optimistic.count })
-      }
+      aria-label={upvoted ? t('removeUpvoteAria', { count }) : t('upvoteAria', { count })}
       aria-disabled={!isAuthenticated}
     >
       <m.div
-        animate={
-          optimistic.upvoted ? { scale: [1, 1.3, 1], rotate: [0, -10, 0] } : { scale: 1, rotate: 0 }
-        }
+        animate={upvoted ? { scale: [1, 1.3, 1], rotate: [0, -10, 0] } : { scale: 1, rotate: 0 }}
         transition={{ duration: 0.3 }}
       >
-        <ThumbsUp
-          className={cn('size-4 transition-transform', optimistic.upvoted && 'scale-110')}
-        />
+        <ThumbsUp className={cn('size-4 transition-transform', upvoted && 'scale-110')} />
       </m.div>
       <span className="text-xs font-bold tabular-nums">
-        {format.number(optimistic.count, { notation: 'compact', maximumFractionDigits: 1 })}
+        {format.number(count, { notation: 'compact', maximumFractionDigits: 1 })}
       </span>
     </m.button>
   );

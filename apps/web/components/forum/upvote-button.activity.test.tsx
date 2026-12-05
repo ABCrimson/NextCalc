@@ -1,6 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Activity, type ReactNode } from 'react';
+import { Activity, type ReactNode, useState, useTransition } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 const toggleUpvote = vi.hoisted(() => vi.fn());
@@ -49,5 +49,109 @@ describe('UpvoteButton under Activity (spec 6.6 A4, A4 row 19)', () => {
 
     await hideAndShow(rerender);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * A transition outside the button, as the router's navigation is one: its button reads its count and
+ * is busy while the transition is pending.
+ */
+function Bystander() {
+  const [isPending, startTransition] = useTransition();
+  const [count, setCount] = useState(0);
+  return (
+    <button
+      type="button"
+      aria-busy={isPending}
+      onClick={() => startTransition(() => setCount((c) => c + 1))}
+    >
+      {`Bystander ${count}`}
+    </button>
+  );
+}
+
+type Post = { upvoteCount: number; hasUpvoted: boolean };
+
+/**
+ * A post card's button beside the Bystander. `onPost` receives the setter of the post the card
+ * reads, as the Apollo cache's confirmed entity re-renders a watching query.
+ */
+function Page({ onPost }: { onPost: (set: (post: Post) => void) => void }) {
+  const [post, setPost] = useState<Post>({ upvoteCount: 3, hasUpvoted: false });
+  onPost(setPost);
+  return (
+    <>
+      <UpvoteButton
+        targetId="p1"
+        targetType="POST"
+        initialCount={post.upvoteCount}
+        initialUpvoted={post.hasUpvoted}
+      />
+      <Bystander />
+    </>
+  );
+}
+
+/** Holds the next toggleUpvote call until the test settles it. */
+function holdMutation() {
+  const held = Promise.withResolvers<{ data?: unknown; error?: Error }>();
+  toggleUpvote.mockReset();
+  toggleUpvote.mockReturnValueOnce(held.promise);
+  return held;
+}
+
+describe('UpvoteButton with an upvote in flight', () => {
+  it('lets another transition commit while the mutation is held, then shows the confirmed count once', async () => {
+    let setPost: (post: Post) => void = () => {};
+    render(<Page onPost={(set) => (setPost = set)} />);
+    const held = holdMutation();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'upvoteAria' }));
+    });
+    expect(screen.getByRole('button', { name: 'removeUpvoteAria' })).toHaveTextContent('4');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Bystander 0' }));
+    });
+    expect(screen.getByRole('button', { name: 'Bystander 1' })).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: 'removeUpvoteAria' })).toHaveTextContent('4');
+
+    await act(async () => {
+      setPost({ upvoteCount: 4, hasUpvoted: true });
+      held.resolve({ data: { toggleUpvote: { upvoted: true, upvoteCount: 4 } } });
+    });
+
+    expect(screen.getAllByText('4')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'removeUpvoteAria' })).toHaveTextContent('4');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('lets another transition commit while the mutation is held, then reverts and alerts on failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<Page onPost={() => {}} />);
+    const held = holdMutation();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'upvoteAria' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Bystander 0' }));
+    });
+    expect(screen.getByRole('button', { name: 'Bystander 1' })).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: 'removeUpvoteAria' })).toHaveTextContent('4');
+
+    await act(async () => {
+      held.reject(new Error('Failed to fetch'));
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('upvoteFailed');
+    expect(screen.getByRole('button', { name: 'upvoteAria' })).toHaveTextContent('3');
   });
 });
