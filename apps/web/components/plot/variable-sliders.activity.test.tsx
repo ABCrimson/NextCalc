@@ -29,4 +29,38 @@ describe('VariableSliders under Activity (E9 A2 row 20)', () => {
 
     expect(frames.queued('frame')).toBe(0);
   });
+
+  it('keeps a slider animation the visitor started under reduced motion across a hide and show', () => {
+    queueFrames();
+    vi.mocked(window.matchMedia).mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes('prefers-reduced-motion'),
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(() => true),
+        }) as unknown as MediaQueryList,
+    );
+    const sliders = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <VariableSliders expressions={['a*x']} onChange={vi.fn()} />
+      </Activity>
+    );
+    const { rerender } = render(sliders('visible'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'play:{"name":"a"}' }));
+    act(() => {
+      rerender(sliders('hidden'));
+    });
+    act(() => {
+      rerender(sliders('visible'));
+    });
+
+    expect(screen.getByRole('button', { name: 'pause:{"name":"a"}' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
 });

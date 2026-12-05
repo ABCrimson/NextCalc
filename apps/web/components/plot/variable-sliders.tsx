@@ -597,11 +597,13 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
 
   // Respect prefers-reduced-motion: nothing here ever auto-plays, and if the
   // user enables reduce-motion while sliders are animating, pause them all.
-  useEffect(() => {
-    if (reducedMotion) {
-      setAnims({});
-    }
-  }, [reducedMotion]);
+  // Adjusted during render on a real flip only: an effect would re-run on every
+  // Activity show and stop an animation the visitor started on purpose.
+  const [prevReducedMotion, setPrevReducedMotion] = useState(reducedMotion);
+  if (prevReducedMotion !== reducedMotion) {
+    setPrevReducedMotion(reducedMotion);
+    if (reducedMotion) setAnims({});
+  }
 
   // When detected parameter list changes:
   //  - Add entries for newly appeared parameters
