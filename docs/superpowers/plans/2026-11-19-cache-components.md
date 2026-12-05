@@ -6116,7 +6116,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   `({ io })`), 12 (the flag: `cacheLife` throws without it), 17 (the two test files without `setRequestLocale`), 27 (M3
   closed).
 - **Consumes:** spec 6.5's code block, the two comment lines and `cacheLife('max');`
-  (`docs/superpowers/specs/2026-11-19-cache-components-design.md:326-328`), verbatim; ruling 177; E4's test
+  (`docs/superpowers/specs/2026-11-19-cache-components-design.md:343-345`), verbatim; ruling 177; E4's test
   convention (one `vi.mock('next/cache', ...)` per file; Task 28 extends Task 10's factory in
   `learn/[topic]/page.test.tsx` to `({ io, cacheLife })`); the text of the four files as the bodies of Tasks 10 and
   17 leave them (ruling 204: `learn/[topic]/page.test.tsx`'s hoisted object `{ getTranslations, auth, io, order }` at
@@ -6185,7 +6185,7 @@ Tasks 16 to 31 give paths relative to the repository root.
      exactly as Task 12 left it, with the resume cell "In progress on branch `modernize/2026-11-16` (the Cache
      Components slice): ..." that Task 12 wrote once (the body quotes the whole line, derived; any other text in
      the row is a stop);
-     `git grep -n "by page.tsx" -- apps/web/components/calculator/calculator.tsx`; the `CHANGELOG.md:120` line without
+     `git grep -n "by page.tsx" -- apps/web/components/calculator/calculator.tsx`; the `CHANGELOG.md:142` line without
      a dated note, with the history behind it: `git grep -n "'use cache'" v1.5.0 -- apps/web/app/api` prints 6 lines
      in 4 files, and `git show --stat --format=%h 2885865 -- apps/web/app/api/algorithms
      apps/web/app/api/knowledge/topics` prints `4 files changed, 289 deletions(-)`; the five static-rendering phrases,
@@ -6370,9 +6370,9 @@ Tasks 16 to 31 give paths relative to the repository root.
      context that did not write the 6.7 changes, dispatched as `opus-verifier` with `model: "fable"` and `effort:
      "high"` (ruling 206), checks every 6.7 line against the code (the dated note on `CHANGELOG.md`'s 1.5.0 line among
      them, and the five comments Task 29 trued under ruling 255 (c): `learn/page.tsx:10`, `learn-content.tsx:226-227`,
-     `algorithms/page.tsx:223-225`, `practice/page.tsx:685-686`, `problems/number-theory/page.tsx:386`; and, as a
-     comment to judge that no task edits, `learn/page.tsx:30-34`, "across requests and incremental builds" beside
-     `:38-39`'s cache key that holds the build id, ruling 258 (c)); a finding is fixed by a dispatched task before the ledger closes. Item 11: the sweep re-run as
+     `algorithms/page.tsx:223-225`, `practice/page.tsx:685-686`, `problems/number-theory/page.tsx:386`; and the two
+     loader docblocks `learn/page.tsx:27-35` and `learn/[topic]/page.tsx:56-65`, trued before Task 30 under ruling 566
+     (they said the result was kept across incremental builds while the cache key holds the build id), re-read against the installed `use-cache.md`); a finding is fixed by a dispatched task before the ledger closes. Item 11: the sweep re-run as
      `node ~/.claude/hooks/dep-freshness.mjs .` into `.claude/run/2026-11-16/cc/exec/cc-t31/sweep.txt` (reads of the
      package registry and of GitHub releases, one of the network uses section B's fence names, ruling 259 (i)),
      checked with the two user-name commands, 0 behind. A package behind is bumped by the controller's dependency
@@ -23929,7 +23929,7 @@ Every Bash block of this task runs from the repository root and starts with
 
 **Interfaces:**
 - Consumes: spec 6.5's code block and its comment, verbatim (the two comment lines and `cacheLife('max');`,
-  `docs/superpowers/specs/2026-11-19-cache-components-design.md:326-328`);
+  `docs/superpowers/specs/2026-11-19-cache-components-design.md:343-345`);
   ruling 177; E4's test convention (one `vi.mock('next/cache', ...)` per file). From Task 10:
   `learn/[topic]/page.tsx` imports `io` from `next/cache` (`import { io } from 'next/cache';`), and
   `learn/[topic]/page.test.tsx` carries Task 10's hoisted object and its `next/cache` factory, as Task 17 leaves them
@@ -24240,7 +24240,7 @@ Expected: `apps/web/components/calculator/calculator.tsx:41:  // in <Suspense> b
 
 Run: `git grep -n "Reference-data API routes adopt" -- CHANGELOG.md`, then `git grep -n "use cache\|cacheLife\|cacheTag" -- apps/web/app/api`,
 then `git grep -n "'use cache'" v1.5.0 -- apps/web/app/api`, then `git show --stat --format=%h 2885865 -- apps/web/app/api/algorithms apps/web/app/api/knowledge/topics`
-Expected: the first prints `CHANGELOG.md:120:- **Reference-data API routes adopt `use cache`** + `cacheLife`/`cacheTag` (algorithms catalog, knowledge topics) instead of `force-dynamic`.`
+Expected: the first prints `CHANGELOG.md:142:- **Reference-data API routes adopt `use cache`** + `cacheLife`/`cacheTag` (algorithms catalog, knowledge topics) instead of `force-dynamic`.`
 with no note; the second prints nothing (no API route uses any of the three); the third prints six lines in four
 files, the directive in each of `apps/web/app/api/algorithms/route.ts`, `algorithms/[slug]/route.ts`,
 `knowledge/topics/route.ts` and `knowledge/topics/[slug]/route.ts` and a doc comment in the two list routes (the line
@@ -24296,9 +24296,9 @@ that asserts the file is gone), or stops.
 | **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.16.3 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app now has `cacheComponents` on: `apps/web/next.config.ts` sets it at the top level with `partialPrefetching`, and `export const instant = false` on the root layout keeps every route a blocking route rendered per request | In progress on branch `modernize/2026-11-16` (the Cache Components slice): the flag is on, and the request locale moves to `next/root-params` in the same slice |
 ```
 
-  The table keeps its header, separator and the graphql 17 row. Then insert, after the blank line that follows the
-  table and before the existing note `> **Resolved 2026-08-27:** the former **TypeScript 7 unification** blocker ...`
-  (`:14`), this note and one blank line (newest first; `<date>` is the output of `date -u +%Y-%m-%d` on the day of the
+  The table held only this row (`b8456ba0` made the graphql 17 row a note), so header, separator and row give way
+  to one sentence, `None at present: every item below was resolved, newest first.`, a blank line, this note and one
+  blank line, above the graphql 17 note (newest first; `<date>` is the output of `date -u +%Y-%m-%d` on the day of the
   commit, and `<next>` and `<next-intl>` are the `next` and `next-intl` pins in `apps/web/package.json` as the tree has
   them):
 
@@ -24480,9 +24480,9 @@ R6, and the wider census of Step 1 printed six lines there, the six true ones).
 Run: `git grep -n "the four routes this entry names" -- CHANGELOG.md`, then
 `git grep -n "The four reference-data Route Handlers that 1.5.0 cached" -- CHANGELOG.md`, then
 `git grep -n "~~" -- CHANGELOG.md`
-Expected: the first prints one hit, `CHANGELOG.md:<120 + the lines the two new bullets added>:` on the
-`Reference-data API routes` line (each new bullet is one line, so `:122`); the second prints one hit,
-`CHANGELOG.md:51:` (the Removed line: the Changed bullet at `:8` moves the dash.polyline bullet to `:50`); the third prints
+Expected: the first prints one hit, `CHANGELOG.md:<142 + the lines the two new bullets added>:` on the
+`Reference-data API routes` line (each new bullet is one line, so `:144`); the second prints one hit,
+`CHANGELOG.md:73:` (the Removed line: the Changed bullet at `:8` moves the dash.polyline bullet to `:72`); the third prints
 nothing (no struck-through text, ruling 216).
 
 Run: `bash .claude/run/2026-11-16/bin/gate-force.sh cc-t29`, then `cat .claude/run/2026-11-16/logs/gates/cc-t29/summary.txt`
@@ -24525,10 +24525,10 @@ git commit -F .claude/run/2026-11-16/cc/exec/cc-t29/commit-msg.txt
 git status --short
 ```
 
-Expected: `9 files changed, 17 insertions(+), 14 deletions(-)`; the last `git status --short` prints nothing. Lane
+Expected: `9 files changed, 18 insertions(+), 16 deletions(-)`; the last `git status --short` prints nothing. Lane
 O11 read `4 files changed, 8 insertions(+), 5 deletions(-)` for the four doc files before the five comments joined
 the task, and the five comment edits, committed alone in the rehearsal clone, printed `5 files changed, 9
-insertions(+), 9 deletions(-)` (fix round R6, Step 4); the sum is the line above.
+insertions(+), 9 deletions(-)` (fix round R6, Step 4); that sum plus Step 2 (+1, +2) is the line above.
 
 **Hazards:**
 - The other 6.7 bullets belong to earlier commits (ruling 176): Task 12 (`next.config.ts` header and the block above
@@ -24537,7 +24537,7 @@ insertions(+), 9 deletions(-)` (fix round R6, Step 4); the sum is the line above
   Task 17 (`learn/page.tsx:56`), Task 18 (the comments naming `app/layout.tsx`; `app/[locale]/layout.tsx:35-38`).
   Step 1 re-reads each; one still false is a stop, never an edit here. Step 2 deletes the whole row whatever Task 12
   wrote in it: the row is located by its first cell, never by the sentence.
-- `CHANGELOG.md:120` was true of release 1.5.0 (`v1.5.0` holds the four cached Route Handlers; `12cd06d`, dated
+- `CHANGELOG.md:144` was true of release 1.5.0 (`v1.5.0` holds the four cached Route Handlers; `12cd06d`, dated
   2026-07-10 like the release, added them), and `2885865` deleted them on 2026-11-16 without a changelog line. Step 3
   keeps the entry's text with a dated note and adds the Removed line (ruling 216; spec amendment 12 replaces spec
   6.7's "never was true"). The other routes `2885865` deleted (`achievements`, `favorites`, `knowledge/search`,
@@ -25012,10 +25012,10 @@ git commit -F .claude/run/2026-11-16/cc/exec/cc-t31/commit-msg-1.txt
   "Cache Layers"; `calculator.tsx`'s share-param comment; `app/[locale]/layout.tsx`'s `generateStaticParams` comment;
   `learn/page.tsx`'s page comment; `gpu-lab/page.tsx`'s caching comment; the five comments Task 29 trued under
   ruling 255, which claimed a static generation or a static render: `learn/page.tsx:10`, `learn-content.tsx:226-227`,
-  `algorithms/page.tsx:223-225`, `practice/page.tsx:685-686`, `problems/number-theory/page.tsx:386`; and, as a
-  comment to judge that no task edits, `apps/web/app/[locale]/learn/page.tsx:30-34`, which says `'use cache'` lets
-  Next.js memoize the loader's result "across requests and incremental builds" while `:38-39` of the same file say
-  the cache key already includes the build id; ruling 258 (c)) against the code at the closing head and
+  `algorithms/page.tsx:223-225`, `practice/page.tsx:685-686`, `problems/number-theory/page.tsx:386`; and the two
+  loader docblocks `apps/web/app/[locale]/learn/page.tsx:27-35` and `learn/[topic]/page.tsx:56-65`, trued before
+  Task 30 under ruling 566 (they said the result was kept across incremental builds while the cache key holds the
+  build id; both also re-read against the installed `use-cache.md`) against the code at the closing head and
   report each line as true or false with the code it read. A false line is fixed by a dispatched task (one commit,
   the four-exit gate) before the ledger closes, and the reader re-reads that line.
 
