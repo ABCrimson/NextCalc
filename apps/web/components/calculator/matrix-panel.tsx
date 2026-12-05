@@ -248,8 +248,7 @@ export function MatrixPanel() {
   const [error, setError] = useState<string | null>(null);
   const [copiedResult, setCopiedResult] = useState(false);
   const [isPending, startTransition] = useTransition();
-  // Identifies the newest operation; a result from an older one, from before
-  // the matrices changed, or from after a hide (Activity) or unmount is dropped.
+  // Identifies the newest operation; a result from an older one or from before the matrices changed is dropped.
   const requestRef = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(false);
@@ -278,7 +277,6 @@ export function MatrixPanel() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      requestRef.current += 1;
       if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
     };
   }, []);

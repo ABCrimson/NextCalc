@@ -111,6 +111,38 @@ describe('MatrixPanel under Activity (preserving-ui-state.md, transient UI reset
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('shows the result of an operation that a hide cut off once the page is shown again', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderRoute();
+    // Hold the engine chunk the operation imports. The mock is armed after the panel has loaded, as the
+    // solver panel's Activity test does, and undone at the end of this case.
+    const held = Promise.withResolvers<void>();
+    vi.resetModules();
+    vi.doMock('@nextcalc/math-engine/matrix', async (importOriginal) => {
+      await held.promise;
+      return importOriginal();
+    });
+
+    try {
+      await user.click(screen.getByRole('button', { name: /transpose matrix a/i }));
+      await hideAndShow(rerender);
+      await act(async () => {
+        held.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+
+      expect(
+        await screen.findByRole('group', { name: /result matrix/i }, { timeout: 5000 }),
+      ).toBeVisible();
+      expect(
+        (screen.getByRole('button', { name: /transpose matrix a/i }) as HTMLButtonElement).disabled,
+      ).toBe(false);
+    } finally {
+      vi.doUnmock('@nextcalc/math-engine/matrix');
+      vi.resetModules();
+    }
+  });
+
   it('closes an open result menu when hidden', async () => {
     const user = userEvent.setup();
     const { rerender } = renderRoute();

@@ -1,0 +1,79 @@
+/**
+ * EigenPanel under the Activity boundary a client navigation toggles: a compute
+ * still loading the math engine when the page is hidden finishes while hidden,
+ * so the return shows its result without another click.
+ */
+import { act, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Activity, type ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderWithIntl } from '@/test/renderWithIntl';
+import { EigenPanel } from './eigen-panel';
+import { eigenPanelMessages } from './eigen-panel.test-messages';
+
+vi.unmock('next-intl');
+
+/**
+ * Holds the next dynamic import of the matrix engine until the returned
+ * function is called. The mock is armed after the panel has loaded, as the
+ * solver panel's Activity test does.
+ */
+function holdEngineChunk(): () => void {
+  const held = Promise.withResolvers<void>();
+  vi.resetModules();
+  vi.doMock('@nextcalc/math-engine/matrix', async (importOriginal) => {
+    await held.promise;
+    return importOriginal();
+  });
+  return () => held.resolve();
+}
+
+/** The panel as its route renders it, inside the Activity boundary a client navigation toggles. */
+function Route({ mode }: { mode: 'visible' | 'hidden' }) {
+  return (
+    <Activity mode={mode}>
+      <EigenPanel />
+    </Activity>
+  );
+}
+
+async function rerenderIn(rerender: (ui: ReactNode) => void, mode: 'visible' | 'hidden') {
+  await act(async () => {
+    rerender(<Route mode={mode} />);
+  });
+}
+
+describe('EigenPanel under Activity', () => {
+  afterEach(() => {
+    vi.doUnmock('@nextcalc/math-engine/matrix');
+    vi.resetModules();
+  });
+
+  it('shows the result of a compute that a hide cut off once the page is shown again', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithIntl(<Route mode="visible" />, {
+      messages: eigenPanelMessages,
+    });
+    const release = holdEngineChunk();
+
+    await user.click(screen.getByRole('button', { name: /compute eigenvalues/i }));
+    expect(document.querySelector('button[aria-busy="true"]')).not.toBeNull();
+
+    await rerenderIn(rerender, 'hidden');
+    await rerenderIn(rerender, 'visible');
+
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+
+    expect(
+      await screen.findByRole('region', { name: 'Eigendecomposition results' }, { timeout: 5000 }),
+    ).toBeVisible();
+    expect(screen.getByLabelText('Eigenvalue 1 equals 5')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /compute eigenvalues/i })).not.toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+  });
+});

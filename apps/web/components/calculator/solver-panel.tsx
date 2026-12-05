@@ -1206,7 +1206,7 @@ export function SolverPanel() {
   const [copied, setCopied] = useState(false);
 
   // Identifies the newest solve; a solve whose id is no longer current (superseded by a
-  // later solve or a tab/example/reset change) drops its outcome.
+  // later solve or a tab, example, variable or reset change) drops its outcome.
   const latestSolveId = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

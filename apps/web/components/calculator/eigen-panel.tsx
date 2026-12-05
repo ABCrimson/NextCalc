@@ -29,7 +29,7 @@ import { AnimatePresence, m, type Variants } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { RadioGroup } from 'radix-ui';
 import type { KeyboardEvent, ReactElement } from 'react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -746,17 +746,10 @@ export function EigenPanel() {
   const [showDiag, setShowDiag] = useState(false);
   const [showCharPoly, setShowCharPoly] = useState(true);
   const resultRef = useRef<HTMLDivElement>(null);
-  // Id of the latest compute request. Editing the matrix, changing its size or
-  // unmounting bumps it, so a compute that finishes afterwards is dropped.
+  // Id of the latest compute request. Editing the matrix, changing its size or a preset
+  // bumps it, so a compute that finishes afterwards is dropped.
   const requestRef = useRef(0);
   const uid = useId();
-
-  useEffect(
-    () => () => {
-      requestRef.current += 1;
-    },
-    [],
-  );
 
   const realPairs = result
     ? result.eigenvalues.flatMap((lam, idx) => {
@@ -827,7 +820,7 @@ export function EigenPanel() {
       try {
         // Dynamic import to keep math-engine out of initial JS bundle
         const { Matrix } = await import('@nextcalc/math-engine/matrix');
-        // The matrix changed or the panel unmounted while the import was pending.
+        // The matrix changed while the import was pending.
         if (requestId !== requestRef.current) return;
 
         // Validate: must be square

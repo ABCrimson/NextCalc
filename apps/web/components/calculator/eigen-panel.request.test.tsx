@@ -1,8 +1,9 @@
 /**
  * EigenPanel latest-request guard: a compute that finishes after the matrix
- * changed, or after the panel unmounted, must not publish its result.
- * The math-engine import the compute awaits is held open by a gate, so the
- * edit or unmount lands while the compute is in flight.
+ * changed must not publish its result, and one that finishes after the panel
+ * unmounted ends without an error. The math-engine import the compute awaits
+ * is held open by a gate, so the edit or unmount lands while the compute is in
+ * flight.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -75,21 +76,24 @@ describe('EigenPanel latest-request guard', () => {
     expect(screen.queryByRole('region', { name: 'Eigendecomposition results' })).toBeNull();
   });
 
-  it('publishes nothing after the panel unmounts', async () => {
+  it('finishes a compute the panel unmounted under without an error', async () => {
     const user = userEvent.setup();
     const { unmount } = renderPanel();
 
     const button = computeButton();
     await user.click(button);
     unmount();
-    // Publishing a result schedules the scroll-into-view frame.
+    // A hide (Activity) and an unmount run the same cleanups, so the compute keeps its id and
+    // finishes; its state updates and its scroll-into-view frame find no panel and do nothing.
+    const consoleError = vi.spyOn(console, 'error');
     const frame = vi.spyOn(window, 'requestAnimationFrame');
 
     await releaseCompute();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(frame).not.toHaveBeenCalled();
+    expect(frame).toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it('still publishes the result of an undisturbed compute', async () => {
