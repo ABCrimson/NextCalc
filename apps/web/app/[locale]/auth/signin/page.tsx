@@ -23,7 +23,7 @@ import NextLink from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { signIn as nextAuthSignIn } from 'next-auth/react';
 import { type Messages, useLocale, useTranslations } from 'next-intl';
-import { type ComponentType, Suspense, useEffect, useState } from 'react';
+import { type ComponentType, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { guestHref } from '@/lib/auth/protected-routes';
 import { safeCallbackUrl } from '@/lib/auth/safe-callback';
@@ -140,6 +140,17 @@ function SignInContent() {
 
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null);
   const [redirectError, setRedirectError] = useState<string | null>(null);
+  const attemptRef = useRef(0);
+
+  // Activity keeps this page when it is hidden: drop the redirect spinner and error, and orphan the attempt in flight, so a later visit starts fresh
+  useLayoutEffect(
+    () => () => {
+      attemptRef.current += 1;
+      setLoadingProvider(null);
+      setRedirectError(null);
+    },
+    [],
+  );
 
   // Reset loading state if page re-renders after a failed redirect
   useEffect(() => {
@@ -159,6 +170,8 @@ function SignInContent() {
   }, [loadingProvider, t]);
 
   const handleProviderSignIn = async (providerId: OAuthProvider) => {
+    attemptRef.current += 1;
+    const attempt = attemptRef.current;
     setLoadingProvider(providerId);
     setRedirectError(null);
     try {
@@ -166,6 +179,8 @@ function SignInContent() {
       // construction, and provider validation automatically.
       await nextAuthSignIn(providerId, { redirectTo: callbackUrl });
     } catch {
+      // A hide abandoned this attempt; its failure must not reappear on the next visit
+      if (attempt !== attemptRef.current) return;
       setLoadingProvider(null);
       setRedirectError(t('error.redirectFailed'));
     }

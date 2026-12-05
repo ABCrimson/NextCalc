@@ -2,7 +2,7 @@
 
 import { Share2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 interface ShareProblemButtonProps {
@@ -20,6 +20,10 @@ type CopyStatus = 'idle' | 'copied' | 'failed';
 export function ShareProblemButton({ title, text }: ShareProblemButtonProps) {
   const t = useTranslations('problems');
   const [status, setStatus] = useState<CopyStatus>('idle');
+
+  // A copy result belongs to the visit that made it: hiding the page (Activity) clears it
+  // (preserving-ui-state.md, "Resetting stale status messages").
+  useLayoutEffect(() => () => setStatus('idle'), []);
 
   const handleShare = async () => {
     const url = window.location.href;

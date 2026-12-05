@@ -10,7 +10,7 @@
 import { Calculator, Check, Copy, Share2, User } from 'lucide-react';
 import { m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { MathRenderer } from '@/components/ui/math-renderer';
@@ -45,12 +45,16 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Clear the reset timer on unmount
-  useEffect(() => {
-    return () => {
+  // The copy status belongs to the visit that set it: hiding the page (Activity) or unmounting it
+  // clears the 2.5 s reset timer and drops 'copied' (preserving-ui-state.md, "Resetting stale status messages").
+  useLayoutEffect(
+    () => () => {
       if (resetTimerRef.current !== null) clearTimeout(resetTimerRef.current);
-    };
-  }, []);
+      resetTimerRef.current = null;
+      setCopyStatus('idle');
+    },
+    [],
+  );
 
   const handleCopyLink = useCallback(async () => {
     try {

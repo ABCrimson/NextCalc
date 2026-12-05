@@ -17,7 +17,7 @@ import {
 import { AnimatePresence, m } from 'motion/react';
 import { type Messages, useTranslations } from 'next-intl';
 import type { ComponentType } from 'react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { cn } from '@/lib/utils';
 
@@ -653,14 +653,15 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
     }
   }, [formula.expression]);
 
-  // Clean up on unmount
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current !== null) {
-        clearTimeout(timeoutRef.current);
-      }
-    };
-  }, []);
+  // Hiding (Activity) or unmounting drops the copied feedback and its timer.
+  useLayoutEffect(
+    () => () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+      setCopied(false);
+    },
+    [],
+  );
 
   return (
     <m.article
