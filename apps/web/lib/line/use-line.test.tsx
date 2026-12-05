@@ -420,7 +420,8 @@ describe('useLine with a fake compute manager', () => {
     let mode: 'visible' | 'hidden';
     const renderInActivity = (strict = false) => {
       mode = 'visible';
-      // reactStrictMode puts StrictMode at the root (@testing-library/react 16.3.3, dist/pure.js:132-133, types/index.d.ts:163).
+      // reactStrictMode puts StrictMode at the root (@testing-library/react 16.3.3,
+      // dist/pure.js:132-133, types/index.d.ts:163).
       return renderHook(() => useLine({ angleUnit: 'deg' }), {
         reactStrictMode: strict,
         wrapper: ({ children }: { readonly children: ReactNode }) => (

@@ -49,7 +49,7 @@ describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
     const { rerender } = render(page('visible'));
     expect(FakeWorker.instances).toHaveLength(1);
 
-    // The answer ends the first solve; its handler terminates the worker once (page.tsx:162-165).
+    // The answer ends the first solve; its handler terminates the worker once (page.tsx:163-166).
     act(() => {
       FakeWorker.instances[0]?.answer();
     });
@@ -61,8 +61,8 @@ describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
       rerender(page('hidden'));
     });
 
-    // The effect's cleanup terminates the worker it started (page.tsx:172), and the loop's cleanup cancels the
-    // queued frame (page.tsx:204).
+    // The effect's cleanup terminates the worker it started (page.tsx:173), and the loop's cleanup cancels the
+    // queued frame (page.tsx:205).
     expect(terminate).toHaveBeenCalledTimes(2);
     expect(frames.queued()).toBe(0);
   });

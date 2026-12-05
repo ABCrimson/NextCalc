@@ -66,7 +66,7 @@ const config: Plot2DCartesianConfig = {
   yAxis: axis,
 };
 
-/** The MediaQueryList objects Plot2D asked for to follow the device pixel ratio (Plot2D.tsx:601-615). */
+/** The MediaQueryList objects Plot2D asked for to follow the device pixel ratio (Plot2D.tsx:606-620). */
 function resolutionQueries(): MediaQueryList[] {
   const media = vi.mocked(window.matchMedia).mock;
   return media.calls.flatMap(([query], i) =>
@@ -86,7 +86,7 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
       </Activity>
     );
     const { rerender } = render(plot('visible'));
-    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx:486-495).
+    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx:491-500).
     await waitFor(() => expect(canvasListeners.count('click')).toBe(1));
     expect(windowListeners.count('keydown')).toBe(1);
     expect(resolutionQueries().length).toBeGreaterThan(0);
