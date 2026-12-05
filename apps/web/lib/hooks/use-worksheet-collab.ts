@@ -410,9 +410,12 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   // Shared remote-apply (used by both SSE and the polling fallback)
   // ---------------------------------------------------------------------------
   // Applies an authoritative worksheet snapshot using last-write-wins on
-  // updatedAt. Returns true when the snapshot was applied. The
-  // lastRemoteUpdatedAtRef guard ensures the same revision is never applied
-  // twice, regardless of which transport delivered it first.
+  // updatedAt. Returns true when the snapshot was applied. A snapshot of a
+  // worksheet other than the store's current one is dropped: the transport
+  // keeps the worksheet id it was opened with, and the store may hold another
+  // worksheet opened since in the same tab. The lastRemoteUpdatedAtRef guard
+  // ensures the same revision is never applied twice, regardless of which
+  // transport delivered it first.
 
   const applyRemoteWorksheet = useCallback(
     (updated: RemoteWorksheet, version?: number): boolean => {
@@ -428,6 +431,8 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
       if (!parsed.success) return false;
 
       const localStore = useWorksheetStore.getState();
+      // A remote row belongs to the worksheet this transport was opened for; the store may hold another one since.
+      if (localStore.worksheetId !== updated.id) return false;
       // LWW: only adopt the remote snapshot when it is strictly newer locally.
       if (incomingUpdatedAt <= localStore.worksheet.updatedAt) {
         // Local is at least as new; record the revision so we don't reconsider it.
@@ -661,7 +666,8 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
    * that ran then would start the polling fallback again with nothing left to
    * clear it. A poll answer that arrives after teardown is dropped too, unless
    * a later setup polls the same worksheet again (`pollOnce` checks that it
-   * still polls the worksheet it asked for).
+   * still polls the worksheet it asked for, and `applyRemoteWorksheet` that
+   * the store still holds it).
    */
   const teardown = useCallback(() => {
     channelRef.current?.close();
