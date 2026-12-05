@@ -458,7 +458,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   const pollOnce = useCallback(async () => {
     const worksheetId = pollWorksheetIdRef.current;
     if (!worksheetId) return;
-    // SSE recovered between ticks — let it own the sync.
+    // The SSE live path is delivering — let it own the sync.
     if (sseLiveRef.current) return;
     // Skip if a previous fetch is still resolving.
     if (pollInFlightRef.current) return;
@@ -481,6 +481,8 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
       const payload = (await response.json()) as {
         data?: { worksheet?: RemoteWorksheet | null } | null;
       };
+      // Stopped or re-pointed while the request was in flight (Stop session, a hide, unmount, another worksheet): drop the answer.
+      if (pollWorksheetIdRef.current !== worksheetId) return;
       const worksheet = payload.data?.worksheet;
       if (worksheet) {
         applyRemoteWorksheet(worksheet);
@@ -525,8 +527,10 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
    * Public entry point used by the session lifecycle. Arms the polling fallback
    * for the current DB-backed worksheet *only when SSE is unavailable* (e.g. the
    * browser cannot construct the graphql-sse client). When SSE is available,
-   * `connectSSE` owns the fallback: its `error`/`complete` handlers start
-   * polling, and its `next` handler stops it once the live path recovers.
+   * `connectSSE` owns the fallback: its `error` and `complete` handlers start
+   * polling for the rest of that subscription (both are terminal in
+   * graphql-sse 2.6.4), and teardown stops it before the next setup
+   * subscribes again.
    */
   const openPollingFallback = useCallback(
     (_sessionId: string) => {
@@ -579,8 +583,10 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
           },
           complete: () => {
             if (!active) return;
-            // SSE connection closed — fall back to polling. graphql-sse may
-            // still reconnect; the next `next` event flips us back to SSE.
+            // The server ended the subscription. graphql-sse never reconnects a
+            // completed (or errored) subscription, so the polling fallback carries
+            // the sync until teardown; the transport effect's next setup (a show,
+            // or a new start or join) subscribes again.
             sseLiveRef.current = false;
             startPolling(worksheetId);
           },
@@ -653,7 +659,9 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
    * subscription's late callbacks are ignored: graphql-sse delivers the sink's
    * `complete` (or `error`) after the dispose's own round trip, and a handler
    * that ran then would start the polling fallback again with nothing left to
-   * clear it.
+   * clear it. A poll answer that arrives after teardown is dropped too, unless
+   * a later setup polls the same worksheet again (`pollOnce` checks that it
+   * still polls the worksheet it asked for).
    */
   const teardown = useCallback(() => {
     channelRef.current?.close();
