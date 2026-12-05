@@ -15,6 +15,10 @@ const h = vi.hoisted(() => ({
   // The scene and camera of the latest setup, saved by the `pass` mock.
   scene: null as null | import('three/webgpu').Scene,
   camera: null as null | import('three/webgpu').PerspectiveCamera,
+  // The orbit controls of the latest setup, saved by the OrbitControls mock.
+  controls: null as null | {
+    target: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
+  },
 }));
 
 vi.mock('@nextcalc/plot-engine', () => ({ createProceduralHDRCubeMap: () => ({ dispose() {} }) }));
@@ -27,7 +31,19 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
     zoomSpeed = 1;
     minDistance = 0;
     maxDistance = 0;
-    target = { set() {}, x: 0, y: 0, z: 0 };
+    target = {
+      x: 0,
+      y: 0,
+      z: 0,
+      set(x: number, y: number, z: number) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+      },
+    };
+    constructor() {
+      h.controls = this;
+    }
     addEventListener() {}
     update() {}
     dispose() {}
@@ -133,6 +149,8 @@ describe('Lorenz3DRenderer across a rebuild', () => {
     const { getByLabelText, rerender } = render(view('visible'));
     await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
     fireEvent.click(getByLabelText('spaceShow'));
+    const firstScene = h.scene;
+    const firstSky = h.scene?.background;
     const first = h.renderer;
 
     act(() => {
@@ -146,6 +164,8 @@ describe('Lorenz3DRenderer across a rebuild', () => {
     expect(getByLabelText('spaceShow')).toHaveProperty('checked', true);
     // The mocked cube map is an object with dispose; the plain background is a THREE.Color.
     expect(h.scene?.background).toHaveProperty('dispose');
+    // The show's skybox effect leaves the discarded scene alone: no stray cube map lands on it.
+    expect(firstScene?.background).toBe(firstSky);
   });
 
   it('keeps the skybox on the scene a new trajectory rebuilds', async () => {
@@ -174,6 +194,7 @@ describe('Lorenz3DRenderer across a rebuild', () => {
     await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
     const first = h.camera;
     first?.position.set(10, 20, 30);
+    h.controls?.target.set(1, 2, 3);
 
     act(() => {
       rerender(view('hidden'));
@@ -184,5 +205,6 @@ describe('Lorenz3DRenderer across a rebuild', () => {
     await waitFor(() => expect(h.camera).not.toBe(first));
 
     expect(h.camera?.position.toArray()).toEqual([10, 20, 30]);
+    expect([h.controls?.target.x, h.controls?.target.y, h.controls?.target.z]).toEqual([1, 2, 3]);
   });
 });
