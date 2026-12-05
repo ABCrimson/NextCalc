@@ -82,6 +82,8 @@ describe('PostForm under Activity (spec 6.6 A4)', () => {
     await hideAndShow(rerender);
     expect(screen.queryByText('postFormDemoMode')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('A published post');
+    expect(screen.getByLabelText('Content')).toHaveValue('Body of the post');
+    expect(screen.getByText(/^Selected:/)).toBeInTheDocument();
   });
 
   it('keeps a typed title across hide and show', async () => {

@@ -56,7 +56,10 @@ describe('ZKPComputeVisualizer under Activity', () => {
     await waitFor(() => expect(cellStates().every((s) => s === 'verified')).toBe(true), {
       timeout: 2000,
     });
-    expect(screen.getByText('1.00ms')).toBeTruthy(); // the GPU timing row
+    // The GPU timing row alone: the CPU row's real timing can also read 1.00ms.
+    expect(screen.getByText('GPU', { selector: 'dt' }).nextElementSibling?.textContent).toBe(
+      '1.00ms',
+    );
 
     act(() => {
       rerender(visualizer('hidden'));
@@ -66,7 +69,9 @@ describe('ZKPComputeVisualizer under Activity', () => {
     });
 
     expect(cellStates().every((s) => s === 'verified')).toBe(true);
-    expect(screen.getByText('1.00ms')).toBeTruthy();
+    expect(screen.getByText('GPU', { selector: 'dt' }).nextElementSibling?.textContent).toBe(
+      '1.00ms',
+    );
   });
 
   it('enables Run again when a hide cut off a run', async () => {

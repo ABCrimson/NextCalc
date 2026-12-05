@@ -64,13 +64,48 @@ describe('WorksheetEditor under Activity (census S9, S35)', () => {
       success: true,
       data: { worksheetId: 'ws-1', visibility: 'PUBLIC' },
     });
+    const user = userEvent.setup();
     const { rerender } = render(editor('visible'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'publish' }));
+    await user.click(screen.getByRole('button', { name: 'publish' }));
     await waitFor(() => expect(useWorksheetStore.getState().visibility).toBe('PUBLIC'));
     act(() => useWorksheetStore.getState().resetWorksheet());
 
+    await act(async () => {
+      rerender(editor('hidden'));
+    });
     act(() => {
+      rerender(editor('visible'));
+    });
+
+    expect(useWorksheetStore.getState().visibility).toBe('PRIVATE');
+    expect(await screen.findByRole('button', { name: 'publish' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('applies a publish result once, so a return does not overwrite a peer snapshot made since', async () => {
+    vi.mocked(setWorksheetVisibility).mockResolvedValue({
+      success: true,
+      data: { worksheetId: 'ws-1', visibility: 'PUBLIC' },
+    });
+    const user = userEvent.setup();
+    const { rerender } = render(editor('visible'));
+
+    await user.click(screen.getByRole('button', { name: 'publish' }));
+    await waitFor(() => expect(useWorksheetStore.getState().visibility).toBe('PUBLIC'));
+    // A peer's snapshot of another document detaches the session and sets it back to PRIVATE.
+    const peerDocument = {
+      ...structuredClone(useWorksheetStore.getState().worksheet),
+      id: crypto.randomUUID(),
+    };
+    act(() => {
+      expect(useWorksheetStore.getState().applyPeerSnapshot(peerDocument)).toBe(true);
+    });
+    expect(useWorksheetStore.getState().visibility).toBe('PRIVATE');
+
+    await act(async () => {
       rerender(editor('hidden'));
     });
     act(() => {
