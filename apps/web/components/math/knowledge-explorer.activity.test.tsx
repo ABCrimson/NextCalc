@@ -118,4 +118,30 @@ describe('KnowledgeExplorer under Activity (E9 A2 row 34)', () => {
 
     expect(screen.getByLabelText('Search definitions')).toHaveValue('integral');
   });
+
+  it('opens the card of a different hash when Activity shows the page again', () => {
+    window.location.hash = '#limit';
+    stubScrollIntoView();
+    const explorer = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <KnowledgeExplorer definitions={defs} />
+      </Activity>
+    );
+    const { rerender } = render(explorer('visible'));
+    fireEvent.change(screen.getByLabelText('Search definitions'), {
+      target: { value: 'Term limit' },
+    });
+
+    // A Link to #integral shows the page hidden at #limit: no hashchange fires.
+    act(() => {
+      rerender(explorer('hidden'));
+    });
+    window.location.hash = '#integral';
+    act(() => {
+      rerender(explorer('visible'));
+    });
+
+    expect(screen.getByLabelText('Search definitions')).toHaveValue('');
+    expect(screen.getByText('Formal integral')).toBeInTheDocument();
+  });
 });
