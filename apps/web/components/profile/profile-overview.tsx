@@ -460,18 +460,34 @@ function EditProfileDialog({
   const [bio, setBio] = useState(initialBio ?? '');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [failedWhileHidden, setFailedWhileHidden] = useState<string | null>(null);
+  const shownRef = useRef(false);
+  // Whether the page is shown: a hide runs this cleanup and the show runs the setup again
+  // (preserving-ui-state.md, "Effect and media cleanup").
+  useLayoutEffect(() => {
+    shownRef.current = true;
+    return () => {
+      shownRef.current = false;
+    };
+  }, []);
   // The draft belongs to one opening: whenever `open` turns true the fields start again from the
   // saved profile as it stands then, so a save that settles after the dialog closed (Activity
-  // hiding the page mid-save) is never overwritten by an older draft. Adjusted during render
-  // (react.dev, "You Might Not Need an Effect").
+  // hiding the page mid-save) is never overwritten by an older draft. A save that failed while
+  // hidden reopens on its own draft and error, once. Adjusted during render (react.dev, "You
+  // Might Not Need an Effect").
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
     if (open) {
-      setName(initialName ?? '');
-      setBio(initialBio ?? '');
-      setSaveError(null);
-      setSaveSuccess(false);
+      if (failedWhileHidden !== null) {
+        setSaveError(failedWhileHidden);
+        setFailedWhileHidden(null);
+      } else {
+        setName(initialName ?? '');
+        setBio(initialBio ?? '');
+        setSaveError(null);
+        setSaveSuccess(false);
+      }
     }
   }
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -529,7 +545,15 @@ function EditProfileDialog({
           setSaveSuccess(false);
         }, 800);
       } catch (err) {
-        setSaveError(err instanceof Error ? err.message : t('editError'));
+        const message = err instanceof Error ? err.message : t('editError');
+        setSaveError(message);
+        // The hide closed the dialog mid-save: reopen it so the failure is shown on return, once
+        // (preserving-ui-state.md, "State updated while hidden"); in development Strict Mode's extra
+        // cleanup closes it again.
+        if (!shownRef.current) {
+          setFailedWhileHidden(message);
+          onOpenChange(true);
+        }
       }
     },
     [updateProfile, name, bio, initialBio, onSuccess, onOpenChange, t],
@@ -974,7 +998,8 @@ export function ProfileOverview({
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   // Both dialogs belong to the visit that opened them: hiding the page (Activity) closes them
   // (preserving-ui-state.md, "Dialog and initialization logic"), and each dialog starts its draft or
-  // error again when it next opens.
+  // error again when it next opens, except that a save which failed while hidden reopens the edit
+  // dialog.
   useLayoutEffect(
     () => () => {
       setEditOpen(false);
