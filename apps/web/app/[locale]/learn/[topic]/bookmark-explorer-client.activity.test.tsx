@@ -101,14 +101,17 @@ describe('BookmarkExplorerClient under Activity', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('shows an error that settles after the return, while the page is visible', async () => {
+  it('shows an error that settles after the return, while the reveal waits for it', async () => {
     const user = userEvent.setup();
     const settle = pendingToggles();
     const { rerender } = render(<Route mode="visible" />);
 
     await user.click(screen.getByRole('button', { name: 'toggle' }));
     await hideAndShow(rerender);
+    // React holds the reveal while the toggle's transition is in flight: the subtree stays display: none
+    expect(screen.queryByRole('button', { name: 'toggle' })).toBeNull();
     await settle(0, { success: false, error: 'Late failure' });
+    expect(screen.getByRole('button', { name: 'toggle' })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('Late failure');
   });
 });

@@ -108,28 +108,76 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('does not bring back a hint failure that settled while the page was hidden', async () => {
-    const user = userEvent.setup();
-    let settle: (result: { success: false }) => void = () => {};
-    vi.mocked(requestHint).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          settle = resolve;
-        }),
-    );
-    const { rerender } = render(<Route mode="visible" source="db" />);
-    await user.click(screen.getByRole('button', { name: 'hint' }));
+  describe('a hint failure by result identity', () => {
+    /** The next hint request returns a promise the test settles. */
+    function pendingHint() {
+      let resolveHint: (result: { success: false }) => void = () => {};
+      vi.mocked(requestHint).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveHint = resolve;
+          }),
+      );
+      return async () => {
+        await act(async () => {
+          resolveHint({ success: false });
+        });
+      };
+    }
 
-    await act(async () => {
-      rerender(<Route mode="hidden" source="db" />);
+    async function hideAndShow(rerender: (ui: ReactNode) => void) {
+      await act(async () => {
+        rerender(<Route mode="hidden" source="db" />);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" source="db" />);
+      });
+    }
+
+    it('shows a hint failure that settles while the page is hidden on return, once', async () => {
+      const user = userEvent.setup();
+      const settle = pendingHint();
+      const { rerender } = render(<Route mode="visible" source="db" />);
+      await user.click(screen.getByRole('button', { name: 'hint' }));
+
+      await act(async () => {
+        rerender(<Route mode="hidden" source="db" />);
+      });
+      await settle();
+      await act(async () => {
+        rerender(<Route mode="visible" source="db" />);
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent('hintUnavailable');
+
+      await hideAndShow(rerender);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
-    await act(async () => {
-      settle({ success: false });
+
+    it('does not show again a hint failure that was on screen before the hide', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Route mode="visible" source="db" />);
+      await user.click(screen.getByRole('button', { name: 'hint' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('hintUnavailable');
+
+      await hideAndShow(rerender);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await hideAndShow(rerender);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
-    await act(async () => {
-      rerender(<Route mode="visible" source="db" />);
+
+    it('shows a hint failure that settles after the return, while the reveal waits for it', async () => {
+      const user = userEvent.setup();
+      const settle = pendingHint();
+      const { rerender } = render(<Route mode="visible" source="db" />);
+      await user.click(screen.getByRole('button', { name: 'hint' }));
+
+      await hideAndShow(rerender);
+      // React holds the reveal while the hint's transition is in flight: the subtree stays display: none
+      expect(screen.queryByRole('button', { name: 'hint' })).toBeNull();
+      await settle();
+      expect(screen.getByRole('button', { name: 'hint' })).toBeVisible();
+      expect(screen.getByRole('alert')).toHaveTextContent('hintUnavailable');
     });
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   describe('a submit result by result identity', () => {
@@ -209,14 +257,17 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('shows a submit failure that settles after the return, while the page is visible', async () => {
+    it('shows a submit failure that settles after the return, while the reveal waits for it', async () => {
       const user = userEvent.setup();
       const settle = pendingSubmit();
       const { rerender } = render(<Route mode="visible" />);
       await user.click(screen.getByRole('button', { name: 'submit' }));
 
       await hideAndShow(rerender);
+      // React holds the reveal while the submit's transition is in flight: the subtree stays display: none
+      expect(screen.queryByRole('button', { name: 'submit' })).toBeNull();
       await settle({ success: false, error: 'Failed to submit answer', code: 'FAILED' });
+      expect(screen.getByRole('button', { name: 'submit' })).toBeVisible();
       expect(screen.getByRole('alert')).toHaveTextContent('submitFailed');
     });
   });

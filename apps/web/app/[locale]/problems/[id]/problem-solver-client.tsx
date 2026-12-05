@@ -66,7 +66,8 @@ export function ProblemSolverClient({
   const [revealedHints, setRevealedHints] = useState<number[]>([]);
   /** Hint texts served by requestHint, keyed by hint order (database problems). */
   const [hintTexts, setHintTexts] = useState<ReadonlyMap<number, string>>(() => new Map());
-  const [hintFailed, setHintFailed] = useState(false);
+  /** The failed requestHint result last received; each request's result is a new object. */
+  const [hintFailure, setHintFailure] = useState<ActionResult<RequestHintResult> | null>(null);
   const [timeSpent, setTimeSpent] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval>>(null);
 
@@ -75,29 +76,30 @@ export function ProblemSolverClient({
    * clock from 0.
    */
   const submitted = useRef(false);
-  /** True while Activity hides the page: a hint failure that settles then does not show on return. */
-  const hidden = useRef(false);
 
-  // A verdict, its score and a submit error belong to the visit that saw them: hiding the page
-  // (Activity) dismisses the submit result on screen (preserving-ui-state.md, "Resetting stale
-  // status messages"), and a result that arrives later is a new object, so it shows, also one that
-  // settles while the page is hidden. Dismissal is by result identity, so a resubmit in flight never
-  // brings the old verdict, score or error back. In development, Strict Mode runs this cleanup again
-  // when the page is shown (preserving-ui-state.md, "State updated while hidden"), so there a submit
-  // result that settled while hidden is dismissed too. The hide also clears the hint failure. The
-  // clock restarts from 0 only after a submit stopped it; an unsubmitted attempt keeps its time,
-  // paused while hidden, because the draft answer and the revealed hints survive the hide.
+  // A verdict, its score, a submit error and a hint failure belong to the visit that saw them:
+  // hiding the page (Activity) dismisses the submit result and the hint failure on screen
+  // (preserving-ui-state.md, "Resetting stale status messages"), and a result that arrives later is
+  // a new object, so it shows, also one that settles while the page is hidden. Dismissal is by
+  // result identity, so a resubmit in flight never brings the old verdict, score or error back.
+  // Whether React holds the reveal until a request settles does not matter: the gate compares
+  // identities, not the moment the result lands. In development, Strict Mode runs this cleanup
+  // again when the page is shown (preserving-ui-state.md, "State updated while hidden"), so there a
+  // result that settled while hidden is dismissed too. The clock restarts from 0 only after a
+  // submit stopped it; an unsubmitted attempt keeps its time, paused while hidden, because the
+  // draft answer and the revealed hints survive the hide.
   const [dismissed, setDismissed] = useState<typeof answerState | null>(null);
+  const [dismissedHintFailure, setDismissedHintFailure] = useState<typeof hintFailure>(null);
   const onScreenRef = useRef(answerState);
+  const hintFailureOnScreenRef = useRef(hintFailure);
   useLayoutEffect(() => {
     onScreenRef.current = answerState;
-  }, [answerState]);
+    hintFailureOnScreenRef.current = hintFailure;
+  }, [answerState, hintFailure]);
   useLayoutEffect(() => {
-    hidden.current = false;
     return () => {
-      hidden.current = true;
       setDismissed(onScreenRef.current);
-      setHintFailed(false);
+      setDismissedHintFailure(hintFailureOnScreenRef.current);
       if (submitted.current) {
         submitted.current = false;
         setTimeSpent(0);
@@ -155,9 +157,9 @@ export function ProblemSolverClient({
             const { order, content } = result.data;
             setHintTexts((prev) => new Map(prev).set(order, content));
             setRevealedHints((prev) => (prev.includes(hintIndex) ? prev : [...prev, hintIndex]));
-            setHintFailed(false);
-          } else if (!hidden.current) {
-            setHintFailed(true);
+            setHintFailure(null);
+          } else {
+            setHintFailure(result);
           }
         });
       });
@@ -187,6 +189,7 @@ export function ProblemSolverClient({
         ? t(SUBMIT_ERROR_KEYS[answerState.code])
         : null;
   const notSaved = answerChecked && answerState.data?.saved === false;
+  const hintFailed = hintFailure !== null && hintFailure !== dismissedHintFailure;
 
   return (
     <>
