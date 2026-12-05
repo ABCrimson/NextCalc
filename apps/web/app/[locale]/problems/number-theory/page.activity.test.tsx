@@ -7,16 +7,19 @@ const gpu = vi.hoisted(() => {
   // Every `mapAsync` (a GPU readback) is counted; while `hold` is set it stays pending until `release` rejects
   // it, as a readback does when its device is destroyed.
   // `failBuffer`, when set, makes the first `createBuffer` call whose descriptor it accepts throw, then clears.
+  // `failPipeline`, when set, makes the next `createRenderPipelineAsync` call reject, then clears.
   const state: {
     maps: number;
     hold: boolean;
     release: (() => void) | null;
     failBuffer: ((descriptor: { size: number }) => boolean) | null;
+    failPipeline: boolean;
   } = {
     maps: 0,
     hold: false,
     release: null,
     failBuffer: null,
+    failPipeline: false,
   };
   // Any GPU object: every property is a callable fake that returns another fake, so the page's pipeline,
   // buffer, bind-group, encoder and queue calls all succeed; `then` is absent, so an awaited fake resolves to
@@ -52,6 +55,12 @@ const gpu = vi.hoisted(() => {
               throw new Error('createBuffer failed');
             }
             return fake();
+          };
+        }
+        if (key === 'createRenderPipelineAsync' && state.failPipeline) {
+          return () => {
+            state.failPipeline = false;
+            return Promise.reject(new Error('pipeline failed'));
           };
         }
         return fake();
@@ -451,5 +460,86 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
     expect(gpu.state.maps).toBe(before); // no step went through the GPU
     expect(screen.queryByText('GPU Compute')).toBeNull();
     unmount();
+  });
+
+  // The bar chart's uniform buffer is the only 16-byte buffer the Fibonacci tool creates (initBarGPU), and
+  // the line chart's the only 32-byte buffer the Collatz tool creates (initLineGPU).
+  for (const chart of [
+    { label: 'Fibonacci', uniformSize: 16 },
+    { label: 'Collatz', uniformSize: 32 },
+  ] as const) {
+    it(`falls back to the Canvas 2D ${chart.label} chart and frees its device when a chart buffer cannot be created`, async () => {
+      stubGpuGlobals();
+      gpu.state.failBuffer = ({ size }) => size === chart.uniformSize;
+      const from = gpu.devices.length;
+      let unmount = () => {};
+      const rejections = await unhandledDuring(async () => {
+        ({ unmount } = render(inActivity('visible')));
+        fireEvent.click(screen.getByRole('button', { name: `Open ${chart.label} tool` }));
+        fireEvent.click(screen.getByRole('button', { name: 'Compute' }));
+        await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(1));
+      });
+
+      expect(gpu.state.failBuffer).toBeNull(); // the chart's buffer creation did throw
+      expect(rejections).toEqual([]);
+      expect(undestroyed(from)).toHaveLength(0);
+      expect(screen.getByText('Canvas 2D')).toBeVisible();
+      unmount();
+    });
+  }
+
+  it("frees the grid's device when its canvas has no WebGPU context", async () => {
+    const usage = new Proxy({}, { get: () => 1 });
+    vi.stubGlobal('GPUBufferUsage', usage);
+    vi.stubGlobal('GPUMapMode', usage);
+    vi.stubGlobal('GPUTextureUsage', usage);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const from = gpu.devices.length;
+    const { unmount } = render(inActivity('visible'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+    await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(2));
+    await screen.findByText('GPU Compute'); // the compute setup needs no canvas
+
+    expect(undestroyed(from)).toHaveLength(1); // the compute device only: the grid freed its own
+    expect(screen.getByText('Canvas 2D')).toBeVisible();
+    unmount();
+  });
+
+  it("frees the grid's device when its render pipeline cannot be created", async () => {
+    stubGpuGlobals();
+    // The grid's render pipeline is the only one the Sieve tool creates (initGPUWithShader).
+    gpu.state.failPipeline = true;
+    const from = gpu.devices.length;
+    let unmount = () => {};
+    const rejections = await unhandledDuring(async () => {
+      ({ unmount } = render(inActivity('visible')));
+      fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+      await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(2));
+      await screen.findByText('GPU Compute'); // the compute setup still succeeds
+    });
+
+    expect(gpu.state.failPipeline).toBe(false); // the pipeline creation did reject
+    expect(rejections).toEqual([]);
+    expect(undestroyed(from)).toHaveLength(1); // the compute device only: the grid freed its own
+    expect(screen.getByText('Canvas 2D')).toBeVisible();
+    unmount();
+  });
+
+  it('frees a grid or chart device that resolves after the page was hidden', async () => {
+    stubGpuGlobals();
+    for (const tab of TABS_WITH_GPU) {
+      const from = gpu.devices.length;
+      const { rerender, unmount } = render(inActivity('visible'));
+      fireEvent.click(screen.getByRole('button', { name: `Open ${tab.label} tool` }));
+      if (tab.compute) fireEvent.click(screen.getByRole('button', { name: 'Compute' }));
+      // The same tick: every device the tool asked for is still being requested.
+      act(() => {
+        rerender(inActivity('hidden'));
+      });
+
+      await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(tab.devices));
+      await waitFor(() => expect(undestroyed(from)).toHaveLength(0));
+      unmount();
+    }
   });
 });

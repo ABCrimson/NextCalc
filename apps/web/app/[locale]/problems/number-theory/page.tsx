@@ -457,17 +457,24 @@ async function initBarGPU(
   );
   if (!base) return null;
   const { device, context, pipeline } = base;
-  // Uniform: barCount(u32), canvasW(f32), canvasH(f32), padPx(f32) = 16 bytes
-  const uniformBuffer = device.createBuffer({
-    size: 16,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
-  // Each bar: barIndex(u32), normH(f32), r,g,b(f32), _p0,_p1,_p2(f32) = 32 bytes
-  const barBuffer = device.createBuffer({
-    size: maxBars * 32,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-  });
-  return { device, context, pipeline, uniformBuffer, barBuffer, maxBars };
+  // A buffer that cannot be created resolves null, as a failed shader setup does, so the chart stays on
+  // Canvas 2D; destroying the device frees the buffer created before it.
+  try {
+    // Uniform: barCount(u32), canvasW(f32), canvasH(f32), padPx(f32) = 16 bytes
+    const uniformBuffer = device.createBuffer({
+      size: 16,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    // Each bar: barIndex(u32), normH(f32), r,g,b(f32), _p0,_p1,_p2(f32) = 32 bytes
+    const barBuffer = device.createBuffer({
+      size: maxBars * 32,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    return { device, context, pipeline, uniformBuffer, barBuffer, maxBars };
+  } catch {
+    device.destroy();
+    return null;
+  }
 }
 
 async function initLineGPU(
@@ -488,17 +495,24 @@ async function initLineGPU(
   );
   if (!base) return null;
   const { device, context, pipeline } = base;
-  // Uniform: minVal,maxVal(f32), numPts(u32), canvasW,canvasH,padPx,lineW,_p(f32) = 32 bytes
-  const uniformBuffer = device.createBuffer({
-    size: 32,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
-  // Each seg: x0,y0,x1,y1,r,g,b,_p = 8 floats = 32 bytes
-  const segBuffer = device.createBuffer({
-    size: maxSegs * 32,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-  });
-  return { device, context, pipeline, uniformBuffer, segBuffer, maxSegs };
+  // A buffer that cannot be created resolves null, as a failed shader setup does, so the chart stays on
+  // Canvas 2D; destroying the device frees the buffer created before it.
+  try {
+    // Uniform: minVal,maxVal(f32), numPts(u32), canvasW,canvasH,padPx,lineW,_p(f32) = 32 bytes
+    const uniformBuffer = device.createBuffer({
+      size: 32,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    // Each seg: x0,y0,x1,y1,r,g,b,_p = 8 floats = 32 bytes
+    const segBuffer = device.createBuffer({
+      size: maxSegs * 32,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    return { device, context, pipeline, uniformBuffer, segBuffer, maxSegs };
+  } catch {
+    device.destroy();
+    return null;
+  }
 }
 
 // =============================================================================
@@ -1893,7 +1907,14 @@ function SieveCanvas({ cells, limit, currentPrime }: SieveCanvasProps) {
     const maxCells = limit - 1; // numbers 2..limit
 
     initSieveGPU(canvas, W, H, maxCells).then((resources) => {
-      if (destroyed || !resources) return;
+      if (!resources) return;
+      // A setup that resolves after the cleanup ran is freed here: the cleanup found nothing to free.
+      if (destroyed) {
+        resources.uniformBuffer.destroy();
+        resources.cellBuffer.destroy();
+        resources.device.destroy();
+        return;
+      }
       gpuRef.current = resources;
       webgpuActiveRef.current = true;
       setRenderMode('WebGPU');
@@ -2817,7 +2838,14 @@ function FibonacciCanvas({ terms }: { terms: bigint[] }) {
     const H = 220;
 
     initBarGPU(canvas, W, H, 128).then((resources) => {
-      if (destroyed || !resources) return;
+      if (!resources) return;
+      // A setup that resolves after the cleanup ran is freed here: the cleanup found nothing to free.
+      if (destroyed) {
+        resources.uniformBuffer.destroy();
+        resources.barBuffer.destroy();
+        resources.device.destroy();
+        return;
+      }
       gpuRef.current = resources;
       webgpuActiveRef.current = true;
       setRenderMode('WebGPU');
@@ -3165,7 +3193,14 @@ function CollatzCanvas({ seq }: { seq: bigint[] }) {
     const H = 240;
 
     initLineGPU(canvas, W, H, 1024).then((resources) => {
-      if (destroyed || !resources) return;
+      if (!resources) return;
+      // A setup that resolves after the cleanup ran is freed here: the cleanup found nothing to free.
+      if (destroyed) {
+        resources.uniformBuffer.destroy();
+        resources.segBuffer.destroy();
+        resources.device.destroy();
+        return;
+      }
       gpuRef.current = resources;
       webgpuActiveRef.current = true;
       setRenderMode('WebGPU');
