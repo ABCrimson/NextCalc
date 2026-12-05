@@ -12,6 +12,7 @@
  * - Keyboard navigation support (Tab, Enter, Escape while focus is in the toast)
  * - Respects prefers-reduced-motion through the CSS `motion-safe:` variant
  * - Remembers dismissal for 30 days and hides after `appinstalled`
+ * - Closes when Activity hides the page, since its listeners are released while hidden
  * - Dark mode support
  * - Screen reader friendly
  *
@@ -32,7 +33,7 @@
 
 import { Download, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -111,6 +112,10 @@ export function InstallPWA() {
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
+
+  // Activity hides home on a client navigation and the effect above drops its listeners, so an
+  // install made meanwhile goes unseen: close the toast on hide.
+  useLayoutEffect(() => () => setShowInstall(false), []);
 
   /**
    * Handle install button click
