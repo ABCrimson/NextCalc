@@ -85,16 +85,26 @@ export function WorksheetClientWrapper({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveState, saveAction, savePending] = useActionState(saveWorksheet, initialSaveState);
   const [loadState, loadAction] = useActionState(loadWorksheet, initialLoadState);
-  // A save or load failure belongs to the visit that saw it: hiding the page (Activity) clears it
-  // (preserving-ui-state.md, "Resetting stale status messages"); the next save or load shows its own.
-  // The conflict banner is not cleared: it pauses autosave until the user chooses.
-  // Each action has its own flag, so a load never brings back a stale save failure or the reverse.
-  const [loadFailureShown, setLoadFailureShown] = useState(false);
-  const [saveFailureShown, setSaveFailureShown] = useState(false);
+  // A save or load failure belongs to the visit that saw it: hiding the page (Activity) dismisses the
+  // result on screen (preserving-ui-state.md, "Resetting stale status messages"), and a result that
+  // arrives later is a new object, so it shows, also one that settles while the page is hidden.
+  // Dismissal is by result identity, so a save or load in flight never brings the old alert back.
+  // In development, Strict Mode may run the cleanup again on show; that dismisses only what is on screen then.
+  // The conflict banner is not dismissed: it pauses autosave until the user chooses.
+  const [dismissedSave, setDismissedSave] = useState<ActionResult<SaveWorksheetResult> | null>(
+    null,
+  );
+  const [dismissedLoad, setDismissedLoad] = useState<ActionResult<LoadWorksheetResult> | null>(
+    null,
+  );
+  const onScreenRef = useRef({ save: saveState, load: loadState });
+  useLayoutEffect(() => {
+    onScreenRef.current = { save: saveState, load: loadState };
+  }, [saveState, loadState]);
   useLayoutEffect(
     () => () => {
-      setLoadFailureShown(false);
-      setSaveFailureShown(false);
+      setDismissedSave(onScreenRef.current.save);
+      setDismissedLoad(onScreenRef.current.load);
     },
     [],
   );
@@ -122,7 +132,6 @@ export function WorksheetClientWrapper({
     (worksheetId: string) => {
       const fd = new FormData();
       fd.set('worksheetId', worksheetId);
-      setLoadFailureShown(true);
       startTransition(() => loadAction(fd));
     },
     [loadAction],
@@ -167,7 +176,6 @@ export function WorksheetClientWrapper({
       fd.set('cells', JSON.stringify(state.worksheet.cells, worksheetJsonReplacer));
       fd.set('expectedVersion', String(expectedVersion ?? state.version));
       inFlightRef.current = state.worksheet;
-      setSaveFailureShown(true);
       startTransition(() => saveAction(fd));
     },
     [saveAction],
@@ -247,14 +255,14 @@ export function WorksheetClientWrapper({
   };
 
   const saveErrorCode =
-    saveFailureShown &&
+    saveState !== dismissedSave &&
     !saveState.success &&
     saveState.code !== 'CONFLICT' &&
     isWorksheetErrorCode(saveState.code)
       ? saveState.code
       : null;
   const loadErrorCode =
-    loadFailureShown && !loadState.success && isWorksheetErrorCode(loadState.code)
+    loadState !== dismissedLoad && !loadState.success && isWorksheetErrorCode(loadState.code)
       ? loadState.code
       : null;
 

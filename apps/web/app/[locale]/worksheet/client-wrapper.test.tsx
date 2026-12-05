@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/actions/types';
-import { type SaveWorksheetResult, saveWorksheet } from '@/lib/actions/worksheet';
+import { loadWorksheet, type SaveWorksheetResult, saveWorksheet } from '@/lib/actions/worksheet';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 import { WorksheetClientWrapper } from './client-wrapper';
 
@@ -167,8 +167,9 @@ describe('WorksheetClientWrapper autosave', () => {
     await passDebounce();
     await settle(0, { success: false, error: 'Save failed', code: 'FAILED' });
     expect(screen.getByRole('alert')).toHaveTextContent('notSaved failed');
+    expect(loadWorksheet).toHaveBeenCalledTimes(1);
 
-    // Hiding the page clears the banner; showing it re-runs the load effect, not a save
+    // Hiding the page dismisses the banner; showing it re-runs the load effect, not a save
     await act(async () => {
       rerender(view('hidden'));
     });
@@ -176,6 +177,66 @@ describe('WorksheetClientWrapper autosave', () => {
       rerender(view('visible'));
     });
 
+    expect(loadWorksheet).toHaveBeenCalledTimes(2);
+    expect(saveWorksheet).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/notSaved/)).toBeNull();
   });
+
+  it('does not bring back a dismissed save failure while the next save is in flight', async () => {
+    const view = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <WorksheetClientWrapper />
+      </Activity>
+    );
+    const { rerender } = render(view('visible'));
+
+    await edit('A');
+    await passDebounce();
+    await settle(0, { success: false, error: 'Save failed', code: 'FAILED' });
+    expect(screen.getByRole('alert')).toHaveTextContent('notSaved failed');
+
+    await act(async () => {
+      rerender(view('hidden'));
+    });
+    await act(async () => {
+      rerender(view('visible'));
+    });
+    expect(screen.queryByText(/notSaved/)).toBeNull();
+
+    // The next save is in flight: its own result is not in yet, so no alert shows
+    await edit('AB');
+    await passDebounce();
+    expect(saveWorksheet).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/notSaved/)).toBeNull();
+  });
+
+  it.each([
+    ['without a worksheet id', undefined],
+    ['with a worksheet id', 'ws-1'],
+  ])(
+    'shows a save failure that settles while the page is hidden %s',
+    async (_label, worksheetId) => {
+      const view = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <WorksheetClientWrapper {...(worksheetId ? { worksheetId } : {})} />
+        </Activity>
+      );
+      const { rerender } = render(view('visible'));
+
+      await edit('A');
+      await passDebounce();
+      expect(saveWorksheet).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        rerender(view('hidden'));
+      });
+      await settle(0, { success: false, error: 'Save failed', code: 'FAILED' });
+      await act(async () => {
+        rerender(view('visible'));
+      });
+
+      expect(useWorksheetStore.getState().isDirty).toBe(true);
+      expect(screen.getByRole('alert')).toHaveTextContent('notSaved failed');
+    },
+  );
 });
