@@ -512,7 +512,8 @@ export function BifurcationDiagramRenderer({
   const rSteps = gpuParams?.rSteps ?? BIFURCATION_DEFAULTS.rSteps;
   const warmup = gpuParams?.warmup ?? BIFURCATION_DEFAULTS.warmup;
   const plotPoints = gpuParams?.plotPoints ?? BIFURCATION_DEFAULTS.plotPoints;
-  // Inputs of the last finished sweep; null while one runs or a hide cut it off.
+  // Inputs of the last finished sweep, its own or the page's (a new prop dataset); null while
+  // one runs or a hide cut it off.
   const doneKeyRef = useRef<string | null>(null);
 
   // ── Compute trigger — re-runs when map params change ────────────────────────
@@ -702,6 +703,35 @@ export function BifurcationDiagramRenderer({
     setZoom({ x: 1, y: 1 });
     setPan({ r: 0, x: 0 });
   }, []);
+
+  // A new prop dataset is the chaos page's logistic sweep over r 2.5 to 4 (a Regenerate):
+  // the controls, the axes, the title and the badge switch to describe it, and the sweep key
+  // is marked done so the compute effect starts no sweep of its own for it. Picking a map
+  // afterwards is a new choice and sweeps. This runs after the compute effect, so a show
+  // (Activity) with a dataset that arrived while hidden skips the old map's finished sweep
+  // first and then adopts the dataset.
+  const shownPropRef = useRef(propData);
+  const adoptPropData = useEffectEvent((data: BifurcationPoint[]) => {
+    if (shownPropRef.current === data) return;
+    shownPropRef.current = data;
+    handleMapChange('logistic');
+    setGpuStatus('idle');
+    setGpuMs(null);
+    const logistic = MAP_META.logistic;
+    doneKeyRef.current = JSON.stringify([
+      enableGPU,
+      'logistic',
+      logistic.defaultRMin,
+      logistic.defaultRMax,
+      0.5,
+      rSteps,
+      warmup,
+      plotPoints,
+    ]);
+  });
+  useEffect(() => {
+    adoptPropData(propData);
+  }, [propData]);
 
   const handlePresetChange = useCallback((preset: BifurcationPreset) => {
     setMapType(preset.mapType);

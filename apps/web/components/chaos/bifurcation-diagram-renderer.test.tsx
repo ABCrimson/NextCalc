@@ -7,7 +7,14 @@ import {
   computeBifurcationCPU,
   nearestHoverPoint,
 } from './bifurcation-diagram-renderer';
-import { bifurcationRValue } from './webgpu-bifurcation';
+import { bifurcationRValue, computeBifurcationGPU } from './webgpu-bifurcation';
+
+// A spy over the real sweep (happy-dom has no WebGPU, so it resolves null and the renderer
+// runs the CPU fallback); one test makes it succeed to count the GPU sweeps.
+vi.mock('./webgpu-bifurcation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./webgpu-bifurcation')>();
+  return { ...actual, computeBifurcationGPU: vi.fn(actual.computeBifurcationGPU) };
+});
 
 let canvas: CanvasRecorder;
 beforeEach(() => {
@@ -164,6 +171,56 @@ describe('BifurcationDiagramRenderer', () => {
     await waitFor(() => expect(canvas.texts()).toContain('3.60'));
     expect(canvas.texts()).toContain('3.20');
     expect(canvas.texts()).not.toContain('4.00');
+  });
+
+  it('describes the page sweep after a Regenerate over a chosen map, and sweeps that map again', async () => {
+    vi.mocked(computeBifurcationGPU).mockResolvedValue({
+      points: new Float32Array([0.5, 0.5]),
+      gpuMs: 5,
+      usedGPU: true,
+    });
+    const { rerender } = render(<BifurcationDiagramRenderer data={SEED} />);
+    await settle();
+    await openControls();
+    vi.mocked(computeBifurcationGPU).mockClear();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'maps.sine' })));
+    await settle();
+    expect(computeBifurcationGPU).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'maps.sine' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    // A Regenerate on the chaos page passes its logistic sweep over r 2.5 to 4.
+    const regenerated = [
+      { r: 3.2, x: 0.25 },
+      { r: 3.6, x: 0.75 },
+    ];
+    canvas.calls.length = 0;
+    await act(async () => rerender(<BifurcationDiagramRenderer data={regenerated} />));
+    await settle();
+
+    await waitFor(() => expect(canvas.texts()).toContain('canvas.title:{"map":"maps.logistic"}'));
+    expect(canvas.texts()).toContain('axis.rLogistic');
+    expect(canvas.texts()).not.toContain('axis.rGeneric');
+    expect(screen.getByRole('button', { name: 'maps.logistic' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'maps.sine' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('maps.logistic');
+    expect(screen.queryByText(/^status\.done/)).toBeNull();
+    // The controls describe the page's sweep: no second sweep runs for it.
+    expect(computeBifurcationGPU).toHaveBeenCalledTimes(1);
+
+    // Picking Sine again is a new choice and sweeps it.
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'maps.sine' })));
+    await settle();
+    expect(computeBifurcationGPU).toHaveBeenCalledTimes(2);
+    expect(computeBifurcationGPU).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mapType: 'sine' }),
+    );
+    await waitFor(() => expect(canvas.texts()).toContain('canvas.title:{"map":"maps.sine"}'));
   });
 
   it('redraws when the container resizes', async () => {
