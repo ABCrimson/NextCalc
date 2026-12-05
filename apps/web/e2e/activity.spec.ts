@@ -4,7 +4,7 @@
  * and ends with none (K1). Later tasks append their describe blocks below this one.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
   collectPageProblems,
   duplicateIds,
@@ -657,5 +657,268 @@ test.describe('a solve in flight holds neither the way out nor the way back (Z1)
     expect(await cspViolations(page)).toEqual([]);
     expect(problems.pageErrors).toEqual([]);
     expect(problems.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('an overlay a hide closed is gone on return, not animating out (P2)', () => {
+  // The overlays exit through `@utility pop` (app/globals.css): a `pop-out` keyframe animation on
+  // `[data-state='closed']`, during which Radix Presence keeps the closed element mounted. A web-first
+  // assertion waits that exit out, so these cases read every animation frame instead.
+
+  /**
+   * One animation frame: whether the page's marker had a layout box, how many held overlay elements were
+   * still in the document, how many had a layout box, and the animations those ran.
+   */
+  type ExitSample = { shown: boolean; connected: number; boxed: number; animations: string[] };
+
+  /** The window property the sampler lives in; a client navigation keeps it. */
+  const SAMPLER_KEY = '__overlayExitSampler';
+
+  /**
+   * Holds `marker` (an element of the page that is hidden and shown again; held before the overlay opens,
+   * because a modal overlay hides the rest of the page from the accessibility tree) and starts a
+   * requestAnimationFrame loop that records nothing until armed. Once armed it records one ExitSample per
+   * frame, and stops 600 ms after the first frame in which the marker has a layout box.
+   */
+  async function installExitSampler(page: Page, marker: Locator): Promise<void> {
+    await page.evaluate((key) => {
+      Reflect.set(window, key, {
+        armed: false,
+        done: false,
+        shownAt: null,
+        marker: null,
+        parts: [],
+        samples: [],
+      });
+    }, SAMPLER_KEY);
+    await marker.evaluate((element, key) => {
+      Reflect.get(window, key).marker = element;
+    }, SAMPLER_KEY);
+    await page.evaluate((key) => {
+      const state = Reflect.get(window, key);
+      const hasBox = (element: Element) =>
+        element.isConnected && element.getClientRects().length > 0;
+      const frame = (now: number) => {
+        if (state.armed) {
+          const shown = hasBox(state.marker);
+          if (shown && state.shownAt === null) state.shownAt = now;
+          const parts: Element[] = state.parts;
+          const boxed = parts.filter(hasBox);
+          state.samples.push({
+            shown,
+            connected: parts.filter((element) => element.isConnected).length,
+            boxed: boxed.length,
+            animations: boxed.flatMap((element) =>
+              element
+                .getAnimations()
+                .map((animation) =>
+                  animation instanceof CSSAnimation ? animation.animationName : 'transition',
+                ),
+            ),
+          });
+          if (state.shownAt !== null && now - state.shownAt >= 600) {
+            state.done = true;
+            return;
+          }
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }, SAMPLER_KEY);
+  }
+
+  /**
+   * Holds every `parts` element of the open overlay (its content, and its backdrop for a dialog) for the
+   * sampler. Each must have a layout box now: the overlay is open.
+   */
+  async function holdOverlay(page: Page, parts: Locator[]): Promise<void> {
+    for (const part of parts) {
+      await part.evaluate((element, key) => {
+        Reflect.get(window, key).parts.push(element);
+      }, SAMPLER_KEY);
+    }
+    const open = await page.evaluate((key) => {
+      const parts: Element[] = Reflect.get(window, key).parts;
+      return parts.map((element) => element.getClientRects().length > 0);
+    }, SAMPLER_KEY);
+    expect(open, 'every held overlay element has a layout box before leaving').toEqual(
+      parts.map(() => true),
+    );
+  }
+
+  async function armExitSampler(page: Page): Promise<void> {
+    await page.evaluate((key) => {
+      Reflect.get(window, key).armed = true;
+    }, SAMPLER_KEY);
+  }
+
+  /** Waits until the sampler stopped and returns its frames. */
+  async function exitSamples(page: Page): Promise<ExitSample[]> {
+    await expect
+      .poll(() => page.evaluate((key) => Reflect.get(window, key).done, SAMPLER_KEY), {
+        message: 'the sampler saw the page shown again',
+      })
+      .toBe(true);
+    return page.evaluate((key) => Reflect.get(window, key).samples, SAMPLER_KEY);
+  }
+
+  /**
+   * An open overlay makes the rest of the page inert, so it is left by going back and shown again by going
+   * forward; the sampler is armed while the page is hidden.
+   */
+  async function hideAndShow(page: Page, away: RegExp, url: RegExp): Promise<ExitSample[]> {
+    await page.goBack();
+    await page.waitForURL(away);
+    await settle(page);
+    await armExitSampler(page);
+    await page.goForward();
+    await page.waitForURL(url);
+    return exitSamples(page);
+  }
+
+  /**
+   * Every frame from the arming, while the page is hidden, until the sampler stops: the page is shown again in
+   * some, and no held overlay element has a layout box in any.
+   */
+  function expectGoneOnReturn(samples: ExitSample[]): void {
+    test.info().annotations.push({ type: 'samples', description: JSON.stringify(samples) });
+    expect(
+      samples.some((sample) => sample.shown),
+      'the page is shown again',
+    ).toBe(true);
+    expect(samples.filter((sample) => sample.boxed > 0)).toEqual([]);
+  }
+
+  async function expectNoProblems(page: Page, problems: PageProblems): Promise<void> {
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
+  }
+
+  /** Clicks `trigger` until `content` shows: the first click can land before hydration. */
+  async function openOverlay(trigger: Locator, content: Locator): Promise<void> {
+    await expect(async () => {
+      await trigger.click();
+      await expect(content).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+  }
+
+  test('Dialog, open state owned by its caller (/en ShortcutsModal)', async ({ page }) => {
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+    await page.goto('/en/solver');
+    await settle(page);
+    await page.getByRole('link', { name: en.nav.home, exact: true }).click();
+    await page.waitForURL(/[/]en$/);
+    await expect(page.getByTestId('line')).toHaveAttribute('data-line-status', 'settled', {
+      timeout: 20_000,
+    });
+    await settle(page);
+    // The `?` key acts only with focus inside the keypad disclosure (the Witness S3 key scope, ruling 106).
+    const disclosure = page.getByTestId('keypad-disclosure');
+    // The cast: the test id names the keypad's <details> element (evaluate types its argument as Element).
+    if (!(await disclosure.evaluate((el) => (el as HTMLDetailsElement).open))) {
+      await disclosure.locator('summary').click();
+    }
+    const key = page
+      .getByRole('group', { name: message('calc.keyboard'), exact: true })
+      .getByRole('button')
+      .first();
+    await key.focus();
+    await installExitSampler(page, page.getByTestId('line'));
+    await page.keyboard.press('?');
+    const dialog = page.getByRole('dialog', { name: message('calc.shortcuts.title'), exact: true });
+    await expect(dialog).toBeVisible();
+    const backdrop = page.locator('[data-slot="dialog-overlay"]').filter({ visible: true });
+    await holdOverlay(page, [dialog, backdrop]);
+    expectGoneOnReturn(await hideAndShow(page, /[/]en[/]solver$/, /[/]en$/));
+    await expect(dialog).toBeHidden();
+    await expectNoProblems(page, problems);
+  });
+
+  test('DropdownMenu, open state owned by its caller (/en/matrix preset menu)', async ({
+    page,
+  }) => {
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+    await page.goto('/en/solver');
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.matrix)).click();
+    await page.waitForURL(/[/]en[/]matrix$/);
+    await settle(page);
+    const trigger = page.getByRole('button', {
+      name: message('matrixPanel.preset.aria', { label: 'A' }),
+      exact: true,
+    });
+    const menu = page.getByRole('menu');
+    await installExitSampler(page, trigger);
+    await openOverlay(trigger, menu);
+    await holdOverlay(page, [menu]);
+    expectGoneOnReturn(await hideAndShow(page, /[/]en[/]solver$/, /[/]en[/]matrix$/));
+    await expect(menu).toHaveCount(0);
+    await expectNoProblems(page, problems);
+  });
+
+  test('DropdownMenu, open state held by the wrapper (/en/plot export menu)', async ({ page }) => {
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+    await page.goto('/en/solver');
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.plot)).click();
+    await page.waitForURL(/[/]en[/]plot$/);
+    await settle(page);
+    const trigger = page
+      .getByRole('button', { name: message('plots.exportMenu.label'), exact: true })
+      .first();
+    const menu = page.getByRole('menu');
+    await installExitSampler(page, trigger);
+    await openOverlay(trigger, menu);
+    await holdOverlay(page, [menu]);
+    expectGoneOnReturn(await hideAndShow(page, /[/]en[/]solver$/, /[/]en[/]plot$/));
+    await expect(menu).toHaveCount(0);
+    await expectNoProblems(page, problems);
+  });
+
+  test('Select, open state held by the wrapper (/en/solver variable)', async ({ page }) => {
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+    await page.goto('/en/matrix');
+    await settle(page);
+    await (await toolsMenuItem(page, en.nav.solver)).click();
+    await page.waitForURL(/[/]en[/]solver$/);
+    await settle(page);
+    // The trigger's name is the component's own copy (solver-panel.tsx, the variable selector).
+    const trigger = page.getByRole('combobox', { name: 'Variable to solve for', exact: true });
+    const listbox = page.getByRole('listbox');
+    await installExitSampler(page, trigger);
+    await openOverlay(trigger, listbox);
+    await holdOverlay(page, [listbox]);
+    expectGoneOnReturn(await hideAndShow(page, /[/]en[/]matrix$/, /[/]en[/]solver$/));
+    await expect(listbox).toHaveCount(0);
+    await expectNoProblems(page, problems);
+  });
+
+  test('a close the visitor makes still plays the exit animation (/en/plot export menu)', async ({
+    page,
+  }) => {
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+    await page.goto('/en/plot');
+    await settle(page);
+    const trigger = page
+      .getByRole('button', { name: message('plots.exportMenu.label'), exact: true })
+      .first();
+    const menu = page.getByRole('menu');
+    await installExitSampler(page, trigger);
+    await openOverlay(trigger, menu);
+    await holdOverlay(page, [menu]);
+    await armExitSampler(page);
+    await page.keyboard.press('Escape');
+    const samples = await exitSamples(page);
+    // The closed menu keeps a layout box in the frames `pop-out` runs in, then is gone: the same
+    // sampler sees an exit, so an overlay that animated out on return would fail the cases above.
+    expect(samples.some((sample) => sample.animations.includes('pop-out'))).toBe(true);
+    await expect(menu).toHaveCount(0);
+    await expectNoProblems(page, problems);
   });
 });
