@@ -1,7 +1,8 @@
 /**
  * StatsPanel under the Activity boundary a client navigation toggles: a hide
  * clears the copy-feedback timers, so it must clear the copied marks with them,
- * and a 'copy failed' alert must not be on screen again on return.
+ * and a 'copy failed' alert must not be on screen again on return, while a
+ * validation error that replaced it stays.
  * The statistics come from the real engine; `next-intl` keeps the global echo
  * mock of test/setup.ts, so labels read as their keys.
  */
@@ -75,6 +76,38 @@ describe('StatsPanel under Activity', () => {
       });
 
       expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      writeText.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('keeps a validation error that replaced a copy-failed alert on a hide', async () => {
+    const user = userEvent.setup();
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValue(new Error('denied'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { rerender } = render(<Route mode="visible" />);
+
+      const input = await screen.findByPlaceholderText(/manualPlaceholder/i);
+      await user.type(input, '1, 2, 3, 4, 5{Enter}');
+      await user.click(await screen.findByRole('button', { name: /copyAll/ }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('copyFailed');
+
+      await user.clear(input);
+      await user.type(input, '1, x{Enter}');
+      expect(await screen.findByRole('alert')).toHaveTextContent('invalidData');
+
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+
+      expect(screen.getByRole('alert')).toHaveTextContent('invalidData');
     } finally {
       writeText.mockRestore();
       consoleError.mockRestore();

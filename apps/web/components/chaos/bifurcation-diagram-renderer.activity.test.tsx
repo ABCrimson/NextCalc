@@ -167,6 +167,33 @@ describe('BifurcationDiagramRenderer under Activity (E9 A2 row 17)', () => {
     expect(screen.queryByText(/^status\.done/)).toBeNull();
   });
 
+  it('keeps a Regenerate when its own sweep fails afterwards', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    let rejectSweep: (reason: Error) => void = () => {};
+    vi.mocked(computeBifurcationGPU).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectSweep = reject;
+        }),
+    );
+    const regenerated = [
+      { r: 3.2, x: 0.25 },
+      { r: 3.6, x: 0.75 },
+    ];
+    const { rerender } = render(<BifurcationDiagramRenderer data={SEED} />);
+    await act(async () => {});
+    await act(async () => {
+      rerender(<BifurcationDiagramRenderer data={regenerated} />);
+    });
+    await act(async () => {
+      rejectSweep(new Error('lost device'));
+    });
+
+    expect(computeBifurcationGPU).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^info\.points:/).textContent).toContain('"points":"2"');
+    expect(screen.queryByText('status.unavailable')).toBeNull();
+  });
+
   it('closes the preset list when hidden under Activity', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const diagram = (mode: 'visible' | 'hidden') => (

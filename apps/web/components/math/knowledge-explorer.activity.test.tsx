@@ -181,6 +181,9 @@ describe('KnowledgeExplorer under Activity (E9 A2 row 34)', () => {
       </Activity>
     );
     const { rerender } = render(explorer('visible'));
+    // Collapse the card #limit opened, so only a re-applied hash can open it again.
+    fireEvent.click(screen.getByRole('button', { name: /Term limit/ }));
+    expect(screen.queryByText('Formal limit')).toBeNull();
 
     // A link to an id this topic does not list opens nothing.
     window.location.hash = '#elsewhere';

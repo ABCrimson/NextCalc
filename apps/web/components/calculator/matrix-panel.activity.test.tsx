@@ -156,6 +156,10 @@ describe('MatrixPanel under Activity (preserving-ui-state.md, transient UI reset
 
     try {
       await user.click(screen.getByRole('button', { name: /transpose matrix a/i }));
+      // The operation is still held when the hide lands.
+      expect(
+        (screen.getByRole('button', { name: /transpose matrix a/i }) as HTMLButtonElement).disabled,
+      ).toBe(true);
       await hideAndShow(rerender);
       // The return shows the panel while the operation is still held, its buttons still disabled.
       const transpose = screen.getByRole('button', { name: /transpose matrix a/i });

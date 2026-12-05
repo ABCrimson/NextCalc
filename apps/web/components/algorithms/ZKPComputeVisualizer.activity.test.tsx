@@ -7,7 +7,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type BatchVerifyResult, gpuBatchVerify, type SchnorrRound } from './webgpu-zkp';
+import {
+  type BatchVerifyResult,
+  gpuBatchVerify,
+  referenceBatchVerify,
+  type SchnorrRound,
+} from './webgpu-zkp';
 import { ZKPComputeVisualizer } from './ZKPComputeVisualizer';
 
 // As the module's own test file does: only the GPU pass is replaced.
@@ -108,11 +113,21 @@ describe('ZKPComputeVisualizer under Activity', () => {
   });
 
   it('finishes a reveal that a hide cut off, from the verdicts it already has', async () => {
-    gpuAnswers(true);
+    // Every even round is drawn as a failure, and the GPU answers the true verdicts, so the
+    // cells the hide cut off must come back 'failed' or 'verified' from their own verdicts.
+    let draw = 0;
+    vi.spyOn(Math, 'random').mockImplementation(() => (draw++ % 2 === 0 ? 0.1 : 0.5));
+    gpuMock.mockImplementation(
+      async (rounds: SchnorrRound[]): Promise<BatchVerifyResult> => ({
+        verified: referenceBatchVerify(rounds),
+        elapsedMs: 1,
+        usedGPU: true,
+      }),
+    );
     // 64 rounds give 8 reveal waves of 45 ms, long enough to hide in the middle.
     const revealing = (mode: 'visible' | 'hidden') => (
       <Activity mode={mode}>
-        <ZKPComputeVisualizer roundCount={64} injectFailures={false} />
+        <ZKPComputeVisualizer roundCount={64} injectFailures />
       </Activity>
     );
     const { rerender } = render(revealing('visible'));
@@ -123,7 +138,9 @@ describe('ZKPComputeVisualizer under Activity', () => {
     const run = () =>
       screen.getByRole('button', { name: 'Run batch verification' }) as HTMLButtonElement;
     fireEvent.click(run());
-    await waitFor(() => expect(cellStates()).toContain('verified'));
+    await waitFor(() =>
+      expect(cellStates().some((s) => s === 'verified' || s === 'failed')).toBe(true),
+    );
     // The hide must land inside the reveal, while some cells still wait for their verdict.
     expect(cellStates()).toContain('verifying');
 
@@ -134,7 +151,9 @@ describe('ZKPComputeVisualizer under Activity', () => {
       rerender(revealing('visible'));
     });
 
-    expect(cellStates().every((s) => s === 'verified')).toBe(true);
+    expect(cellStates()).toEqual(
+      Array.from({ length: 64 }, (_, i) => (i % 2 === 0 ? 'failed' : 'verified')),
+    );
     expect(run().disabled).toBe(false);
   });
 });
