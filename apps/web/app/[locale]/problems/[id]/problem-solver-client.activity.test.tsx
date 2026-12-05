@@ -1,9 +1,9 @@
 import type { Problem } from '@nextcalc/math-engine/problems';
 import { getProblem } from '@nextcalc/math-engine/problems';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Activity } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { submitAnswer } from '@/lib/actions/problems';
 import { ProblemSolverClient } from './problem-solver-client';
 
@@ -12,10 +12,13 @@ vi.mock('@/lib/actions/problems', () => ({
   requestHint: vi.fn(async () => ({ success: false })),
 }));
 
-// The solver UI is covered elsewhere; the stub exposes the submit path, the verdict and the score.
+// The solver UI is covered elsewhere; the stub exposes the submit path, the hint request, the clock,
+// the verdict and the score.
 vi.mock('@/components/math/interactive-solver', () => ({
   InteractiveSolver: (props: {
     onSubmitAnswer: (answer: string) => void;
+    onRequestHint: (hintIndex: number) => void;
+    timeSpent: number;
     answerChecked: boolean;
     isCorrect: boolean;
     currentScore: number;
@@ -24,6 +27,10 @@ vi.mock('@/components/math/interactive-solver', () => ({
       <button type="button" onClick={() => props.onSubmitAnswer('42')}>
         submit
       </button>
+      <button type="button" onClick={() => props.onRequestHint(0)}>
+        hint
+      </button>
+      <span>{`time ${props.timeSpent}`}</span>
       {props.answerChecked && (
         <span>{`${props.isCorrect ? 'graded-correct' : 'graded-wrong'} ${props.currentScore}`}</span>
       )}
@@ -36,10 +43,14 @@ if (!fixture) throw new Error('fixture problem missing from the bank');
 const problem: Problem = fixture;
 
 /** The solver as a route renders it, inside the Activity boundary a client navigation toggles. */
-function Route({ mode }: { mode: 'visible' | 'hidden' }) {
+function Route({ mode, source }: { mode: 'visible' | 'hidden'; source?: 'db' | 'bank' }) {
   return (
     <Activity mode={mode}>
-      <ProblemSolverClient problem={problem} relatedProblemIds={[]} />
+      <ProblemSolverClient
+        problem={problem}
+        relatedProblemIds={[]}
+        {...(source !== undefined ? { source } : {})}
+      />
     </Activity>
   );
 }
@@ -80,5 +91,61 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
       rerender(<Route mode="visible" />);
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears the hint failure alert when hidden and shown again', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Route mode="visible" source="db" />);
+    await user.click(screen.getByRole('button', { name: 'hint' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('hintUnavailable');
+
+    await act(async () => {
+      rerender(<Route mode="hidden" source="db" />);
+    });
+    await act(async () => {
+      rerender(<Route mode="visible" source="db" />);
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  describe('the clock', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('restarts from 0 when hidden and shown again, and the next submit reports the new time', async () => {
+      vi.useFakeTimers();
+
+      vi.mocked(submitAnswer).mockClear();
+      vi.mocked(submitAnswer).mockResolvedValue({
+        success: true,
+        data: { correct: true, pointsEarned: 10, feedback: '', attemptId: null, saved: true },
+      });
+      const { rerender } = render(<Route mode="visible" />);
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByText('time 5')).toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+      });
+
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+      expect(screen.getByText('time 0')).toBeInTheDocument();
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+      });
+      const form = vi.mocked(submitAnswer).mock.calls.at(-1)?.[1];
+      expect(form?.get('timeSpent')).toBe('2');
+    });
   });
 });

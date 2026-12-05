@@ -62,10 +62,6 @@ export function ProblemSolverClient({
     initialAnswerState,
   );
   const [hintPending, startHintTransition] = useTransition();
-  // A verdict, its score and a submit error belong to the visit that submitted: hiding the page
-  // (Activity) clears them (preserving-ui-state.md, "Resetting stale status messages").
-  const [resultShown, setResultShown] = useState(false);
-  useLayoutEffect(() => () => setResultShown(false), []);
 
   const [revealedHints, setRevealedHints] = useState<number[]>([]);
   /** Hint texts served by requestHint, keyed by hint order (database problems). */
@@ -73,6 +69,19 @@ export function ProblemSolverClient({
   const [hintFailed, setHintFailed] = useState(false);
   const [timeSpent, setTimeSpent] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval>>(null);
+
+  // A verdict, its score, a submit or hint error and the clock belong to the visit that made them:
+  // hiding the page (Activity) clears them, so a return is a fresh attempt (preserving-ui-state.md,
+  // "Resetting stale status messages"). The timer effect below restarts on show, from 0.
+  const [resultShown, setResultShown] = useState(false);
+  useLayoutEffect(
+    () => () => {
+      setResultShown(false);
+      setHintFailed(false);
+      setTimeSpent(0);
+    },
+    [],
+  );
 
   useEffect(() => {
     const id = setInterval(() => setTimeSpent((s) => s + 1), 1000);
