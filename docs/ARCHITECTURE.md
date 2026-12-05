@@ -130,7 +130,7 @@ Shared Prisma database package (Prisma 8 dev line).
 
 **Tables:** 31 models in total. Core tables include users, accounts, sessions, worksheets, folders, forum_posts, comments, upvotes, audit_logs; the remainder cover the learning/content domain (problems, hints, test cases, topics, theorems, algorithms, user progress, attempts, achievements, etc.).
 
-**Tech:** Prisma 8.1 dev, @neondatabase/serverless 1.1, @prisma/adapter-neon 8.1 dev (exact pins in `packages/database/package.json`)
+**Tech:** Prisma 8.1 dev, @neondatabase/serverless 1.2, @prisma/adapter-neon 8.1 dev (exact pins in `packages/database/package.json`)
 
 ### @nextcalc/graphql
 
@@ -299,7 +299,7 @@ Theme colors: `#3B47FF` (primary), `#0F1629` (background) -- derived from `oklch
 
 ## State Management
 
-- **Zustand 5.0** -- Global state with immer middleware for calculator, worksheets, collaboration
+- **Zustand 5.1** -- Global state with immer middleware for calculator, worksheets, collaboration
 - **React 19 cache** -- Server-side caching for data fetching
 - **Apollo Client** -- GraphQL cache for server data
 

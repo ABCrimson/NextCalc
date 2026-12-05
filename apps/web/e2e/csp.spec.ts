@@ -15,8 +15,10 @@ import { en, toolsMenuItem } from './nav-locators';
  * for its request, so each carries a `content-security-policy` whose `script-src` holds a fresh
  * nonce (proxy.ts), and every inline script of the served HTML whose text script-src governs must
  * carry that nonce. The JSON-LD data block is exempt by its type. No `securitypolicyviolation` event
- * may fire through a load or through one client navigation. It judges a production server (the
- * kit's e2e-run.sh); the development policy allows eval.
+ * may fire through a load or through one client navigation. It judges a production server: build
+ * the app first (`pnpm turbo run build --filter=@nextcalc/web`), then run with CI=1, which makes
+ * playwright.config.ts serve `next start` (the smoke job in .github/workflows/ci.yml does both);
+ * the development server's policy allows 'unsafe-eval' (proxy.ts), so every case fails against it.
  *
  * The paths are the sitemap's own in `en` and one more locale, `de`, so a route the sitemap gains
  * joins the gate without an edit, the pages it leaves out on purpose (sign-in and the offline page),

@@ -63,7 +63,7 @@ Example: `feat: add polar plot analysis section`
 
 2. Place tests by the rule in [DEVELOPMENT.md](DEVELOPMENT.md#where-tests-live): unit tests beside their source as `name.test.ts(x)`, cross-cutting suites in the workspace's `test/` folder, helpers in `test/{mocks,stubs}/`.
 
-3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, run as described in [DEVELOPMENT.md](DEVELOPMENT.md)), and the `line-e2e` job's specs (`apps/web/e2e/line.spec.ts`, the foundation axe cases, `apps/web/e2e/line-performance.spec.ts`)
+3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the smoke job's specs (`apps/web/e2e/smoke.spec.ts`, `csp.spec.ts`, `request-time.spec.ts`, run as described in [DEVELOPMENT.md](DEVELOPMENT.md)), and the `line-e2e` job's specs (`apps/web/e2e/line.spec.ts`, the foundation axe cases, `apps/web/e2e/line-performance.spec.ts`); both jobs also fail on a `Next.js encountered` or `unstable value` line in the server log
 
 4. Push your branch and open a PR against `main`
 

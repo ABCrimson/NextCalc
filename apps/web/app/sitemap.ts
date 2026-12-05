@@ -11,7 +11,7 @@ import { APP_URL } from './[locale]/seo';
  * Lists exactly the public pages, once per locale in `routing.locales`, each with
  * hreflang alternates: the static routes below (registered pages typed by `NavHref`, the rest
  * named by `unregisteredPage`) plus one page per learn topic
- * (`TOPICS`, the same table the topic page pre-renders from).
+ * (`TOPICS`, the same table the topic page's generateStaticParams reads).
  *
  * Forum posts, shared calculations and problem detail pages are omitted on purpose:
  * posts and calculations are user content, and the problem browser links database rows by slug

@@ -27,7 +27,8 @@ const nextConfig: NextConfig = {
   // and the build's date (BUILD_DATE), the sitemap's lastModified.
   env: { ...stackEnv, ...buildEnv },
 
-  // React Compiler — automatic memoization (stable top-level option in 16.3).
+  // React Compiler — automatic memoization (stable top-level option since Next 16.0;
+  // see next/dist/docs/app/api-reference/config/next-config-js/reactCompiler.md).
   // Manual useMemo/useCallback/memo remain valid but are no longer required
   // for new code; the compiler optimizes components at build time.
   reactCompiler: true,

@@ -143,7 +143,7 @@ graph TB
 | Framework | Next.js | 16.6 canary |
 | UI Library | React | 19.3 canary |
 | Styling | Tailwind CSS | 4.3 |
-| Components | Radix UI (unified) | 1.8 rc |
+| Components | Radix UI (unified) | 1.8 |
 | Animation | Motion (`motion/react`) | 15 |
 | State | Zustand | 5.1 |
 | Math | Math.js | 15.3 |

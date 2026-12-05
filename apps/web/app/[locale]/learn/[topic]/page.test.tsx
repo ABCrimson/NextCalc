@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 describe('learn/[topic] page', () => {
-  it('pre-renders one route per MathTopic', () => {
+  it('lists one topic param per MathTopic', () => {
     const slugs = generateStaticParams().map((p) => p.topic);
     expect(slugs).toHaveLength(Object.values(MathTopic).length);
     expect(slugs).toEqual(expect.arrayContaining(['discrete-math', 'set-theory', 'logic']));

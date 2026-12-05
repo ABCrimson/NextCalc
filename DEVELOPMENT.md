@@ -97,7 +97,7 @@ pnpm --filter @nextcalc/web test:e2e  # E2E tests (Playwright)
 ### Browser Smoke Check (what CI runs on every pull request)
 
 The `Browser smoke` job in `.github/workflows/ci.yml` builds the web app and loads it in Chromium
-with `apps/web/e2e/smoke.spec.ts`. To run the same check locally (Git Bash or any POSIX shell):
+with `apps/web/e2e/smoke.spec.ts`, `csp.spec.ts` and `request-time.spec.ts`, then fails on any `Next.js encountered` or `unstable value` line in the server log. To run the same check locally (Git Bash or any POSIX shell):
 
 ```bash
 export CI=1 \
@@ -109,7 +109,7 @@ export CI=1 \
   NEXT_PUBLIC_APP_URL=http://localhost:3005
 pnpm turbo run build --filter="@nextcalc/web..."
 pnpm --filter @nextcalc/web exec playwright install chromium
-pnpm --filter @nextcalc/web exec playwright test e2e/smoke.spec.ts --project=chromium
+pnpm --filter @nextcalc/web exec playwright test e2e/smoke.spec.ts e2e/csp.spec.ts e2e/request-time.spec.ts --project=chromium
 ```
 
 With `CI` set, `playwright.config.ts` serves the production build with `next start` on port 3005
@@ -322,7 +322,7 @@ test('no a11y violations', async () => {
 
 1. Create branch: `git checkout -b feature/name`
 2. Implement with tests
-3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, see above), and the `line-e2e` job's specs (`apps/web/e2e/line.spec.ts`, the foundation axe cases, `apps/web/e2e/line-performance.spec.ts`)
+3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the smoke job's specs (`apps/web/e2e/smoke.spec.ts`, `csp.spec.ts`, `request-time.spec.ts`, see above), and the `line-e2e` job's specs (`apps/web/e2e/line.spec.ts`, the foundation axe cases, `apps/web/e2e/line-performance.spec.ts`); both jobs also fail on a `Next.js encountered` or `unstable value` line in the server log
 4. Commit and push
 
 ### Adding a shadcn/ui Component

@@ -19,8 +19,9 @@ import { BookmarkExplorerClient } from './bookmark-explorer-client';
 const DIFFICULTY_KEYS = ['beginner', 'intermediate', 'advanced', 'expert', 'research'] as const;
 
 /**
- * Pre-render one page per topic in the shared TOPICS table; the locale segment
- * is supplied by the parent layout's generateStaticParams.
+ * Every topic slug in the shared TOPICS table (the locale comes from the root layout's
+ * generateStaticParams). The build lists each topic path, but each one renders per request
+ * (instant = false).
  */
 export function generateStaticParams() {
   return TOPICS.map(({ slug }) => ({ topic: slug }));

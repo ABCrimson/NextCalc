@@ -31,7 +31,7 @@ export const instant = false;
 
 // Version strings come from STACK_VERSIONS (derived from package.json at build time).
 // They are user-facing via search results and social cards, so a hardcoded literal here
-// goes stale invisibly — this metadata claimed a Next.js version two minors behind what shipped.
+// goes stale invisibly.
 const REACT_LABEL = `React ${STACK_VERSIONS.react}`;
 const NEXT_LABEL = `Next.js ${STACK_VERSIONS.next}`;
 
