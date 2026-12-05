@@ -482,6 +482,15 @@ function EditProfileDialog({
     [],
   );
 
+  // A close timer started by a save that settled while the dialog was closed belongs to that
+  // opening: a new opening clears it.
+  useEffect(() => {
+    if (open && closeTimer.current !== null) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  }, [open]);
+
   const [updateProfile, { loading }] =
     useMutation<UpdateProfileMutationData>(UPDATE_PROFILE_MUTATION);
 

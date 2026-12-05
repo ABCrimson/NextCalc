@@ -139,8 +139,15 @@ describe('ProfileOverview under Activity (spec 6.6 A4, E9 A4 row 10)', () => {
 
     await user.click(screen.getByRole('button', { name: 'edit' }));
     expect(await screen.findByRole('textbox', { name: 'editName' })).toHaveValue('Bea');
+    // The hidden save's 800 ms close timer must not close this new opening.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1000));
+    });
+    expect(screen.getByRole('dialog', { name: 'editTitle' })).toBeInTheDocument();
   });
 
+  // A guard: on the installed React the hide's close waits for the pending pick and commits with its
+  // error, so a close-edge reset also cleared it; this case keeps the open-edge reset from being dropped.
   it('opens the avatar dialog without the error of a pick that failed while the page was hidden', async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<unknown>();
