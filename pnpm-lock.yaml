@@ -196,8 +196,8 @@ catalogs:
       specifier: 0.1.74
       version: 0.1.74
     axe-core:
-      specifier: 4.14.1-canary.2bd3ec7
-      version: 4.14.1-canary.2bd3ec7
+      specifier: 4.14.1-canary.f0d05bb
+      version: 4.14.1-canary.f0d05bb
     fast-check:
       specifier: 5.0.0-beta
       version: 5.0.0-beta
@@ -239,8 +239,8 @@ overrides:
   react: 19.3.0-canary-1b7f0e29-20261204
   react-dom: 19.3.0-canary-1b7f0e29-20261204
   rxjs: 8.0.0-alpha.14
-  '@axe-core/playwright>axe-core': 4.14.1-canary.2bd3ec7
-  jest-axe>axe-core: 4.14.1-canary.2bd3ec7
+  '@axe-core/playwright>axe-core': 4.14.1-canary.f0d05bb
+  jest-axe>axe-core: 4.14.1-canary.f0d05bb
 
 importers:
 
@@ -432,7 +432,7 @@ importers:
         version: 0.1.74
       axe-core:
         specifier: 'catalog:'
-        version: 4.14.1-canary.2bd3ec7
+        version: 4.14.1-canary.f0d05bb
       babel-plugin-react-compiler:
         specifier: 0.0.0-experimental-a1856f3-20260507
         version: 0.0.0-experimental-a1856f3-20260507
@@ -4526,8 +4526,8 @@ packages:
     resolution: {integrity: sha512-LEUDjgmdJoA3LqklSTwKYqkjcZ4HKc4ddIYGSAiSkr46NTjzg2L9RNB+lekO9P7Dlpa87+hBtzc2Fzn/+GUWMQ==}
     engines: {node: '>=4'}
 
-  axe-core@4.14.1-canary.2bd3ec7:
-    resolution: {integrity: sha512-/DJz9tIJedYHV69cP3YG+16X0HsUq+/lwjvlU0rkjj5N9CL2Fuu6XxIOFPujAjOcEFTDoMZVLehvbLr6Wt4hZg==}
+  axe-core@4.14.1-canary.f0d05bb:
+    resolution: {integrity: sha512-xyDOlyvq2aJrpJx9549LY7LaicCxw2Hx4egWZM5Hrw1JY6Uxr8tKOlVHaRGpKoiMzKcYQq1YiMfB5HARsxkgDQ==}
     engines: {node: '>=4'}
 
   babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507:
@@ -7031,7 +7031,7 @@ snapshots:
 
   '@axe-core/playwright@4.14.2-ff3a772.0.sha-ff3a772(playwright-core@1.66.0-alpha-2026-12-05)':
     dependencies:
-      axe-core: 4.14.1-canary.2bd3ec7
+      axe-core: 4.14.1-canary.f0d05bb
       playwright-core: 1.66.0-alpha-2026-12-05
 
   '@babel/code-frame@7.29.7':
@@ -10354,7 +10354,7 @@ snapshots:
 
   axe-core@3.5.6: {}
 
-  axe-core@4.14.1-canary.2bd3ec7: {}
+  axe-core@4.14.1-canary.f0d05bb: {}
 
   babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507:
     dependencies:
@@ -11186,7 +11186,7 @@ snapshots:
 
   jest-axe@11.0.0:
     dependencies:
-      axe-core: 4.14.1-canary.2bd3ec7
+      axe-core: 4.14.1-canary.f0d05bb
       chalk: 4.1.2
       jest-matcher-utils: 30.4.1
       lodash.merge: 4.6.2

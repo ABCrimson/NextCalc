@@ -38,7 +38,7 @@ and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.6.0-ca
 use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.23.0; @serwist/next 10.0.0-preview.14; nosecone and
 @nosecone/next 1.17.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
 @playwright/test 1.66.0-alpha-2026-12-05; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core
-4.14.1-canary.2bd3ec7 (catalog, with the two overrides); @testing-library/react 16.3.3; @testing-library/user-event
+4.14.1-canary.f0d05bb (catalog, with the two overrides); @testing-library/react 16.3.3; @testing-library/user-event
 14.6.14. The plan adds no dependency and removes none.
 
 **Spec:** `docs/superpowers/specs/2026-11-19-cache-components-design.md` (committed at `a363840`). Governing
@@ -3392,7 +3392,7 @@ K1).
    `page.getByRole('link', { name: en.nav.home, exact: true })` (`navigation.tsx:170-173`) to `/en`, `settle`;
    `duplicateIds(page)` equals `[]`; `new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze()` (import as
    `e2e/accessibility.spec.ts:1`) has no entry with id `duplicate-id-aria` in `violations` nor in `incomplete`
-   (axe-core 4.14.1-canary.2bd3ec7 marks the rule `reviewOnFail`). Red before the rename of E9 A3: `examples-heading` twice (R57).
+   (axe-core 4.14.1-canary.f0d05bb marks the rule `reviewOnFail`). Red before the rename of E9 A3: `examples-heading` twice (R57).
 4. Task 26, two describe blocks (6 chromium cases; rulings 203, 204 and 238):
    - `test.describe('state on return (spec 6.6 A4)')`: one test per E9 A4 row marked "browser" (four rows: 1, 5, 7
      and 12), titled with the row's route and component. Rows 2 and 13 have no test (ruling 203), row 9 is a no-fix
@@ -5915,7 +5915,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   the doc comments that name it at `app/[locale]/algorithms/layout.tsx:43` and `app/[locale]/game-theory/layout.tsx:27`,
   which the census's pattern counts; the entry names the files as the tree has them at this task. No other frame id
   needs an entry (E9 A3). `e2e/visual/foundation.spec.ts:460` is the one test that names one of the seven values.
-  axe-core 4.14.1-canary.2bd3ec7 marks `duplicate-id-aria` `reviewOnFail`, so the block reads both `violations` and `incomplete`
+  axe-core 4.14.1-canary.f0d05bb marks `duplicate-id-aria` `reviewOnFail`, so the block reads both `violations` and `incomplete`
   (E6). Not covered (ruling 184): the same route mounted twice with different parameters (two `forum/[id]` pages
   under Activity) would repeat a literal id of a dynamic route (`forum/[id]`, `problems/[id]`, `learn/[topic]`,
   `share/[code]`); it is a register row for the page sweep, which Task 31 writes into the closure ledger, and this
@@ -22121,12 +22121,12 @@ Every Bash block of this task runs from the repository root and starts with
   `e2e/activity.spec.ts` (one test); `apps/web/test/contracts/route-ids.test.ts` with two cases (Task 27 step 1 and
   Task 31 item 7 count it inside the web count).
 
-API truth (section B), read in the installed packages on 2026-11-19 (the axe-core lines re-derived by content on canary.2bd3ec7 on 2026-12-04):
+API truth (section B), read in the installed packages on 2026-11-19 (the axe-core lines re-derived by content on canary.f0d05bb on 2026-12-05):
 - `AxeBuilder.withRules(rules: string | string[]): this` and `analyze(): Promise<AxeResults>`:
   `apps/web/node_modules/@axe-core/playwright/dist/index.d.ts:21`, `:25` (the package as the lockfile names it,
   `4.14.2-ff3a772.0.sha-ff3a772`, its `package.json` `version`; its `axe-core` links to
-  `node_modules/.pnpm/axe-core@4.14.1-canary.2bd3ec7/node_modules/axe-core`).
-- `duplicate-id-aria` is `reviewOnFail: true` in that axe-core: `node_modules/.pnpm/axe-core@4.14.1-canary.2bd3ec7/node_modules/axe-core/axe.js:37740`
+  `node_modules/.pnpm/axe-core@4.14.1-canary.f0d05bb/node_modules/axe-core`).
+- `duplicate-id-aria` is `reviewOnFail: true` in that axe-core: `node_modules/.pnpm/axe-core@4.14.1-canary.f0d05bb/node_modules/axe-core/axe.js:37740`
   (`id: 'duplicate-id-aria'`) and `:37746` (`reviewOnFail: true`), so a duplicate lands in `incomplete`, and the block
   reads both arrays.
 - `useId` in a Server Component is not unique across routes: `apps/web/node_modules/next/dist/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js:1170`
@@ -22329,7 +22329,7 @@ test.describe('no duplicate id after a navigation chain (spec 6.6 A3)', () => {
     await settle(page);
 
     expect(await duplicateIds(page)).toEqual([]);
-    // axe-core 4.14.1-canary.2bd3ec7 marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
+    // axe-core 4.14.1-canary.f0d05bb marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
     const axe = await new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze();
     const flagged = [...axe.violations, ...axe.incomplete]
       .filter((result) => result.id === 'duplicate-id-aria')
@@ -22567,7 +22567,7 @@ prints `13 files changed`; the last `git status --short` prints nothing.
   This keeps the entry's `files` true to the tree (the contract's "the entry names the files as the tree has them").
 - The collector counts text in comments (the census's pattern): a comment that names an old literal (`id="..."`) in
   two files would fail the case. Step 3's `git grep` proves none is left.
-- axe-core 4.14.1-canary.2bd3ec7 marks `duplicate-id-aria` `reviewOnFail`, so the block reads `violations` and `incomplete`; the
+- axe-core 4.14.1-canary.f0d05bb marks `duplicate-id-aria` `reviewOnFail`, so the block reads `violations` and `incomplete`; the
   deprecated `duplicate-id` rule is not used.
 - Not covered (ruling 184): the same route mounted twice with different parameters (two `forum/[id]` pages under
   Activity) would repeat a literal id of a dynamic route (`forum/[id]`, `problems/[id]`, `learn/[topic]`,

@@ -314,7 +314,7 @@ test.describe('no duplicate id after a navigation chain (spec 6.6 A3)', () => {
     await settle(page);
 
     expect(await duplicateIds(page)).toEqual([]);
-    // axe-core 4.14.1-canary.2bd3ec7 marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
+    // axe-core 4.14.1-canary.f0d05bb marks duplicate-id-aria reviewOnFail, so a duplicate can land in `incomplete`.
     const axe = await new AxeBuilder({ page }).withRules(['duplicate-id-aria']).analyze();
     const flagged = [...axe.violations, ...axe.incomplete]
       .filter((result) => result.id === 'duplicate-id-aria')
