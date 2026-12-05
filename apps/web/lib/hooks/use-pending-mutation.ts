@@ -5,9 +5,10 @@ import { useCallback, useState } from 'react';
 /**
  * A busy flag for client work that runs outside any transition.
  *
- * An async function passed to `startTransition` makes an async action, and the installed React
- * gives every transition started while one is pending the same lane, finished only when every
- * pending action settles (react-dom/cjs/react-dom-client.production.js, `entangleAsyncAction` and
+ * An async function passed to `startTransition` makes an async action, and the React that Next
+ * bundles for the browser gives every transition started while one is pending the same lane,
+ * finished only when every pending action settles
+ * (next/dist/compiled/react-dom/cjs/react-dom-client.production.js, `entangleAsyncAction` and
  * `requestTransitionLane`). Next commits a client navigation in `startTransition`, so a dynamic
  * import or an engine computation awaited in such an action holds the way off the page until it
  * settles. Client work of unbounded length therefore runs outside any transition, and this hook
