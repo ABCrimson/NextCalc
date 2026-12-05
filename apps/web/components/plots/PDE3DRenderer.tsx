@@ -139,9 +139,15 @@ export function PDE3DRenderer({
   const controlsRef = useRef<OrbitControls | null>(null);
   const animFrameRef = useRef<number>(0);
   const meshGroupRef = useRef<THREE.Group | null>(null);
+  // Kept across an Activity hide (refs survive), so a show restores the user's orbit.
+  const poseRef = useRef<{
+    gridSize: number;
+    position: THREE.Vector3;
+    target: [number, number, number];
+  } | null>(null);
 
   // -------------------------------------------------------------------
-  // Scene initialization (runs once)
+  // Scene initialization (runs on mount, on every Activity show and when gridSize changes)
   // -------------------------------------------------------------------
   const initScene = useCallback(() => {
     const container = containerRef.current;
@@ -180,6 +186,12 @@ export function PDE3DRenderer({
     controls.target.set(center, center, center);
     controls.minDistance = gridSize * 0.3;
     controls.maxDistance = gridSize * 4;
+    // A show after a hide rebuilds the scene: restore the orbit the hide cleanup saved (same grid only).
+    const pose = poseRef.current;
+    if (pose && pose.gridSize === gridSize) {
+      camera.position.copy(pose.position);
+      controls.target.set(...pose.target);
+    }
     controls.update();
     controlsRef.current = controls;
 
@@ -231,6 +243,11 @@ export function PDE3DRenderer({
 
     // Cleanup reference for later
     return () => {
+      poseRef.current = {
+        gridSize,
+        position: camera.position.clone(),
+        target: [controls.target.x, controls.target.y, controls.target.z],
+      };
       resizeObserver.disconnect();
       cancelAnimationFrame(animFrameRef.current);
       controls.dispose();
@@ -243,7 +260,7 @@ export function PDE3DRenderer({
   }, [gridSize]);
 
   // -------------------------------------------------------------------
-  // Initialize scene on mount, cleanup on unmount
+  // Initialize the scene on mount and on every Activity show; cleanup runs on hide, on unmount and before a gridSize rebuild
   // -------------------------------------------------------------------
   useEffect(() => {
     const cleanup = initScene();

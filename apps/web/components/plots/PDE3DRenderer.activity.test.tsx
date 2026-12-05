@@ -1,10 +1,11 @@
 import { act, render } from '@testing-library/react';
 import { Activity } from 'react';
+import type * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames } from '@/test/activity-kit';
 
 const fakes = vi.hoisted(() => ({
-  renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
+  renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn>; render: ReturnType<typeof vi.fn> }>,
   controls: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
 }));
 
@@ -70,5 +71,38 @@ describe('PDE3DRenderer under Activity (E9 A2 row 22)', () => {
     expect(frames.queued('animate')).toBe(0);
     expect(fakes.controls[0]?.dispose).toHaveBeenCalledTimes(1);
     expect(fakes.renderers[0]?.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the orbited camera when Activity shows it again', () => {
+    queueFrames();
+    const start = fakes.renderers.length;
+    const view = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <PDE3DRenderer
+          scalarField={new Float32Array(4 * 4 * 4)}
+          gridSize={4}
+          renderMode="slices"
+          isovalue={0.5}
+          slicePositions={[0.5, 0.5, 0.5]}
+          colormap="viridis"
+        />
+      </Activity>
+    );
+    const { rerender } = render(view('visible'));
+    // animate() renders once synchronously; its second argument is the scene's camera. The user orbits it.
+    const camera: THREE.PerspectiveCamera = fakes.renderers[start]?.render.mock.calls[0]?.[1];
+    camera.position.set(1, 2, 3);
+
+    act(() => {
+      rerender(view('hidden'));
+    });
+    act(() => {
+      rerender(view('visible'));
+    });
+
+    // The show builds a new renderer and camera; the camera starts where the user left the old one.
+    const shown: THREE.PerspectiveCamera = fakes.renderers[start + 1]?.render.mock.calls[0]?.[1];
+    expect(shown).not.toBe(camera);
+    expect(shown.position.toArray()).toEqual([1, 2, 3]);
   });
 });

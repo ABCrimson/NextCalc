@@ -33,6 +33,7 @@ class FakeWorker {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  FakeWorker.instances.length = 0;
 });
 
 describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
@@ -48,7 +49,7 @@ describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
     const { rerender } = render(page('visible'));
     expect(FakeWorker.instances).toHaveLength(1);
 
-    // The answer ends the first solve; its handler terminates the worker once (page.tsx:149-152).
+    // The answer ends the first solve; its handler terminates the worker once (page.tsx:162-165).
     act(() => {
       FakeWorker.instances[0]?.answer();
     });
@@ -60,9 +61,51 @@ describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
       rerender(page('hidden'));
     });
 
-    // The effect's cleanup terminates the worker it started (page.tsx:159), and the loop's cleanup cancels the
-    // queued frame (page.tsx:191).
+    // The effect's cleanup terminates the worker it started (page.tsx:172), and the loop's cleanup cancels the
+    // queued frame (page.tsx:204).
     expect(terminate).toHaveBeenCalledTimes(2);
     expect(frames.queued()).toBe(0);
+  });
+
+  it('keeps the finished solve when Activity shows the page again', () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <PDESolverPage />
+      </Activity>
+    );
+    const { rerender } = render(page('visible'));
+    act(() => {
+      FakeWorker.instances[0]?.answer();
+    });
+
+    act(() => {
+      rerender(page('hidden'));
+    });
+    act(() => {
+      rerender(page('visible'));
+    });
+
+    // The show re-runs the solve effect, which skips inputs it has already solved: no second worker, and the
+    // controls stay enabled with the kept frames.
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'play' })).toBeEnabled();
+  });
+
+  it('ends the computing state when the inputs return to the last finished solve', () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    render(<PDESolverPage />);
+    act(() => {
+      FakeWorker.instances[0]?.answer();
+    });
+
+    // A switch starts a second solve; switching back before it answers lands on the solved inputs again.
+    fireEvent.click(screen.getByText('wave'));
+    expect(FakeWorker.instances).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'play' })).toBeDisabled();
+    fireEvent.click(screen.getByText('heat'));
+
+    expect(FakeWorker.instances).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'play' })).toBeEnabled();
   });
 });

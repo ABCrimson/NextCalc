@@ -78,6 +78,8 @@ export default function PDESolverPage() {
 
   // Refs
   const animationFrameRef = useRef<number | null>(null);
+  /** Inputs of the last finished solve; Activity re-runs the solve effect on show (preserving-ui-state.md:601). */
+  const solvedKeyRef = useRef<string | null>(null);
 
   /**
    * Toggle animation playback
@@ -96,11 +98,21 @@ export default function PDESolverPage() {
 
   /**
    * Solve on mount and whenever a solver parameter or the initial condition
-   * changes. The solve runs in a module worker; a newer run or unmounting
-   * terminates the worker of the previous one. Without Worker support the
-   * solver runs on the main thread.
+   * changes. Activity also re-runs this effect when it shows the page again
+   * (preserving-ui-state.md:601). A solve whose inputs match the last finished
+   * one is skipped, so the frames and the scrubbed step survive the return
+   * (and so do they when the inputs return to those of the finished solve).
+   * The solve runs in a module worker; a newer run, unmounting or hiding
+   * terminates the previous worker. Without Worker support the solver runs on
+   * the main thread.
    */
   useEffect(() => {
+    const key = `${equationType}|${initialCondition}|${gridSize}|${timeSteps}|${diffusionCoeff}|${waveSpeed}`;
+    if (solvedKeyRef.current === key) {
+      // A run this one replaced was terminated before it finished: end its computing state.
+      setIsComputing(false);
+      return undefined;
+    }
     const initial = generateInitialCondition(initialCondition, gridSize);
     const request: PdeSolveRequest =
       equationType === 'heat'
@@ -128,6 +140,7 @@ export default function PDESolverPage() {
 
     const finish = (response: PdeSolveResponse) => {
       if (response.ok) {
+        solvedKeyRef.current = key;
         setSimulation(response.result);
         setCurrentStep(0);
         setComputeTime(performance.now() - startTime);
