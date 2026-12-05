@@ -10,10 +10,20 @@ import type { IRenderer, PlotConfig } from '@nextcalc/plot-engine';
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
+/** Minimal interface for the three.js Vector3 members this component reads and sets */
+interface Vec3Like {
+  x: number;
+  y: number;
+  z: number;
+  set(x: number, y: number, z: number): unknown;
+}
+
 /** Minimal interface for OrbitControls used in this component */
 interface OrbitControlsLike {
   update(): void;
   dispose(): void;
+  readonly object: { readonly position: Vec3Like };
+  readonly target: Vec3Like;
   enableDamping: boolean;
   dampingFactor: number;
   zoomSpeed: number;
@@ -29,7 +39,8 @@ export interface Plot3DProps {
   className?: string;
   enableControls?: boolean;
   /**
-   * Called once the WebGL3DRenderer has been created and initialized.
+   * Called each time a WebGL3DRenderer is created and initialized: on mount,
+   * when enableControls changes, and on every Activity show.
    * Receives the renderer instance so callers can invoke methods like
    * `setEnvMapEnabled()` and `setSsaoEnabled()` directly.
    */
@@ -72,6 +83,11 @@ export function Plot3D({
   const containerRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<IRenderer | null>(null);
   const controlsRef = useRef<OrbitControlsLike | null>(null);
+  // The pose the user orbited to: a hide disposes the renderer and its camera, so the next show restores it.
+  const viewRef = useRef<{
+    position: [number, number, number];
+    target: [number, number, number];
+  } | null>(null);
   const configRef = useRef<PlotConfig>(config); // Store latest config
   const [isReady, setIsReady] = useState(false);
   const t = useTranslations('plots.plot3d');
@@ -140,6 +156,14 @@ export function Plot3D({
             controls.minDistance = 1;
             controls.maxDistance = 400;
 
+            // Restore the pose kept from before a hide: the new camera starts at (20, 20, 20).
+            const view = viewRef.current;
+            if (view) {
+              controls.object.position.set(...view.position);
+              controls.target.set(...view.target);
+              controls.update();
+            }
+
             controlsRef.current = controls;
 
             // Animation loop for controls
@@ -171,6 +195,12 @@ export function Plot3D({
       }
 
       if (controlsRef.current) {
+        // Keep orbit, dolly and pan for the next show.
+        const { object, target } = controlsRef.current;
+        viewRef.current = {
+          position: [object.position.x, object.position.y, object.position.z],
+          target: [target.x, target.y, target.z],
+        };
         controlsRef.current.dispose();
         controlsRef.current = null;
       }

@@ -232,10 +232,19 @@ export function SurfaceEditor3D({
   // Ref to the renderer so we can call extended methods after init
   const rendererRef = useRef<RendererWithExtras | null>(null);
 
-  // Called by Plot3D once the Three.js renderer is ready
-  const handleRendererReady = useCallback((renderer: RendererWithExtras) => {
-    rendererRef.current = renderer;
-  }, []);
+  // Plot3D builds a fresh renderer on mount and again on every Activity show (its init
+  // effect re-runs), so re-apply the toggles the hidden page kept: a new renderer starts
+  // with both effects off.
+  const handleRendererReady = useCallback(
+    (renderer: RendererWithExtras) => {
+      rendererRef.current = renderer;
+      if (envMapEnabled) {
+        renderer.setEnvMapEnabled(true, { theme: spaceTheme, resolution: cubemapRes });
+      }
+      if (ssaoEnabled) renderer.setSsaoEnabled(true);
+    },
+    [envMapEnabled, ssaoEnabled, spaceTheme, cubemapRes],
+  );
 
   // Toggle HDR environment map
   const handleEnvMapToggle = useCallback(() => {
