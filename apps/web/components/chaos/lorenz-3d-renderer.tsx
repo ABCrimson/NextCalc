@@ -281,6 +281,8 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       }
 
       rendererRef.current = renderer;
+      // Activity keeps state across a hide: a scene that now starts clears a failure the last setup showed.
+      setInitFailed(false);
       container.appendChild(renderer.domElement);
 
       // --- Node-based post-processing: TSL bloom for HDR glow ---

@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
     dispose: ReturnType<typeof vi.fn>;
   },
   render: vi.fn(),
+  // When true, the mocked renderer's init rejects, as a busy or reset GPU does.
+  initFails: false,
   // The scene and camera of the latest setup, saved by the `pass` mock.
   scene: null as null | import('three/webgpu').Scene,
   camera: null as null | import('three/webgpu').PerspectiveCamera,
@@ -79,7 +81,9 @@ vi.mock('three/webgpu', async (importOriginal) => {
     constructor() {
       h.renderer = this;
     }
-    async init() {}
+    async init() {
+      if (h.initFails) throw new Error('no GPU');
+    }
   }
   class RenderPipeline {
     render = h.render;
@@ -239,5 +243,29 @@ describe('Lorenz3DRenderer across a rebuild', () => {
 
     expect(queryByText('hintInteracting')).toBeNull();
     expect(getByText('hintIdle')).toBeTruthy();
+  });
+
+  it('clears an init failure when a later show starts the scene', async () => {
+    stubResizeObserver();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      h.initFails = true;
+      const { findByRole, queryByRole, rerender } = render(view('visible'));
+      await findByRole('alert');
+      h.initFails = false;
+
+      act(() => {
+        rerender(view('hidden'));
+      });
+      act(() => {
+        rerender(view('visible'));
+      });
+      await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
+
+      expect(queryByRole('alert')).toBeNull();
+    } finally {
+      h.initFails = false;
+      consoleError.mockRestore();
+    }
   });
 });
