@@ -88,8 +88,16 @@ export function WorksheetClientWrapper({
   // A save or load failure belongs to the visit that saw it: hiding the page (Activity) clears it
   // (preserving-ui-state.md, "Resetting stale status messages"); the next save or load shows its own.
   // The conflict banner is not cleared: it pauses autosave until the user chooses.
-  const [failuresShown, setFailuresShown] = useState(false);
-  useLayoutEffect(() => () => setFailuresShown(false), []);
+  // Each action has its own flag, so a load never brings back a stale save failure or the reverse.
+  const [loadFailureShown, setLoadFailureShown] = useState(false);
+  const [saveFailureShown, setSaveFailureShown] = useState(false);
+  useLayoutEffect(
+    () => () => {
+      setLoadFailureShown(false);
+      setSaveFailureShown(false);
+    },
+    [],
+  );
   /**
    * The document object the in-flight save carries, or null when idle. The
    * store replaces the object on every change, so identity tells whether the
@@ -114,7 +122,7 @@ export function WorksheetClientWrapper({
     (worksheetId: string) => {
       const fd = new FormData();
       fd.set('worksheetId', worksheetId);
-      setFailuresShown(true);
+      setLoadFailureShown(true);
       startTransition(() => loadAction(fd));
     },
     [loadAction],
@@ -159,7 +167,7 @@ export function WorksheetClientWrapper({
       fd.set('cells', JSON.stringify(state.worksheet.cells, worksheetJsonReplacer));
       fd.set('expectedVersion', String(expectedVersion ?? state.version));
       inFlightRef.current = state.worksheet;
-      setFailuresShown(true);
+      setSaveFailureShown(true);
       startTransition(() => saveAction(fd));
     },
     [saveAction],
@@ -239,14 +247,14 @@ export function WorksheetClientWrapper({
   };
 
   const saveErrorCode =
-    failuresShown &&
+    saveFailureShown &&
     !saveState.success &&
     saveState.code !== 'CONFLICT' &&
     isWorksheetErrorCode(saveState.code)
       ? saveState.code
       : null;
   const loadErrorCode =
-    failuresShown && !loadState.success && isWorksheetErrorCode(loadState.code)
+    loadFailureShown && !loadState.success && isWorksheetErrorCode(loadState.code)
       ? loadState.code
       : null;
 

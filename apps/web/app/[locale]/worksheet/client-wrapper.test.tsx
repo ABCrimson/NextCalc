@@ -5,6 +5,7 @@
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/actions/types';
 import { type SaveWorksheetResult, saveWorksheet } from '@/lib/actions/worksheet';
@@ -152,5 +153,29 @@ describe('WorksheetClientWrapper autosave', () => {
     expect(sentForm(1).has('worksheetId')).toBe(false);
     expect(sentForm(1).get('title')).toBe('Mine');
     expect(sentForm(1).get('expectedVersion')).toBe('0');
+  });
+
+  it('does not bring back a save failure when only the load re-runs after the page returns', async () => {
+    const view = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <WorksheetClientWrapper worksheetId="ws-1" />
+      </Activity>
+    );
+    const { rerender } = render(view('visible'));
+
+    await edit('A');
+    await passDebounce();
+    await settle(0, { success: false, error: 'Save failed', code: 'FAILED' });
+    expect(screen.getByRole('alert')).toHaveTextContent('notSaved failed');
+
+    // Hiding the page clears the banner; showing it re-runs the load effect, not a save
+    await act(async () => {
+      rerender(view('hidden'));
+    });
+    await act(async () => {
+      rerender(view('visible'));
+    });
+
+    expect(screen.queryByText(/notSaved/)).toBeNull();
   });
 });
