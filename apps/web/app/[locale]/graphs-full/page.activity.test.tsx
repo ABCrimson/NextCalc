@@ -65,4 +65,29 @@ describe('graphs-full page under Activity (E9 A2 row 1)', () => {
     expect(listeners.count('keydown')).toBe(0);
     expect(frames.queued()).toBe(0);
   });
+
+  it('closes the node context menu on hide, so it is not open on return', () => {
+    queueFrames();
+    const listeners = trackListeners(document);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <GraphAlgorithmsPage />
+      </Activity>
+    );
+    const { rerender } = render(page('visible'));
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'canvas.node:{"id":"A"}' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+
+    act(() => {
+      rerender(page('hidden'));
+    });
+    act(() => {
+      rerender(page('visible'));
+    });
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(listeners.count('mousedown')).toBe(0);
+  });
 });

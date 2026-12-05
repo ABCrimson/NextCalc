@@ -14,7 +14,7 @@ import {
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -836,6 +836,9 @@ export default function GraphAlgorithmsPage() {
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const [hoveredEdge, setHoveredEdge] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuTarget>(null);
+  // Activity keeps this state while the route is hidden. A context menu is transient, so it closes on hide
+  // (next/dist/docs/app/guides/preserving-ui-state.md:33-67).
+  useLayoutEffect(() => () => setContextMenu(null), []);
   // The add-edge weight field keeps its raw text so 0, negatives and a
   // half-typed "-" stay visible; parseEdgeWeight yields null until it is a number.
   const [newEdgeWeightText, setNewEdgeWeightText] = useState('5');
