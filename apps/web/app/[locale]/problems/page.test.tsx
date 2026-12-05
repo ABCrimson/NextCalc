@@ -124,12 +124,15 @@ describe('problems page', () => {
   });
 
   it('awaits io() before the problem list and the catalogue counts', async () => {
-    managerMock.getProblems.mockResolvedValue(pageResult([], 0, 0));
+    managerMock.getProblems.mockImplementation(async () => {
+      order.push('getProblems');
+      return pageResult([], 0, 0);
+    });
     managerMock.getCatalogueStats.mockImplementation(async () => {
       order.push('ProblemManager');
       return { problems: 0, topics: 0, difficulties: 0 };
     });
     await visit();
-    expect(order.slice(0, 2)).toEqual(['io', 'ProblemManager']);
+    expect(order).toEqual(['io', 'ProblemManager', 'getProblems']);
   });
 });

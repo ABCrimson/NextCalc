@@ -81,6 +81,12 @@ describe('learn/[topic] page', () => {
     ).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
+  it('404s an unknown locale segment', async () => {
+    await expect(
+      TopicPage({ params: Promise.resolve({ locale: 'xx', topic: 'logic' }) }),
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
   it('awaits io() below the cached content and before the session read', async () => {
     await TopicPage({ params: Promise.resolve({ locale: 'de', topic: 'logic' }) });
     expect(order.slice(0, 3)).toEqual(['content', 'io', 'auth']);

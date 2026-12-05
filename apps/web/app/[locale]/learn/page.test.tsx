@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import { describe, expect, it, vi } from 'vitest';
 
 // LearnPage calls nothing from next-intl/server. The empty factory keeps the real
@@ -19,6 +20,15 @@ describe('LearnPage', () => {
   it('resolves for a locale read from the awaited params', async () => {
     const page = LearnPage({ params: Promise.resolve({ locale: 'fr' }) });
     await expect(page).resolves.toBeTruthy();
+  });
+
+  it('404s an unknown locale segment', async () => {
+    vi.mocked(notFound).mockImplementationOnce(() => {
+      throw new Error('NEXT_NOT_FOUND');
+    });
+    await expect(LearnPage({ params: Promise.resolve({ locale: 'xx' }) })).rejects.toThrow(
+      'NEXT_NOT_FOUND',
+    );
   });
 
   it('gives the knowledge-base scope the longest lifetime', async () => {

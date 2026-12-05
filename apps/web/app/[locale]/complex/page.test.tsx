@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { notFound } from 'next/navigation';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next-intl/server', () => ({
@@ -12,6 +13,15 @@ describe('ComplexPage', () => {
   it('resolves for a locale read from the awaited params', async () => {
     const page = ComplexPage({ params: Promise.resolve({ locale: 'ja' }) });
     await expect(page).resolves.toBeTruthy();
+  });
+
+  it('404s an unknown locale segment', async () => {
+    vi.mocked(notFound).mockImplementationOnce(() => {
+      throw new Error('NEXT_NOT_FOUND');
+    });
+    await expect(ComplexPage({ params: Promise.resolve({ locale: 'xx' }) })).rejects.toThrow(
+      'NEXT_NOT_FOUND',
+    );
   });
 
   it('paints the feature badges with theme tokens (ink on the muted fill), never a fixed dark-theme tint', async () => {
