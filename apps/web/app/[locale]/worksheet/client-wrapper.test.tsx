@@ -208,6 +208,10 @@ describe('WorksheetClientWrapper autosave', () => {
     await passDebounce();
     expect(saveWorksheet).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/notSaved/)).toBeNull();
+
+    // The next save's own failure, settled after the return while visible, shows
+    await settle(1, { success: false, error: 'Save failed', code: 'FAILED' });
+    expect(screen.getByRole('alert')).toHaveTextContent('notSaved failed');
   });
 
   it.each([

@@ -2,7 +2,7 @@ import type { Problem } from '@nextcalc/math-engine/problems';
 import { getProblem } from '@nextcalc/math-engine/problems';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Activity } from 'react';
+import { Activity, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { requestHint, submitAnswer } from '@/lib/actions/problems';
 import { ProblemSolverClient } from './problem-solver-client';
@@ -130,6 +130,95 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
       rerender(<Route mode="visible" source="db" />);
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  describe('a submit result by result identity', () => {
+    type SubmitResult = Awaited<ReturnType<typeof submitAnswer>>;
+
+    /** The next submit returns a promise the test settles. */
+    function pendingSubmit() {
+      let resolveSubmit: (result: SubmitResult) => void = () => {};
+      vi.mocked(submitAnswer).mockImplementationOnce(
+        () =>
+          new Promise<SubmitResult>((resolve) => {
+            resolveSubmit = resolve;
+          }),
+      );
+      return async (result: SubmitResult) => {
+        await act(async () => {
+          resolveSubmit(result);
+        });
+      };
+    }
+
+    async function hideAndShow(rerender: (ui: ReactNode) => void) {
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+    }
+
+    it('does not bring back a dismissed verdict while the next submit is in flight, and shows the next verdict', async () => {
+      const user = userEvent.setup();
+      vi.mocked(submitAnswer).mockResolvedValueOnce({
+        success: true,
+        data: { correct: true, pointsEarned: 10, feedback: '', attemptId: null, saved: true },
+      });
+      const { rerender } = render(<Route mode="visible" />);
+      await user.click(screen.getByRole('button', { name: 'submit' }));
+      expect(await screen.findByText('graded-correct 10')).toBeInTheDocument();
+
+      await hideAndShow(rerender);
+      expect(screen.queryByText(/graded-/)).not.toBeInTheDocument();
+
+      // The resubmit is in flight: its own grade is not in yet, so no verdict and no score show
+      const settle = pendingSubmit();
+      await user.click(screen.getByRole('button', { name: 'submit' }));
+      expect(screen.getByRole('status')).toHaveTextContent('checking');
+      expect(screen.queryByText(/graded-/)).not.toBeInTheDocument();
+
+      await settle({
+        success: true,
+        data: { correct: false, pointsEarned: 0, feedback: '', attemptId: null, saved: true },
+      });
+      expect(screen.getByText('graded-wrong 0')).toBeInTheDocument();
+    });
+
+    it('shows a submit failure that settles while the page is hidden on return, once', async () => {
+      const user = userEvent.setup();
+      const settle = pendingSubmit();
+      const { rerender } = render(<Route mode="visible" />);
+      await user.click(screen.getByRole('button', { name: 'submit' }));
+
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await settle({
+        success: false,
+        error: 'This problem is not auto-graded',
+        code: 'NOT_AUTO_GRADED',
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent('notAutoGraded');
+
+      await hideAndShow(rerender);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows a submit failure that settles after the return, while the page is visible', async () => {
+      const user = userEvent.setup();
+      const settle = pendingSubmit();
+      const { rerender } = render(<Route mode="visible" />);
+      await user.click(screen.getByRole('button', { name: 'submit' }));
+
+      await hideAndShow(rerender);
+      await settle({ success: false, error: 'Failed to submit answer', code: 'FAILED' });
+      expect(screen.getByRole('alert')).toHaveTextContent('submitFailed');
+    });
   });
 
   describe('the clock', () => {

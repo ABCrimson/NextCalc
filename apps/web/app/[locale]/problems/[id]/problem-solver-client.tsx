@@ -70,28 +70,40 @@ export function ProblemSolverClient({
   const [timeSpent, setTimeSpent] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval>>(null);
 
-  /** Set by a submit, which stops the clock; the next hide then restarts the clock from 0. */
+  /**
+   * Set by a submit, which stops the clock; the next hide zeroes the time and the show restarts the
+   * clock from 0.
+   */
   const submitted = useRef(false);
-  /** Counts the hides: a hint failure that settles after one belongs to an earlier visit. */
-  const visit = useRef(0);
+  /** True while Activity hides the page: a hint failure that settles then does not show on return. */
+  const hidden = useRef(false);
 
-  // A verdict, its score and a submit or hint error belong to the visit that made them: hiding the
-  // page (Activity) clears them (preserving-ui-state.md, "Resetting stale status messages"). The
+  // A verdict, its score and a submit error belong to the visit that saw them: hiding the page
+  // (Activity) dismisses the submit result on screen (preserving-ui-state.md, "Resetting stale
+  // status messages"), and a result that arrives later is a new object, so it shows, also one that
+  // settles while the page is hidden. Dismissal is by result identity, so a resubmit in flight never
+  // brings the old verdict, score or error back. In development, Strict Mode runs this cleanup again
+  // when the page is shown (preserving-ui-state.md, "State updated while hidden"), so there a submit
+  // result that settled while hidden is dismissed too. The hide also clears the hint failure. The
   // clock restarts from 0 only after a submit stopped it; an unsubmitted attempt keeps its time,
   // paused while hidden, because the draft answer and the revealed hints survive the hide.
-  const [resultShown, setResultShown] = useState(false);
-  useLayoutEffect(
-    () => () => {
-      visit.current += 1;
-      setResultShown(false);
+  const [dismissed, setDismissed] = useState<typeof answerState | null>(null);
+  const onScreenRef = useRef(answerState);
+  useLayoutEffect(() => {
+    onScreenRef.current = answerState;
+  }, [answerState]);
+  useLayoutEffect(() => {
+    hidden.current = false;
+    return () => {
+      hidden.current = true;
+      setDismissed(onScreenRef.current);
       setHintFailed(false);
       if (submitted.current) {
         submitted.current = false;
         setTimeSpent(0);
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setTimeSpent((s) => s + 1), 1000);
@@ -107,7 +119,6 @@ export function ProblemSolverClient({
       fd.set('problemId', problem.id);
       fd.set('answer', answer);
       fd.set('timeSpent', timeSpent.toString());
-      setResultShown(true);
       submitted.current = true;
       startTransition(() => submitAnswerAction(fd));
 
@@ -137,7 +148,6 @@ export function ProblemSolverClient({
       }
 
       // A database hint is shown once the server has served its text
-      const dispatchVisit = visit.current;
       startHintTransition(async () => {
         const result = await requestHint(initialHintState, fd);
         startTransition(() => {
@@ -146,7 +156,7 @@ export function ProblemSolverClient({
             setHintTexts((prev) => new Map(prev).set(order, content));
             setRevealedHints((prev) => (prev.includes(hintIndex) ? prev : [...prev, hintIndex]));
             setHintFailed(false);
-          } else if (dispatchVisit === visit.current) {
+          } else if (!hidden.current) {
             setHintFailed(true);
           }
         });
@@ -166,6 +176,7 @@ export function ProblemSolverClient({
     [hintTexts, problem, source],
   );
 
+  const resultShown = answerState !== dismissed;
   const answerChecked = resultShown && answerState.success && answerState.data !== undefined;
   const isCorrect = answerChecked && (answerState.data?.correct ?? false);
   const currentScore = answerChecked ? (answerState.data?.pointsEarned ?? 0) : 0;

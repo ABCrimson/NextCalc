@@ -89,7 +89,8 @@ export function WorksheetClientWrapper({
   // result on screen (preserving-ui-state.md, "Resetting stale status messages"), and a result that
   // arrives later is a new object, so it shows, also one that settles while the page is hidden.
   // Dismissal is by result identity, so a save or load in flight never brings the old alert back.
-  // In development, Strict Mode may run the cleanup again on show; that dismisses only what is on screen then.
+  // In development, Strict Mode runs this cleanup again when the page is shown (preserving-ui-state.md,
+  // "State updated while hidden"), so there a failure that settled while hidden is dismissed too.
   // The conflict banner is not dismissed: it pauses autosave until the user chooses.
   const [dismissedSave, setDismissedSave] = useState<ActionResult<SaveWorksheetResult> | null>(
     null,

@@ -6,6 +6,7 @@ import {
   useCallback,
   useLayoutEffect,
   useOptimistic,
+  useRef,
   useState,
   useTransition,
 } from 'react';
@@ -35,10 +36,18 @@ export function BookmarkExplorerClient({
 
   const [state, bookmarkAction] = useActionState(toggleBookmark, initialState);
   const [, startTransition] = useTransition();
-  // The toggle's error belongs to the visit that caused it: hiding the page (Activity) clears it
-  // (preserving-ui-state.md, "Resetting stale status messages"); the next toggle shows its own.
-  const [resultShown, setResultShown] = useState(false);
-  useLayoutEffect(() => () => setResultShown(false), []);
+  // The toggle's error belongs to the visit that saw it: hiding the page (Activity) dismisses the
+  // result on screen (preserving-ui-state.md, "Resetting stale status messages"), and a result that
+  // arrives later is a new object, so it shows, also one that settles while the page is hidden.
+  // Dismissal is by result identity, so a toggle in flight never brings the old error back.
+  // In development, Strict Mode runs this cleanup again when the page is shown (preserving-ui-state.md,
+  // "State updated while hidden"), so there an error that settled while hidden is dismissed too.
+  const [dismissed, setDismissed] = useState<typeof state | null>(null);
+  const onScreenRef = useRef(state);
+  useLayoutEffect(() => {
+    onScreenRef.current = state;
+  }, [state]);
+  useLayoutEffect(() => () => setDismissed(onScreenRef.current), []);
 
   // The optimistic update and the action dispatch run inside one transition so
   // React holds the optimistic value until the server action settles.
@@ -46,7 +55,6 @@ export function BookmarkExplorerClient({
     (definitionId: string) => {
       const fd = new FormData();
       fd.set('definitionId', definitionId);
-      setResultShown(true);
       startTransition(() => {
         toggleOptimistic(definitionId);
         bookmarkAction(fd);
@@ -57,7 +65,7 @@ export function BookmarkExplorerClient({
 
   return (
     <>
-      {resultShown && state.error ? (
+      {state !== dismissed && state.error ? (
         <p role="alert" className="mb-4 text-sm text-destructive">
           {state.error}
         </p>
