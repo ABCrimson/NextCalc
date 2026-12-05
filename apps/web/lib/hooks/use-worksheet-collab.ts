@@ -10,11 +10,16 @@
  *
  * Protocol (JSON messages over BroadcastChannel):
  *
- *   { type: 'join',       peer, worksheetSessionId, worksheet }
+ *   { type: 'join',       peer, worksheetSessionId, worksheet, rejoin? }
  *   { type: 'heartbeat',  peer, worksheetSessionId, activeCellId }
- *   { type: 'patch',      peer, worksheetSessionId, patch }
+ *   { type: 'patch',      peer, worksheetSessionId, changedCells, worksheetTitle, worksheetUpdatedAt }
  *   { type: 'leave',      peer, worksheetSessionId }
- *   { type: 'welcome',    peer, worksheetSessionId, worksheet }   -- host → joiner
+ *   { type: 'welcome',    peer, worksheetSessionId, worksheet }   -- host → joiner; any peer → rejoiner
+ *
+ * A host answers every join with 'welcome'. A join with `rejoin: true` comes
+ * from a tab whose page was hidden and is shown again: its channel was closed
+ * meanwhile, so it missed the patches sent in between, and every peer answers
+ * it with 'welcome'.
  *
  * Conflict resolution: last-write-wins per cell, governed by cell.updatedAt.
  * The `patch` message carries only changed cells; receivers apply them only if
@@ -32,8 +37,9 @@
  * store. startCollab and joinSession only record the session and this tab's
  * role; the effect opens the channel.
  *
- * The hook is intentionally side-effect-only; all state mutations go through
- * useCollabStore and useWorksheetStore.
+ * The hook renders nothing. Session and worksheet state live in useCollabStore
+ * and useWorksheetStore; the hook keeps only this tab's attachment (the session
+ * it started or joined, and its role) in local state.
  */
 
 'use client';
@@ -70,6 +76,8 @@ type CollabMessage =
       worksheetSessionId: string;
       /** Full worksheet snapshot for late joiners. */
       worksheet: unknown;
+      /** Set when a shown page re-opens its transport; every peer answers with 'welcome'. */
+      rejoin?: boolean;
     }
   | {
       type: 'welcome';
@@ -134,6 +142,13 @@ const WORKSHEET_UPDATED_SUBSCRIPTION_QUERY = print(WORKSHEET_UPDATED_SUBSCRIPTIO
  * sufficient.
  */
 let applyingRemote = false;
+
+/**
+ * The session this tab started as host, or null after a join or a stop. It is
+ * module state, so it outlives a CollabBar that unmounts (an Activity route
+ * evicted and rendered fresh) and the remount re-attaches as host.
+ */
+let hostedSessionId: string | null = null;
 
 function withRemoteOrigin<T>(fn: () => T): T {
   applyingRemote = true;
@@ -208,20 +223,26 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
     });
   }, []);
 
-  // Track whether this tab was the session host (sent 'join' first)
+  // Whether this tab hosts the live session (it started it); set by the transport effect
   const isHostRef = useRef(false);
 
   // The session and role of this tab's latest start or join. Each start or join
   // stores a new object, so the transport effect opens a fresh transport even
   // when the session id is unchanged. A mount that finds a session already in
-  // the store (a page rendered fresh mid-session) attaches to it as a guest.
+  // the store (a page rendered fresh mid-session, such as an evicted route)
+  // re-attaches to it with the role this tab last held in it: host if this tab
+  // started it, guest otherwise.
   const [attachment, setAttachment] = useState<{
     readonly sessionId: string | null;
     readonly host: boolean;
-  }>(() => ({
-    sessionId: useCollabStore.getState().session?.worksheetSessionId ?? null,
-    host: false,
-  }));
+  }>(() => {
+    const id = useCollabStore.getState().session?.worksheetSessionId ?? null;
+    return { sessionId: id, host: id !== null && id === hostedSessionId };
+  });
+
+  // The attachment the transport effect last opened. A setup that finds the
+  // same attachment is a show after a hide, and its join asks for a rejoin.
+  const openedAttachmentRef = useRef<typeof attachment | null>(null);
 
   // The session the transport serves: the caller's session id while the collab
   // store and this tab's attachment hold that same session, else null. The
@@ -269,11 +290,13 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
 
       switch (type) {
         case 'join': {
-          // A new peer joined — upsert them and send a welcome with full worksheet
+          // A peer joined: upsert it. The host welcomes every joiner with the
+          // full worksheet; every peer welcomes a rejoiner, which missed the
+          // patches sent while its page was hidden.
           actions.upsertPeer(descriptorToPeer(peerRaw));
           actions.markLive();
 
-          if (isHostRef.current) {
+          if (isHostRef.current || m['rejoin'] === true) {
             const worksheet = useWorksheetStore.getState().worksheet;
             const welcome: CollabMessage = {
               type: 'welcome',
@@ -619,6 +642,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   const startCollab = useCallback(
     (sessionId: string) => {
       actions.startSession(sessionId, 'broadcastchannel');
+      hostedSessionId = sessionId;
       setAttachment({ sessionId, host: true });
     },
     [actions],
@@ -639,6 +663,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
       lastRemoteUpdatedAtRef.current = 0;
 
       isHostRef.current = false;
+      hostedSessionId = null;
       actions.endSession();
     },
     [dispatch, actions, teardown],
@@ -652,6 +677,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   const joinSession = useCallback(
     (sessionId: string) => {
       actions.startSession(sessionId, 'broadcastchannel');
+      hostedSessionId = null;
       setAttachment({ sessionId, host: false });
     },
     [actions],
@@ -663,9 +689,10 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   // React runs this cleanup when Activity hides the page and the setup again
   // when it shows it (preserving-ui-state.md, "Effect and media cleanup"), so a
   // shown page re-opens the channel, the SSE subscription (or the polling
-  // fallback), the heartbeat and the pruning, and announces itself again with
-  // 'join' to peers that pruned it. A session ended while hidden leaves
-  // liveSessionId null, and nothing opens.
+  // fallback), the heartbeat and the pruning, and announces itself again with a
+  // 'join' marked as a rejoin: peers that pruned it see it again, and every peer
+  // answers with a 'welcome' that carries the patches it missed while hidden. A
+  // session ended while hidden leaves liveSessionId null, and nothing opens.
 
   useEffect(() => {
     if (!liveSessionId) return;
@@ -686,12 +713,16 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
       actions.markLive();
     }
 
-    // Announce our presence; host tab(s) answer a guest's join with 'welcome'
+    // Announce our presence; the host answers a join with 'welcome', and every
+    // peer answers a rejoin (the same attachment opened again after a hide).
+    const rejoin = openedAttachmentRef.current === attachment;
+    openedAttachmentRef.current = attachment;
     const joinMsg: CollabMessage = {
       type: 'join',
       peer: localPeerRef.current,
       worksheetSessionId: sessionId,
       worksheet: useWorksheetStore.getState().worksheet,
+      ...(rejoin ? { rejoin: true } : {}),
     };
     dispatch(joinMsg);
 

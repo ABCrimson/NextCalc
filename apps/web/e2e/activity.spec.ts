@@ -440,7 +440,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
       .getByRole('link', { name: navLabel(en.nav.worksheet) })
       .click();
     await page.waitForURL(/[/]en[/]worksheet$/);
-    // The button's name is the component's own copy (collab-bar.tsx:240-243, signed out: no session).
+    // The button's name is the component's own copy (collab-bar.tsx:243-246, signed out: no session).
     const share = page.getByRole('button', {
       name: 'Open share and collaborate panel',
       exact: true,
@@ -450,7 +450,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await share.click();
     const dialog = page.getByRole('dialog', {
       // The title names the dialog: Radix sets aria-labelledby to the DialogTitle (react-dialog dist/index.mjs:287),
-      // which wins over the content's aria-label (share-dialog.tsx:463).
+      // which wins over the content's aria-label (share-dialog.tsx:468).
       name: 'Share & Collaborate',
       exact: true,
     });

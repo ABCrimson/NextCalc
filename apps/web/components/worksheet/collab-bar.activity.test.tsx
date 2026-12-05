@@ -153,6 +153,27 @@ describe('CollabBar collaboration transport (G2)', () => {
     expect(openChannels.size).toBe(0);
     expect(heartbeats()).toBe(0);
   });
+
+  it('keeps answering joins with a welcome after the host bar remounts (an evicted route rendered fresh)', async () => {
+    const first = render(<CollabBar />);
+    const sessionId = startAsHost();
+    closePanel();
+    first.unmount();
+    render(<CollabBar />);
+    await waitFor(() => expect(openChannels.size).toBe(1));
+
+    const peer = listen(sessionId);
+    const joiner = new NativeChannel(`nextcalc-collab-${sessionId}`);
+    listeners.push(joiner);
+    joiner.postMessage({
+      type: 'join',
+      peer: { id: 'joiner-peer', name: 'Joiner', color: 'blue' },
+      worksheetSessionId: sessionId,
+      worksheet: null,
+    });
+
+    await waitFor(() => expect(peer.of('welcome')).toHaveLength(1));
+  });
 });
 
 describe('CollabBar collaboration transport under Activity (backlog item 8, census S1)', () => {
@@ -172,6 +193,26 @@ describe('CollabBar collaboration transport under Activity (backlog item 8, cens
     await waitFor(() => expect(peer.of('join')).toHaveLength(1));
     editFirstCell();
     await waitFor(() => expect(peer.of('patch')).toHaveLength(1));
+  });
+
+  it('marks the join it sends on show as a rejoin, so guests send the edits it missed', async () => {
+    const sessionId = useWorksheetStore.getState().worksheet.id;
+    const peer = listen(sessionId);
+    const { rerender } = render(bar('visible'));
+    expect(startAsHost()).toBe(sessionId);
+    closePanel();
+    await waitFor(() => expect(peer.of('join')).toHaveLength(1));
+    expect(peer.of('join')[0]?.['rejoin']).toBeUndefined();
+
+    act(() => {
+      rerender(bar('hidden'));
+    });
+    act(() => {
+      rerender(bar('visible'));
+    });
+
+    await waitFor(() => expect(peer.of('join')).toHaveLength(2));
+    expect(peer.of('join')[1]?.['rejoin']).toBe(true);
   });
 
   it('runs one channel and one heartbeat per shown visit, and none after a session ended while hidden', () => {

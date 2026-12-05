@@ -130,3 +130,31 @@ describe('useWorksheetCollab echo suppression (web-lib-config-08)', () => {
     }
   });
 });
+
+describe('useWorksheetCollab join answers', () => {
+  beforeEach(() => {
+    FakeChannel.instances = [];
+    vi.stubGlobal('BroadcastChannel', FakeChannel);
+    useWorksheetStore.getState().resetWorksheet();
+    useCollabStore.setState({ session: null });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a guest answers a rejoin with a welcome and a first join with none', () => {
+    const { result } = renderHook(() => useWorksheetCollab('s1'));
+    act(() => result.current.joinSession('s1'));
+    const channel = FakeChannel.instances[0];
+    if (!channel) throw new Error('joinSession opened no channel');
+    const welcomes = () => channel.posted.filter((m) => m['type'] === 'welcome');
+    const join = { type: 'join', peer: remotePeer, worksheetSessionId: 's1', worksheet: null };
+
+    act(() => channel.deliver(join));
+    expect(welcomes()).toHaveLength(0);
+
+    act(() => channel.deliver({ ...join, rejoin: true }));
+    expect(welcomes()).toHaveLength(1);
+    expect(welcomes()[0]?.['worksheet']).toBe(useWorksheetStore.getState().worksheet);
+  });
+});
