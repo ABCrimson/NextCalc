@@ -74,19 +74,21 @@ export function KnowledgeExplorer({
 
   // Hash navigation (related-concept links, deep links): reset the filters so
   // the card is listed, expand it, then scroll it into view, once per hash.
-  // Each hash is applied once: Activity re-runs this effect on every show, and Back to
-  // the same #id keeps the search, filters and card chosen since. A hashchange while
-  // the page is visible always applies its hash.
+  // Each hash is applied once, when its card opened: Activity re-runs this effect on
+  // every show, and Back to the same #id keeps the search, filters and card chosen
+  // since. A hash whose id is not listed yet stays pending until a definitions list
+  // that holds it arrives. A hashchange while the page is visible always applies its hash.
   useEffect(() => {
     const openFromHash = () => {
-      appliedHashRef.current = window.location.hash;
+      const hash = window.location.hash;
       let id: string;
       try {
-        id = decodeURIComponent(window.location.hash.slice(1));
+        id = decodeURIComponent(hash.slice(1));
       } catch {
         return;
       }
       if (!id || !definitions.some((d) => d.id === id)) return;
+      appliedHashRef.current = hash;
       setSearchQuery('');
       setSelectedTopic('all');
       setSelectedDifficulty('all');

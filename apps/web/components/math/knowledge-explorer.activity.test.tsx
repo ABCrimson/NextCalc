@@ -144,4 +144,17 @@ describe('KnowledgeExplorer under Activity (E9 A2 row 34)', () => {
     expect(screen.getByLabelText('Search definitions')).toHaveValue('');
     expect(screen.getByText('Formal integral')).toBeInTheDocument();
   });
+
+  it('opens a deep-linked card that arrives with a later definitions list', () => {
+    window.location.hash = '#late';
+    const scrollIntoView = stubScrollIntoView();
+    const { rerender } = render(<KnowledgeExplorer definitions={defs} />);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // The list that holds the id arrives after the first render.
+    rerender(<KnowledgeExplorer definitions={[...defs, make('late')]} />);
+
+    expect(screen.getByText('Formal late')).toBeInTheDocument();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
 });
