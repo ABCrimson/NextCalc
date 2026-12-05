@@ -536,7 +536,13 @@ export function Plot2D({
     // Polar mode uses its own wheel handler above; no controller needed
     if (config.type === '2d-polar') return;
 
-    const controller = new Plot2DController(canvas, liveViewportRef.current);
+    // R resets to the config's seed, not to the pose kept across an Activity hide; the kept
+    // pose is restored before any listener is attached.
+    const controller = new Plot2DController(
+      canvas,
+      seedRef.current.viewport ?? liveViewportRef.current,
+    );
+    controller.setViewport(liveViewportRef.current);
     controller.enable();
 
     // Listen for viewport changes from pan/zoom/reset
@@ -565,7 +571,8 @@ export function Plot2D({
       controllerRef.current = null;
     };
     // The controller is created once per isReady/rendererEpoch/enableInteractions/type
-    // change; it seeds from and writes to the live viewport ref.
+    // change (every Activity show included); it resets to the config seed and starts
+    // from, and writes to, the live viewport ref.
   }, [isReady, rendererEpoch, enableInteractions, config.type, renderNow]);
 
   // Render when a renderer becomes ready (the first, or one built on an Activity show) or the config changes.

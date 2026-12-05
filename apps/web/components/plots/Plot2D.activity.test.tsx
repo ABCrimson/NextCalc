@@ -1,7 +1,7 @@
 import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
 import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
 import type { IRenderer } from '@nextcalc/plot-engine/types';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames, trackListeners } from '@/test/activity-kit';
@@ -227,5 +227,38 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
     expect(container.querySelectorAll('canvas')).toHaveLength(2);
     expect(canvasListeners.count('click', (target) => target !== element)).toBe(1);
     expect(canvasListeners.count('click', (target) => target === element)).toBe(0);
+  });
+
+  it('keeps the panned view on a return, and R still resets to the config viewport', async () => {
+    const onViewportChange = vi.fn<(viewport: Plot2DCartesianConfig['viewport']) => void>();
+    const plot = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Plot2D config={config} width={800} height={600} onViewportChange={onViewportChange} />
+      </Activity>
+    );
+    const { rerender, getByRole } = render(plot('visible'));
+    const canvas = getByRole('img', { name: 'plot2d.canvasLabel' });
+    // The controller makes the canvas focusable once the renderer is ready (interactions.ts enable()).
+    await waitFor(() => expect(canvas.getAttribute('tabindex')).toBe('0'));
+
+    // Each ArrowDown pans 10% of the 20-unit height.
+    fireEvent.keyDown(canvas, { key: 'ArrowDown' });
+    expect(onViewportChange).toHaveBeenLastCalledWith({ xMin: -10, xMax: 10, yMin: -12, yMax: 8 });
+
+    act(() => {
+      rerender(plot('hidden'));
+    });
+    act(() => {
+      rerender(plot('visible'));
+    });
+    await act(async () => {});
+    await waitFor(() => expect(canvas.getAttribute('tabindex')).toBe('0'));
+
+    // The controller built on show starts from the kept pan.
+    fireEvent.keyDown(canvas, { key: 'ArrowDown' });
+    expect(onViewportChange).toHaveBeenLastCalledWith({ xMin: -10, xMax: 10, yMin: -14, yMax: 6 });
+
+    fireEvent.keyDown(canvas, { key: 'r' });
+    expect(onViewportChange).toHaveBeenLastCalledWith(config.viewport);
   });
 });
