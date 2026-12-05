@@ -1,9 +1,10 @@
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { isProtectedPath, PROTECTED_ROUTES } from '@/lib/auth/protected-routes';
 import { type Locale, routing } from '../i18n/routing';
 import { NAV_ROUTES } from '../lib/nav/routes';
 import { DB_TAG } from './database';
 import { localeMessage } from './messages';
+import { expect, test } from './test';
 
 /**
  * Smoke gate: every destination of the navigation registry renders without

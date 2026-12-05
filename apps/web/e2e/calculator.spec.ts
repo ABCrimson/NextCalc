@@ -1,5 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { en, mainNav, navLabel, toolsMenuItem } from './nav-locators';
+import { expect, test } from './test';
 
 const { calc } = en;
 

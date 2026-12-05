@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 // Chromium only exposes WebGPU on every platform behind this flag; the other
 // engines ignore launch args they do not know. Chromium runs as full Chromium in

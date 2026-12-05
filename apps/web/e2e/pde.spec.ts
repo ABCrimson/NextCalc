@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { message } from './messages';
+import { expect, test } from './test';
 
 test.describe('PDE Solver Page', () => {
   test.beforeEach(async ({ page }) => {

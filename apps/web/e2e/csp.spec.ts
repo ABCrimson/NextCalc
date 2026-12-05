@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import sitemap, { PRIVATE_ROUTES } from '../app/sitemap';
 import { isProtectedPath } from '../lib/auth/protected-routes';
 import {
@@ -9,6 +8,7 @@ import {
   scriptNonce,
 } from './csp-probe';
 import { en, toolsMenuItem } from './nav-locators';
+import { expect, test } from './test';
 
 /**
  * CSP gate (spec 7 "CSP" row; spec 10 item 3; K1's guard). Every document of the app is rendered

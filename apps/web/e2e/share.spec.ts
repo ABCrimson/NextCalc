@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from './auth-state';
+import { collectCspViolations, cspViolations } from './csp-probe';
 import { message } from './messages';
+import { expect, test } from './test';
 
 const EXPRESSION = '6*7';
 
@@ -50,8 +51,11 @@ test.describe('Share a calculation', { tag: AUTH_TAG }, () => {
     const anonymous = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     try {
       const visitor = await anonymous.newPage();
+      // A context of its own is outside the cspGuard fixture (e2e/test.ts).
+      await collectCspViolations(visitor);
       await visitor.goto(url);
       await expect(visitor.getByText(EXPRESSION, { exact: true })).toBeVisible();
+      expect(await cspViolations(visitor)).toEqual([]);
     } finally {
       await anonymous.close();
     }

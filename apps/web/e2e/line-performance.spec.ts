@@ -1,5 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { collectCspViolations, cspViolations } from './csp-probe';
 import inputs from './fixtures/line-inputs.json';
+import { expect, test } from './test';
 
 /**
  * The Line's latency (spec 6.3 Performance, P8, acceptance 4). The gate: over the 20 inputs of
@@ -197,11 +199,14 @@ test.describe('the Line performance gate (spec 6.3, P8)', () => {
     });
     try {
       const cold = await context.newPage();
+      // A context of its own is outside the cspGuard fixture (e2e/test.ts).
+      await collectCspViolations(cold);
       await openHome(cold);
       expect(
         await cold.evaluate((family) => document.fonts.check(`16px "${family}"`), face.family),
       ).toBe(false);
       await report('cold', await measure(cold));
+      expect(await cspViolations(cold)).toEqual([]);
     } finally {
       release();
       await context.close();

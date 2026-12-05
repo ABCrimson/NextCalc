@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { message, messagePattern } from './messages';
+import { expect, test } from './test';
 
 test.describe('Complex Number Calculator Page', () => {
   test.beforeEach(async ({ page }) => {

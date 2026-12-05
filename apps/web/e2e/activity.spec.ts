@@ -4,7 +4,7 @@
  * and ends with none (K1). Later tasks append their describe blocks below this one.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   collectPageProblems,
   duplicateIds,
@@ -21,6 +21,7 @@ import {
 import { collectCspViolations, cspViolations } from './csp-probe';
 import { message } from './messages';
 import { en, mainNav, navLabel, toolsMenuItem } from './nav-locators';
+import { expect, test } from './test';
 
 // Each test waits for several settled document loads and the menu's hydration retries, which Playwright's
 // 30 s default does not cover; this binds every block of the file.

@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
 import { TOPICS } from '@/lib/learn/topics';
 import { en } from './nav-locators';
+import { expect, test } from './test';
 
 /**
  * Request-time coverage (spec 7 "Unvisited routes" row; spec 6.3's last paragraph; spec 10 items 4
@@ -10,12 +10,19 @@ import { en } from './nav-locators';
  * server-log check reads for `Next.js encountered` and `unstable value`, whatever the CSP spec's
  * path lists become.
  *
- * Each case pins the status the head gives (an unknown page answers 200 at the head, ruling 173) and
- * what the body renders, since every page body streams after that 200 (app/[locale]/loading.tsx): a
- * render that throws shows app/[locale]/error.tsx under the same status, and a request-time error
- * matches neither server-log pattern. The suite runs with the database unreachable, so the forum
- * profile and the problem page render the error boundary (the closed-database lines of Known
- * noise); the share page renders the not-found page and the learn topic renders its page.
+ * Each route case pins the status the head gives (an unknown page answers 200 at the head, ruling
+ * 173) and what the body renders, since every page body streams after that 200
+ * (app/[locale]/loading.tsx): a render that throws shows app/[locale]/error.tsx under the same
+ * status, and a request-time error matches neither server-log pattern. The suite runs with the
+ * database unreachable, so the forum profile and the problem page render the error boundary (the
+ * closed-database lines of Known noise); the share page renders the not-found page and the learn
+ * topic renders its page.
+ *
+ * The file also pins spec 10 item 12's unknown asset path (spec R61): a miss under each path the
+ * proxy matcher excludes for static files (proxy.ts, `config.matcher`: `/wasm`, `/favicons`,
+ * `/icons`) answers 404, and its Cache-Control holds no `immutable`, so no browser or CDN keeps
+ * the miss for a year. The request fixture asks, not `page.goto`: a `.wasm` URL can start a
+ * download.
  */
 
 /** What each case's body shows: the page itself, the not-found page or the locale error boundary. */
@@ -45,5 +52,13 @@ for (const { url, status, renders } of CASES) {
         page.getByRole('heading', { level: 2, name: en.error.notFound.title, exact: true }),
       ).toBeVisible();
     }
+  });
+}
+
+for (const url of ['/wasm/nope', '/favicons/nope.png', '/icons/nope.svg']) {
+  test(`${url} answers 404 without an immutable cache header`, async ({ request }) => {
+    const response = await request.get(url, { maxRedirects: 0 });
+    expect(response.status()).toBe(404);
+    expect(response.headers()['cache-control'] ?? '').not.toContain('immutable');
   });
 }

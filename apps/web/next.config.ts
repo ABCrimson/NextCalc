@@ -94,13 +94,6 @@ const nextConfig: NextConfig = {
         source: '/api/auth/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
       },
-      {
-        source: '/wasm/:path*',
-        headers: [
-          { key: 'Content-Type', value: 'application/wasm' },
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
-        ],
-      },
     ];
   },
 };

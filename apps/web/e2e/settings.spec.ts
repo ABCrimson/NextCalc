@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from './auth-state';
+import { expect, test } from './test';
 
 // /settings is a protected route (proxy.ts), so a signed-out visitor is sent to sign-in.
 test('signed out: /settings redirects to sign-in with a callback to settings', async ({ page }) => {

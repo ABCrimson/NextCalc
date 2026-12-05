@@ -1,6 +1,8 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { CANVAS_ONLY, inkedFraction } from './canvas-ink';
+import { collectCspViolations, cspViolations } from './csp-probe';
 import { lineText, message, messagePattern } from './messages';
+import { expect, test } from './test';
 
 /**
  * The Line on home (spec 6.3): the E2E rows E1-E7, the status-region row (Y2), the browser halves
@@ -273,6 +275,8 @@ test.describe('the Line on home (spec 6.3)', () => {
         ...(baseURL === undefined ? {} : { baseURL }),
       });
       const page = await context.newPage();
+      // A context of its own is outside the cspGuard fixture (e2e/test.ts).
+      await collectCspViolations(page);
       await page.goto('/');
       await expect(page.getByTestId('line')).toHaveAttribute(
         'data-line-status',
@@ -301,6 +305,7 @@ test.describe('the Line on home (spec 6.3)', () => {
           RUN_TIMEOUT,
         )
         .toBeGreaterThan(0.005);
+      expect(await cspViolations(page)).toEqual([]);
     } finally {
       await browser.close();
     }
@@ -360,6 +365,8 @@ test.describe('the Line on home (spec 6.3)', () => {
           }).observe({ type: 'layout-shift', buffered: true });
         });
         const page = await context.newPage();
+        // A context of its own is outside the cspGuard fixture (e2e/test.ts).
+        await collectCspViolations(page);
         const cdp = await context.newCDPSession(page);
         await cdp.send('Network.enable');
         await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -378,6 +385,7 @@ test.describe('the Line on home (spec 6.3)', () => {
         });
         const cls = await page.evaluate(() => Number(Reflect.get(globalThis, '__lineCls')));
         expect(cls, `CLS at ${viewport.width}x${viewport.height}`).toBeLessThan(0.1);
+        expect(await cspViolations(page)).toEqual([]);
       } finally {
         await context.close();
       }

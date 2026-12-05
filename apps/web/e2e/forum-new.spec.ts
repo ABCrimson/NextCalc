@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from './auth-state';
 import { message } from './messages';
+import { expect, test } from './test';
 
 test.describe('Forum New Post Page', () => {
   test('sends a signed-out visitor to sign-in and back here afterwards', async ({ page }) => {

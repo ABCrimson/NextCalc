@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { DB_TAG } from './database';
+import { expect, test } from './test';
 
 test.describe('Forum Detail Page', () => {
   test('navigating from forum list to a post detail page', { tag: DB_TAG }, async ({ page }) => {

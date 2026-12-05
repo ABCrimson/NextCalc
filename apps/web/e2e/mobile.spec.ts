@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { en, navLabel } from './nav-locators';
+import { expect, test } from './test';
 
 // Runs only in the Mobile Chrome and Mobile Safari projects (see playwright.config.ts),
 // which supply the device viewport.

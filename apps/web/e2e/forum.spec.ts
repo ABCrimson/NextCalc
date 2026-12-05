@@ -1,6 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { DB_TAG } from './database';
 import { en } from './nav-locators';
+import { expect, test } from './test';
 
 const postLinks = (page: Page) =>
   page.locator('a[href^="/en/forum/"]:not([href$="/new"]):not([href*="/user/"])');

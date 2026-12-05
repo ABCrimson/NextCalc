@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /**
  * The root layout sets the title template '%s | NextCalc Pro', so a page that

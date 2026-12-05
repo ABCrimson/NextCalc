@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { settleForAxe } from '../a11y-settle';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from '../auth-state';
 import { CANVAS_ONLY, inkedFraction } from '../canvas-ink';
 import { DB_TAG } from '../database';
 import { localeMessage, message, messagePattern } from '../messages';
 import { en } from '../nav-locators';
+import { expect, test } from '../test';
 
 /** The spec's five pages (6.2); `/settings` is protected, so it runs signed in (see below). */
 const SIGNED_OUT_PAGES = ['/', '/solver', '/plot', '/forum'] as const;

@@ -1,9 +1,10 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 /**
  * Probes for the Content-Security-Policy gate (spec 7 "CSP" row, item 3, K1): the
  * `securitypolicyviolation` events of a document, the nonce of the policy's `script-src`, and the
- * inline scripts of the served HTML, for `e2e/csp.spec.ts` and any spec that checks the policy.
+ * inline scripts of the served HTML, for `e2e/csp.spec.ts`, the `cspGuard` fixture of
+ * `e2e/test.ts` and any spec that checks the policy.
  */
 
 /** One `securitypolicyviolation` event, reduced to the fields that name the offender. */
@@ -12,20 +13,48 @@ export type CspViolation = { directive: string; blocked: string; sample: string;
 /** The window key the init script fills: one array per document. */
 const VIOLATIONS_KEY = '__cspViolations';
 
+/** The name of the binding the `cspGuard` fixture (e2e/test.ts) exposes on its context. */
+export const CSP_REPORT_BINDING = '__cspReport';
+
+/** The names the recorder reads: the window key of its array and the guard's binding. */
+type RecorderKeys = { key: string; binding: string };
+
+const RECORDER_KEYS: RecorderKeys = { key: VIOLATIONS_KEY, binding: CSP_REPORT_BINDING };
+
+/**
+ * The init script: one listener per document that pushes each `securitypolicyviolation` event to
+ * the window array and passes it to the guard's binding when the context exposes one. Both
+ * installers below add it, and Playwright does not define the order of context and page init
+ * scripts, so whichever runs first in a document installs the listener and the other returns.
+ */
+function recordViolations({ key, binding }: RecorderKeys): void {
+  if (Array.isArray(Reflect.get(window, key))) return;
+  const list: CspViolation[] = [];
+  Reflect.set(window, key, list);
+  document.addEventListener('securitypolicyviolation', (event) => {
+    const violation: CspViolation = {
+      directive: event.violatedDirective,
+      blocked: event.blockedURI,
+      sample: event.sample,
+      source: event.sourceFile,
+    };
+    list.push(violation);
+    const report: unknown = Reflect.get(window, binding);
+    if (typeof report === 'function') report(violation);
+  });
+}
+
 /** Adds an init script that records every `securitypolicyviolation` event of each document; call before the first goto. */
 export async function collectCspViolations(page: Page): Promise<void> {
-  await page.addInitScript((key) => {
-    const list: CspViolation[] = [];
-    Reflect.set(window, key, list);
-    document.addEventListener('securitypolicyviolation', (event) => {
-      list.push({
-        directive: event.violatedDirective,
-        blocked: event.blockedURI,
-        sample: event.sample,
-        source: event.sourceFile,
-      });
-    });
-  }, VIOLATIONS_KEY);
+  await page.addInitScript(recordViolations, RECORDER_KEYS);
+}
+
+/**
+ * The same recorder for every page of a context, the `cspGuard` fixture's (e2e/test.ts): it
+ * reports each violation through {@link CSP_REPORT_BINDING}, which the caller exposes.
+ */
+export async function collectContextCspViolations(context: BrowserContext): Promise<void> {
+  await context.addInitScript(recordViolations, RECORDER_KEYS);
 }
 
 /** The violations recorded in the current document so far. */

@@ -3,8 +3,9 @@
  * page root because no product row reads the class yet: S2 ships the mechanism and S3 applies
  * `.density-row` to the matrix, stats and worksheet rows when it rebuilds them (ruling 82).
  */
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { en } from './nav-locators';
+import { expect, test } from './test';
 
 const COMPACT_ROOT = '#main-content [data-density="compact"]';
 

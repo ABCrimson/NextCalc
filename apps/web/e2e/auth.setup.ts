@@ -1,4 +1,3 @@
-import { expect, test as setup } from '@playwright/test';
 import { encode } from 'next-auth/jwt';
 import {
   AUTH_ENV_SKIP_REASON,
@@ -7,6 +6,7 @@ import {
   hasAuthEnv,
   SESSION_COOKIE,
 } from './auth-state';
+import { expect, test as setup } from './test';
 
 /**
  * Signs the e2e user in without an OAuth round trip: the app uses JWT sessions

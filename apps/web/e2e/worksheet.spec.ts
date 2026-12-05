@@ -1,6 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { AUTH_ENV_SKIP_REASON, AUTH_STORAGE_STATE, AUTH_TAG, hasAuthEnv } from './auth-state';
+import { collectCspViolations, cspViolations } from './csp-probe';
 import { message } from './messages';
+import { expect, test } from './test';
 
 // The worksheet editor's cell controls are not in the message catalogue, so
 // they are named by the component's own copy (components/worksheet/*).
@@ -97,6 +99,8 @@ test.describe('Worksheet Page', () => {
       const fresh = await browser.newContext({ storageState: AUTH_STORAGE_STATE });
       try {
         const freshPage = await fresh.newPage();
+        // A context of its own is outside the cspGuard fixture (e2e/test.ts).
+        await collectCspViolations(freshPage);
         await expect(async () => {
           await freshPage.goto(`/en/worksheet?id=${worksheetId}`);
           const restored = freshPage.getByRole('region', { name: /^Math cell 2 of \d+$/ });
@@ -107,6 +111,8 @@ test.describe('Worksheet Page', () => {
             restored.getByRole('status').getByText('5', { exact: true }).first(),
           ).toBeVisible({ timeout: 5000 });
         }).toPass({ timeout: 30000 });
+        // The recorder's array belongs to the last document the retries loaded.
+        expect(await cspViolations(freshPage)).toEqual([]);
       } finally {
         await fresh.close();
       }

@@ -1,9 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
 import { settleForAxe } from './a11y-settle';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from './auth-state';
 import { DB_TAG } from './database';
 import { message } from './messages';
+import { expect, test } from './test';
 
 /** Every routable page; each gets its own axe scan against real rendering. */
 const ROUTES = [

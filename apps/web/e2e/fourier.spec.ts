@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { message } from './messages';
+import { expect, test } from './test';
 
 /**
  * The page opens on the Dual Sine preset (440 Hz at 1.0 plus 880 Hz at 0.5), 128 samples at

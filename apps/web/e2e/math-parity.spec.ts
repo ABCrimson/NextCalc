@@ -1,7 +1,8 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { renderToString } from 'katex';
 import type { Locale } from '../i18n/routing';
 import { localeMessage } from './messages';
+import { expect, test } from './test';
 
 /**
  * MathML parity (spec 5.3, R7, R14). Each corpus row is rendered in Node by the KaTeX version

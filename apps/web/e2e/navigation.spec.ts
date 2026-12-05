@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { en, mainNav, navLabel, toolsMenuItem } from './nav-locators';
+import { expect, test } from './test';
 
 test.describe('Navigation', () => {
   test.beforeEach(async ({ page }) => {

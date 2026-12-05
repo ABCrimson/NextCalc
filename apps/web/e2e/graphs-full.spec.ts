@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 test.describe('Graph Algorithms Page', () => {
   test.beforeEach(async ({ page }) => {
