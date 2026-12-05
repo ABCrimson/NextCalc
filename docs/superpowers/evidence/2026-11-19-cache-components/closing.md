@@ -7,7 +7,7 @@
 - Task 31's lines (Time to first byte, the last three Server log lines, Development server, and the Host load and K9 lines below): measured at 57ab849d; `git diff --stat b042c0ce..57ab849d` lists this file and the comment-only fix 57ab849d (the two learn loader docblocks and one ROADMAP clause, ruling 593), so the tree differs from the one Task 30 measured in comment lines only (no non-comment line of apps/web changed).
 - Host load (total CPU %, three samples 2 s apart): just before the first-byte run 2 2 0; just before the development run 6 2 2.
 - K9 (ruling 576 (c)): read on next 16.6.0-canary.4 with the option's key as ruling 578 read it (`config-shared.d.ts:450`, default false, auto-on at `config.js:1635-1637`); the K2 lines and the default-form run below are this tree's; `io()` probe (ruling 592; labels cc-t31-probe-off and cc-t31-probe-default; raw outputs in the run directory under `cc/exec/cc-t31/probe/`): "Next.js encountered" lines per request on a fresh server, document / link prefetch / client navigation: io probe 0 / 0 / 0 with the option off and 1 / 0 / 0 in the default form; date probe 0 / 0 / 0 and 1 / 0 / 1; every cell equal to `m1.md`'s.
-- Counts: the test and browser counts are higher than `m3.md`'s (web 437 files and 3679 tests against 385 and 3462, chromium 556 against 546, coverage 640 files and 11174 tests against 588 and 10957) because of the fix waves, the gap, census and review work and the pins waves of rulings 546 to 585 that came after Task 27.
+- Counts: the test and browser counts are higher than `m3.md`'s (web 437 files and 3679 tests against 385 and 3462, chromium 556 against 546, coverage 640 files and 11174 tests against 588 and 10957) because of the work that came after Task 27 (the orchestrator's rulings 565 to 585, 2026-12-04 and 2026-12-05): Task 28 (+2 web tests, +2 coverage tests; ruling 566), the fix waves, the gap, census and review work, and the pins waves.
 
 ## Gate
 
@@ -66,7 +66,7 @@ chromium expected 556 unexpected 0 flaky 0 skipped 2 duration 124s
 mobile expected 6 unexpected 0 flaky 0 skipped 0 duration 1s
 ```
 
-Spec section 10 item 3, the whole-run clause, is measured by `cc-t30-e2e`: every spec file takes `test` from `apps/web/e2e/test.ts`, whose auto fixture fails a case on any `securitypolicyviolation` event, so chromium expected 556 with unexpected 0 means no `securitypolicyviolation` in the whole chromium run; the one expected-fail case of `csp-guard.spec.ts` proves that the fixture bites (ruling 580 (b)).
+Spec section 10 item 3, the whole-run clause, is measured by `cc-t30-e2e`: every spec file takes `test` from `apps/web/e2e/test.ts`, whose auto fixture fails a case on any `securitypolicyviolation` event, so chromium expected 556 with unexpected 0 means no `securitypolicyviolation` in any of the 525 cases that passed. The other 31 are declared failing with `test.fail`, where the fixture cannot change the outcome, so `chromium.json` was read for them: the one case of `csp-guard.spec.ts` fires a violation on purpose and its one error is the fixture's `securitypolicyviolation events in this test`, which proves that the fixture bites (ruling 580 (b)); each of the 30 parity cases of `math-parity.spec.ts` carries one error, its own `expect(failures).toEqual([])` (`apps/web/e2e/math-parity.spec.ts:361`), and none the fixture's, which Playwright adds to the same list because the fixture's teardown runs after a failed body.
 
 ## Line in three engines
 
