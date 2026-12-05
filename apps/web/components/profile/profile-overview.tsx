@@ -482,8 +482,8 @@ function EditProfileDialog({
     [],
   );
 
-  // A close timer started by a save that settled while the dialog was closed belongs to that
-  // opening: a new opening clears it.
+  // A close timer belongs to the opening whose save started it: a new opening clears it, so a save
+  // that settled while the dialog was closed (or the page hidden) never closes the next one.
   useEffect(() => {
     if (open && closeTimer.current !== null) {
       clearTimeout(closeTimer.current);

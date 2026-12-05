@@ -14,7 +14,7 @@ vi.mock('@apollo/client/react', () => ({
   useMutation: () => [save.updateProfile, { loading: false }],
 }));
 // Signed out unless a case sets the session user: the avatar dialog renders only for the profile's
-// own ADMIN (profile-overview.tsx:978-979).
+// own ADMIN (profile-overview.tsx:987-988).
 const session = vi.hoisted(() => ({
   user: null as { id: string; role: 'USER' | 'MODERATOR' | 'ADMIN' } | null,
 }));
