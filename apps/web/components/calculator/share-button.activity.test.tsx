@@ -37,7 +37,7 @@ async function hideAndShow(rerender: (ui: ReactNode) => void): Promise<void> {
 describe('ShareButton under Activity (spec 6.6 A4, A4 row 15)', () => {
   it('closes the popover when hidden and shown again, and reopens it without a copy status', async () => {
     shareCalculation.mockResolvedValue({ data: { shareCalculation: { shortCode: 'abc123' } } });
-    // user-event installs a ClipboardItem; this case takes the writeText path.
+    // happy-dom provides ClipboardItem; the stub removes it, so this case takes the writeText path.
     vi.stubGlobal('ClipboardItem', undefined);
     const user = userEvent.setup();
     const { rerender } = render(<Route mode="visible" />);

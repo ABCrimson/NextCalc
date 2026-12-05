@@ -107,6 +107,36 @@ describe('SolverPanel under Activity', () => {
     );
   });
 
+  it('shows the result of a solve that settled while the page was hidden', async () => {
+    const { rerender } = renderWithIntl(<Route mode="visible" />);
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: '2*x + 3 = 7' },
+    });
+    const release = holdEngineChunk();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Steps' }));
+    expect(await screen.findByRole('button', { name: /Computing/ })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+
+    await rerenderIn(rerender, 'hidden');
+    // The engine chunk arrives and the solve settles while the page is hidden.
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    await rerenderIn(rerender, 'visible');
+
+    expect(
+      await screen.findByRole('region', { name: 'Step-by-step solution' }, { timeout: 5000 }),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show Steps' })).not.toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+  });
+
   it('lets another transition commit while a solve is held, then shows the result once', async () => {
     renderWithIntl(
       <>

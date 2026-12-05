@@ -99,6 +99,34 @@ describe('EigenPanel under Activity', () => {
     );
   });
 
+  it('shows the result of a compute that settled while the page was hidden', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithIntl(<Route mode="visible" />, {
+      messages: eigenPanelMessages,
+    });
+    const release = holdEngineChunk();
+
+    await user.click(screen.getByRole('button', { name: /compute eigenvalues/i }));
+    expect(document.querySelector('button[aria-busy="true"]')).not.toBeNull();
+
+    await rerenderIn(rerender, 'hidden');
+    // The engine chunk arrives and the compute settles while the page is hidden.
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    await rerenderIn(rerender, 'visible');
+
+    expect(
+      await screen.findByRole('region', { name: 'Eigendecomposition results' }, { timeout: 5000 }),
+    ).toBeVisible();
+    expect(screen.getByLabelText('Eigenvalue 1 equals 5')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /compute eigenvalues/i })).not.toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+  });
+
   it('lets another transition commit while a compute is held, then shows the result once', async () => {
     const user = userEvent.setup();
     renderWithIntl(

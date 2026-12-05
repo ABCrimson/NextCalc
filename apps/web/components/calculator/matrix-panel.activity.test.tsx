@@ -181,6 +181,35 @@ describe('MatrixPanel under Activity (preserving-ui-state.md, transient UI reset
     }
   });
 
+  it('shows the result of an operation that settled while the page was hidden', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderRoute();
+    const engine = holdEngineChunk();
+
+    try {
+      await user.click(screen.getByRole('button', { name: /transpose matrix a/i }));
+      expect(screen.getByRole('button', { name: /transpose matrix a/i })).toBeDisabled();
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      // The engine chunk arrives and the operation settles while the page is hidden.
+      await act(async () => {
+        engine.release();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+
+      expect(
+        await screen.findByRole('group', { name: /result matrix/i }, { timeout: 5000 }),
+      ).toBeVisible();
+      expect(screen.getByRole('button', { name: /transpose matrix a/i })).toBeEnabled();
+    } finally {
+      engine.undo();
+    }
+  });
+
   it('lets another transition commit while an operation is held, then shows the result once', async () => {
     const user = userEvent.setup();
     renderWithIntl(

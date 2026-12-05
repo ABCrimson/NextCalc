@@ -48,7 +48,7 @@ describe('ShareButton', () => {
 
   it('creates the share row on Copy and reuses the code for the same calculation', async () => {
     const user = userEvent.setup();
-    // user-event installs a ClipboardItem; these cases exercise the writeText fallback path.
+    // happy-dom provides ClipboardItem; the stub removes it, so these cases exercise the writeText fallback path.
     vi.stubGlobal('ClipboardItem', undefined);
     render(<ShareButton expression="2+2" result="4" />);
 
@@ -70,7 +70,7 @@ describe('ShareButton', () => {
   it('falls back to the URL-param link when the mutation fails', async () => {
     shareCalculation.mockRejectedValue(new Error('offline'));
     const user = userEvent.setup();
-    // user-event installs a ClipboardItem; these cases exercise the writeText fallback path.
+    // happy-dom provides ClipboardItem; the stub removes it, so these cases exercise the writeText fallback path.
     vi.stubGlobal('ClipboardItem', undefined);
     render(<ShareButton expression="2+2" result="4" />);
 
