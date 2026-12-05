@@ -328,6 +328,35 @@ describe('CollabBar collaboration transport under Activity (backlog item 8, cens
     expect(heartbeats()).toBe(0);
   });
 
+  it('drops a collaborator who left while the page was hidden once it is shown again', async () => {
+    const { rerender } = render(bar('visible'));
+    const sessionId = startAsHost();
+    closePanel();
+    const other = new NativeChannel(`nextcalc-collab-${sessionId}`);
+    listeners.push(other);
+    const peer = { id: 'peer-b', name: 'Bea', color: '#f00' };
+    other.postMessage({
+      type: 'heartbeat',
+      peer,
+      worksheetSessionId: sessionId,
+      activeCellId: null,
+    });
+    await waitFor(() => expect(useCollabStore.getState().session?.peers['peer-b']).toBeDefined());
+
+    act(() => {
+      rerender(bar('hidden'));
+    });
+    other.postMessage({ type: 'leave', peer, worksheetSessionId: sessionId });
+    act(() => {
+      rerender(bar('visible'));
+    });
+
+    await waitFor(
+      () => expect(useCollabStore.getState().session?.peers['peer-b']).toBeUndefined(),
+      { timeout: 2_500 },
+    );
+  });
+
   it('keeps one SSE subscription per shown visit, and none after a session ended while hidden', () => {
     const subscriptions = countSseSubscriptions();
     // The transport subscribes only for a worksheet saved under a database id.

@@ -122,6 +122,8 @@ type CollabMessage =
 const HEARTBEAT_INTERVAL_MS = 4_000;
 const STALE_PEER_TIMEOUT_MS = 12_000;
 const PRUNE_INTERVAL_MS = 6_000;
+/** How long a shown page waits for peers to answer its rejoin before it drops the silent ones. */
+const REJOIN_SETTLE_MS = 1_000;
 
 // Polling fallback (used when the SSE live path is unavailable)
 const POLL_INTERVAL_MS = 5_000;
@@ -547,6 +549,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
 
       // Dispose previous subscription if any
       sseDisposeRef.current?.();
+      let active = true;
 
       const dispose = sseClient.subscribe(
         {
@@ -555,6 +558,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
         },
         {
           next: (result) => {
+            if (!active) return;
             const updated = (result.data as Record<string, unknown> | null)?.['worksheetUpdated'] as
               | (RemoteWorksheet & { version: number })
               | undefined;
@@ -567,12 +571,14 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
             applyRemoteWorksheet(updated, updated.version);
           },
           error: (err) => {
+            if (!active) return;
             console.error('SSE subscription error:', err);
             // SSE failed — fall back to polling so cross-device sync continues.
             sseLiveRef.current = false;
             startPolling(worksheetId);
           },
           complete: () => {
+            if (!active) return;
             // SSE connection closed — fall back to polling. graphql-sse may
             // still reconnect; the next `next` event flips us back to SSE.
             sseLiveRef.current = false;
@@ -581,7 +587,10 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
         },
       );
 
-      sseDisposeRef.current = dispose;
+      sseDisposeRef.current = () => {
+        active = false;
+        dispose();
+      };
     },
     [applyRemoteWorksheet, startPolling, stopPolling],
   );
@@ -637,9 +646,14 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   /**
    * Releases every transport and timer this hook owns: the BroadcastChannel,
    * the SSE subscription, the polling interval and the heartbeat/prune
-   * intervals. Idempotent; the transport effect's cleanup (a new start or
+   * intervals (the transport effect's cleanup clears its one-shot rejoin
+   * prune itself). Idempotent; the transport effect's cleanup (a new start or
    * join, a hide, an ended session, unmount) and stopCollab route through it,
-   * so re-entry never stacks a second channel or interval.
+   * so re-entry never stacks a second channel or interval. A disposed SSE
+   * subscription's late callbacks are ignored: graphql-sse delivers the sink's
+   * `complete` (or `error`) after the dispose's own round trip, and a handler
+   * that ran then would start the polling fallback again with nothing left to
+   * clear it.
    */
   const teardown = useCallback(() => {
     channelRef.current?.close();
@@ -707,10 +721,11 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   // shown page re-opens the channel, the SSE subscription (or the polling
   // fallback), the heartbeat and the pruning, and announces itself again with a
   // 'join' marked as a rejoin: peers that pruned it see it again, and every peer
-  // answers with a 'welcome' that carries the patches it missed while hidden. A
-  // component rendered fresh while the store holds its session (an evicted
-  // route) sends its first join as a rejoin too. A session ended while hidden
-  // leaves liveSessionId null, and nothing opens.
+  // answers with a 'welcome' that carries the patches it missed while hidden.
+  // Peers that left while it was hidden do not answer, and are dropped once the
+  // welcomes are in. A component rendered fresh while the store holds its
+  // session (an evicted route) sends its first join as a rejoin too. A session
+  // ended while hidden leaves liveSessionId null, and nothing opens.
 
   useEffect(() => {
     if (!liveSessionId) return;
@@ -734,6 +749,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
     // Announce our presence; the host answers a join with 'welcome', and every
     // peer answers a rejoin (the same attachment opened again after a hide, or
     // first opened by a mount that found the session in the store).
+    const setupAt = Date.now();
     const rejoin = openedAttachmentRef.current === attachment;
     openedAttachmentRef.current = attachment;
     const joinMsg: CollabMessage = {
@@ -754,7 +770,17 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
       PRUNE_INTERVAL_MS,
     );
 
-    return teardown;
+    // A peer that left while this page was hidden sent a 'leave' that no
+    // channel heard; every live peer answers the rejoin with a welcome, so a
+    // peer still silent after REJOIN_SETTLE_MS has gone.
+    const rejoinPrune = rejoin
+      ? setTimeout(() => actions.pruneStale(Date.now() - setupAt + 1), REJOIN_SETTLE_MS)
+      : undefined;
+
+    return () => {
+      clearTimeout(rejoinPrune);
+      teardown();
+    };
   }, [
     liveSessionId,
     attachment,
