@@ -188,7 +188,8 @@ test.describe('the Line on home (spec 6.3)', () => {
     page.on('request', (request) => {
       if (new URL(request.url()).pathname.startsWith('/api/')) serverCalls.push(request.url());
     });
-    // GraphQL is the same-origin /api/graphql (lib/graphql/client.ts:114): one rule covers both.
+    // GraphQL is the same-origin /api/graphql (lib/graphql/client.ts, the HttpLink
+    // uri): one rule covers both.
     await page.route('**/api/**', (route) => route.abort());
     await typeLine(page, 'x^3 - 3x^2 + 2x');
     await expect(view(page, 'roots')).toHaveAttribute('data-verdict', 'proved');
@@ -285,11 +286,13 @@ test.describe('the Line on home (spec 6.3)', () => {
         return gpu !== undefined && (await gpu.requestAdapter()) !== null;
       });
       test.skip(!hasAdapter, 'this chromium exposes no WebGPU adapter, so R10 cannot be observed');
-      // The renderer draws into the last canvas (a spent one keeps its place before it, Plot2D.tsx:277-287).
+      // The renderer draws into the last canvas (a spent one keeps its place before it,
+      // Plot2D.tsx, createFallbackCanvas).
       const canvas = view(page, 'graph').locator('canvas').last();
       await expect(canvas).toBeVisible(RUN_TIMEOUT);
       // Visible on the mount frame; the renderer initializes asynchronously before its first draw
-      // (Plot2D.tsx:297-318), so the screenshot is polled until it holds ink or the timeout ends.
+      // (Plot2D.tsx,
+      // initRenderer), so the screenshot is polled until it holds ink or the timeout ends.
       // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank canvas,
       // and turns transitions off: without reduced motion a transition on `visibility` keeps painting.
       await expect
@@ -307,9 +310,11 @@ test.describe('the Line on home (spec 6.3)', () => {
     page,
   }) => {
     await openHome(page);
-    // The prompt shows on the browser's beforeinstallprompt (install-pwa.tsx:86-94); a fresh
+    // The prompt shows on the browser's beforeinstallprompt (install-pwa.tsx, the
+    // beforeinstallprompt effect); a fresh
     // context has no recent dismissal. InstallPWA is a client-only dynamic import
-    // (_components/home-calculator.tsx:28-31), so the event is sent again until its listener has mounted.
+    // (_components/home-calculator.tsx,
+    // InstallPWA), so the event is sent again until its listener has mounted.
     const panel = page.locator('aside[aria-labelledby="install-pwa-title"] > div').first();
     await expect(async () => {
       await page.evaluate(() =>

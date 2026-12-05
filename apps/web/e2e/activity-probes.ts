@@ -4,7 +4,7 @@
  */
 import { expect, type Page } from '@playwright/test';
 
-/** `networkidle`, then one second, so effects that run after hydration have run (zz-spike5.spec.ts:106-109). */
+/** `networkidle`, then one second, so effects that run after hydration have run. */
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1_000);
@@ -88,7 +88,8 @@ export async function windowMarker(page: Page): Promise<unknown> {
 
 /** Opens the language menu (retrying the click until the item shows) and picks `to`; waits for `url`, then settles. */
 export async function pickLocale(page: Page, from: string, to: string, url: RegExp): Promise<void> {
-  // The switch's accessible name is `Language: ` and the locale's name (navigation.tsx:129).
+  // The switch's accessible name is `Language: ` and the locale's name (navigation.tsx,
+  // LanguageSwitcher's aria-label).
   const trigger = page.getByRole('button', { name: `Language: ${from}`, exact: true });
   const item = page.getByRole('menuitem', { name: to, exact: true });
   // The menu opens only after hydration, so the first click can land on inert markup.
@@ -191,7 +192,7 @@ export async function framesInOneSecond(page: Page): Promise<number> {
   return (await count()) - before;
 }
 
-/** Every id value that more than one element of the document carries, with its count (zz-spike5.spec.ts:45-51, no limit). */
+/** Every id value that more than one element of the document carries, with its count (no limit). */
 export async function duplicateIds(page: Page): Promise<Array<[string, number]>> {
   return page.evaluate(() => {
     const counts = new Map<string, number>();

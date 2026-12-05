@@ -153,11 +153,11 @@ async function stixFace(page: Page): Promise<{ family: string; url: string } | n
 }
 
 test.describe('the Line performance gate (spec 6.3, P8)', () => {
-  // One worker, in order: the gate never measures beside the benchmark's page (fullyParallel,
-  // playwright.config.ts:48), and it measures only in a one-worker run, so no other spec file
-  // runs beside it (the nightly runs every spec with CI's two workers and skips the gate). A
-  // retried gate could pass on a lucky second run (CI sets retries: 2, :50). Each case types
-  // about 200 characters and waits 20 runs: 120 s, not 30 s.
+  // One worker, in order: the gate never measures beside the benchmark's page (playwright.config.ts
+  // sets fullyParallel), and it measures only in a one-worker run, so no other spec file runs
+  // beside it (the nightly runs every spec with CI's two workers and skips the gate). A retried
+  // gate could pass on a lucky second run (CI sets retries: 2 in playwright.config.ts). Each case
+  // types about 200 characters and waits 20 runs: 120 s, not 30 s.
   test.describe.configure({ mode: 'default', retries: 0, timeout: 120_000 });
 
   test('PF: p75 keystroke to first view is at most 150 ms over the 20 inputs', async ({

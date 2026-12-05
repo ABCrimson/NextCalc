@@ -82,10 +82,11 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
 });
 
 test.describe('hidden route: /en/graphs-full (A2 batch 1)', () => {
-  // Both keys exist only while the graphs-full context menu is open (graphs-full/page.tsx:744-759),
-  // and this test does not open it: they read 0 on both pages, and stay listed so that a listener
-  // the page adds outside the menu later is caught. The particle loop (cancelled at page.tsx:1085)
-  // is what this block tells apart.
+  // Both keys exist only while the graphs-full context menu is open (graphs-full/page.tsx,
+  // ContextMenu's mousedown and keydown effect), and this test does not open it: they read 0 on
+  // both pages, and stay listed so that a listener the page adds outside the menu later is
+  // caught. The particle loop (cancelled in graphs-full/page.tsx, the effect that sets
+  // particleRafRef) is what this block tells apart.
   const KEYS = ['document:mousedown', 'document:keydown'] as const;
 
   test('leaving /en/graphs-full releases its window and document listeners and its animation frames', async ({
@@ -125,7 +126,7 @@ test.describe('hidden route: /en/graphs-full (A2 batch 1)', () => {
 
 test.describe('hidden route: /en/algorithms/dijkstra (A2 batch 2)', () => {
   // DijkstraVisualizer renders UnifiedGraphRenderer, whose effect adds a document visibilitychange listener
-  // (UnifiedGraphRenderer.tsx:887) and removes it on hide (:901).
+  // (UnifiedGraphRenderer.tsx, the "Pause while the page is hidden" effect) and removes it on hide.
   const KEYS = ['document:visibilitychange'] as const;
 
   test('leaving /en/algorithms/dijkstra releases its window and document listeners and its animation frames', async ({
@@ -161,8 +162,9 @@ test.describe('hidden route: /en/algorithms/dijkstra (A2 batch 2)', () => {
 });
 
 test.describe('hidden route: /en/plot (A2 batch 3)', () => {
-  // The plot page passes enableAnnotations to Plot2D (plot/page.tsx:970, :1320), so its window keydown listener
-  // (Plot2D.tsx:515) is live at rest and must leave with the page (:516). Frames are counted on /en/solver, which
+  // The plot page passes enableAnnotations to Plot2D (plot/page.tsx, both enableAnnotations={true}
+  // props), so its window keydown listener (Plot2D.tsx, the handleGlobalKeyDown effect) is live at
+  // rest and must leave with the page. Frames are counted on /en/solver, which
   // does not animate (the reference's precondition), so a frame counted there comes from the hidden page.
   const KEYS = ['window:keydown'] as const;
 
@@ -199,9 +201,10 @@ test.describe('hidden route: /en/plot (A2 batch 3)', () => {
 });
 
 test.describe('hidden route: /en (A2 batch 4)', () => {
-  // Home carries the Line's document keydown capture listener (line.tsx:129) and the install prompt's two window
+  // Home carries the Line's document keydown capture listener (line.tsx, the onDocumentKeyDown
+  // effect) and the install prompt's two window
   // listeners (InstallPWA, rendered by HomeInstallPrompt,
-  // app/[locale]/_components/home-calculator.tsx:39-40). The frame's own document keydown listeners (the
+  // app/[locale]/_components/home-calculator.tsx). The frame's own document keydown listeners (the
   // command palette, the theme toggle) are on the reference page too, which is why the block compares against
   // /en/solver rather than against 0.
   const KEYS = ['document:keydown', 'window:beforeinstallprompt', 'window:appinstalled'] as const;
@@ -246,8 +249,9 @@ test.describe('hidden route: /en (A2 batch 4)', () => {
     const problems = collectPageProblems(page);
 
     // React hides an Activity subtree with display: none, so a leaked handler's field.focus() on the hidden
-    // textarea does nothing; its observable act is event.preventDefault() (line.tsx:118). The probe blurs the
-    // focused element, so the Line's editable-target guard (line.tsx:116) does not apply, then records in a
+    // textarea does nothing; its observable act is event.preventDefault() (line.tsx,
+    // onDocumentKeyDown's Slash branch). The probe blurs the focused element, so the Line's
+    // editable-target guard (line.tsx, isEditableTarget) does not apply, then records in a
     // bubble-phase window listener, which runs after every document capture listener, whether the slash was
     // prevented.
     const installSlashProbe = (target: Page) =>
@@ -271,7 +275,7 @@ test.describe('hidden route: /en (A2 batch 4)', () => {
     expect(reference, 'no handler on /en/solver prevents the slash (E6)').toBe(false);
 
     await page.goto('/en');
-    // LINE_INPUT_ID (components/line/line-input.tsx:31) is 'line-input'.
+    // LINE_INPUT_ID (components/line/line-input.tsx) is 'line-input'.
     await expect(page.locator('#line-input')).toBeVisible();
     await settle(page);
     await (await toolsMenuItem(page, en.nav.solver)).click();
@@ -347,7 +351,10 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await settle(page);
   }
 
-  /** Inserts a math cell after the first cell, as e2e/worksheet.spec.ts:9-14 does (the controls are the component's own copy). */
+  /**
+   * Inserts a math cell after the first cell, as addMathCellAfterFirst in e2e/worksheet.spec.ts
+   * does (the controls are the component's own copy).
+   */
   async function addMathCellAfterFirst(page: Page): Promise<void> {
     const toolbar = page.getByRole('toolbar', { name: 'Add cell after cell 1', exact: true });
     // The editor is loaded with ssr: false, so its controls arrive after hydration.
@@ -371,7 +378,8 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await page.goto('/en/learn/calculus');
     await settle(page);
     const main = page.locator('#main-content');
-    // The button's name is the component's own copy (knowledge-explorer.tsx:301); signed out the
+    // The button's name is the component's own copy (knowledge-explorer.tsx, the
+    // bookmark button's aria-label); signed out the
     // action answers with an error.
     await main.getByRole('button', { name: 'Add bookmark', exact: true }).first().click();
     await expect(main.getByRole('alert')).toBeVisible();
@@ -392,7 +400,8 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await page.goto('/en/worksheet');
     await settle(page);
     await addMathCellAfterFirst(page);
-    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx:60, lib/actions/worksheet.ts:64).
+    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx, its
+    // code map; lib/actions/worksheet.ts, the sign-in check).
     const saveError = page
       .getByRole('alert')
       .filter({ hasText: message('worksheet.autosave.signIn') });
@@ -442,7 +451,8 @@ test.describe('state on return (spec 6.6 A4)', () => {
       .getByRole('link', { name: navLabel(en.nav.worksheet) })
       .click();
     await page.waitForURL(/[/]en[/]worksheet$/);
-    // The button's name is the component's own copy (collab-bar.tsx:243-247, signed out: no session).
+    // The button's name is the component's own copy (collab-bar.tsx, the share button's
+    // label, signed out: no session).
     const share = page.getByRole('button', {
       name: 'Open share and collaborate panel',
       exact: true,
@@ -452,7 +462,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await share.click();
     const dialog = page.getByRole('dialog', {
       // The title names the dialog: Radix sets aria-labelledby to the DialogTitle (react-dialog dist/index.mjs:287),
-      // which wins over the content's aria-label (share-dialog.tsx:468).
+      // which wins over the content's aria-label (share-dialog.tsx, the dialog content).
       name: 'Share & Collaborate',
       exact: true,
     });
@@ -481,7 +491,8 @@ test.describe('kept on return (F2)', () => {
     const line = page.getByTestId('line');
     await expect(line).toHaveAttribute('data-line-status', 'settled', { timeout: 20_000 });
     await page.locator('#line-input').fill('2+2');
-    // The first input event ends the example run (e2e/line.spec.ts:32-36), so this `settled` is the new run's.
+    // The first input event ends the example run (e2e/line.spec.ts, typeLine), so this `settled` is
+    // the new run's.
     await expect(line).toHaveAttribute('data-example', 'false');
     await expect(line).toHaveAttribute('data-line-status', 'settled', { timeout: 20_000 });
     const value = page
@@ -502,7 +513,8 @@ test.describe('kept on return (F2)', () => {
     const problems = collectPageProblems(page);
     await page.goto('/en/plot');
     await settle(page);
-    // The tick-label layer names the visible ranges (e2e/visual/foundation.spec.ts:731-733).
+    // The tick-label layer names the visible ranges (e2e/visual/foundation.spec.ts, the tick-label
+    // summary locator).
     const summary = page.locator('#main-content [role="img"]:has([data-tick-axis])').visible();
     await expect(summary).toHaveAttribute('aria-label', /y from/);
     const before = await summary.getAttribute('aria-label');
