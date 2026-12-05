@@ -37,7 +37,7 @@ TypeScript 7.2.0-dev.20261204.2 (catalog); react and react-dom 19.3.0-canary-1b7
 and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.6.0-canary.3; next-intl 4.16.3 (it links
 use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.23.0; @serwist/next 10.0.0-preview.14; nosecone and
 @nosecone/next 1.17.0; @apollo/client 4.4.0-alpha.1; @apollo/client-integration-nextjs 0.14.5;
-@playwright/test 1.66.0-alpha-2026-12-04; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core
+@playwright/test 1.66.0-alpha-2026-12-05; @axe-core/playwright 4.14.2-ff3a772.0.sha-ff3a772; axe-core
 4.14.1-canary.2bd3ec7 (catalog, with the two overrides); @testing-library/react 16.3.3; @testing-library/user-event
 14.6.14. The plan adds no dependency and removes none.
 
@@ -395,7 +395,7 @@ Every API a task uses is checked in the installed package, with file and line in
 `apps/web/node_modules/next/dist/docs/` (the API authority, `apps/web/AGENTS.md`) and `dist/server`, `dist/build`;
 next-intl in `apps/web/node_modules/next-intl/dist/`; use-intl in
 `node_modules/.pnpm/use-intl@4.15.1_@types+reac_a8a20783dae2c044cae20bbe9c85af19/node_modules/use-intl/dist/`;
-Playwright in `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts`; React
+Playwright in `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-05/node_modules/playwright/types/test.d.ts`; React
 in `apps/web/node_modules/react` and `@types/react`; TypeScript 7 in `apps/web/node_modules/typescript/dist/api/`
 and `dist/ast/`. Never memory. The spike patches (`cc/spike.patch`, `spike3a.patch`, `spike3b.patch`,
 `spike4.patch`, `spike5.patch`; `spike5.patch` is the superset, 19 files) are reference text: a task re-derives
@@ -1679,7 +1679,7 @@ and no task edits them. Task 1's Step 2 corrects the other two, from the diffs i
 240), before anything is measured:
 
 - `e2e-run.sh`: the summary reads every test of every project by its own `status` (the JSON reporter merges a
-  spec's projects into one entry: its `ok` is false when any project's test failed (`toSpec.ok &&= spec.ok;`, `playwright/lib/runner/index.js:4493` on alpha-2026-12-04) but names no project and does not count a flaky test, and `tests[0]` is the first project's), lists each unexpected or flaky test with
+  spec's projects into one entry: its `ok` is false when any project's test failed (`toSpec.ok &&= spec.ok;`, `playwright/lib/runner/index.js:4493` on alpha-2026-12-05) but names no project and does not count a flaky test, and `tests[0]` is the first project's), lists each unexpected or flaky test with
   its project name, and the script exits nonzero unless both project runs exited 0 and no report holds an
   unexpected or flaky test or a top-level error. Every whole-suite and one-spec run prints its exit after it:
   `; echo "e2e-run exit $?"` after a plain run, `; echo "e2e-run exit ${PIPESTATUS[0]}"` after a run piped to
@@ -3109,9 +3109,9 @@ followed by `LOCALE_NAMES[locale]`);
 client navigations go through the Tools menu with `toolsMenuItem(page, en.nav.<route>)` (`nav-locators.ts:21-24`),
 which `cc/spike5-new-files/apps/web/e2e/zz-spike5.spec.ts:140` and `:146` drove successfully; app modules are
 imported the way `e2e/smoke.spec.ts:2-4` imports them (`@/...` or a relative path). Each spec file opens with a doc
-comment that names the spec rows it realises. Playwright API used (`@playwright/test` 1.66.0-alpha-2026-12-04,
-`apps/web/package.json:74`; the playwright-core `types.d.ts` and playwright `test.d.ts` lines below are those of alpha-2026-12-04, re-derived by content on 2026-12-04 (first read in alpha-2026-11-19 and alpha-2026-11-20; the header's Moved-since list records alpha-2026-12-01)): `Locator.visible()` for visible-only matching
-(`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:17427`;
+comment that names the spec rows it realises. Playwright API used (`@playwright/test` 1.66.0-alpha-2026-12-05,
+`apps/web/package.json:74`; the playwright-core `types.d.ts` and playwright `test.d.ts` lines below are those of alpha-2026-12-05, re-derived by content on 2026-12-05 (first read in alpha-2026-11-19 and alpha-2026-11-20; the header's Moved-since list records alpha-2026-12-01)): `Locator.visible()` for visible-only matching
+(`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-05/node_modules/playwright-core/types/types.d.ts:17427`;
 the `visible` option of `Locator.filter` at `:15705-15710` reads "Prefer the locator.visible() shortcut when matching
 only visible elements", so no spec of this plan writes `filter({ visible: true })`), `page.addInitScript`, `page.goto` returning the main document's `Response`,
 `await response.headerValue('content-security-policy')` (`Response.headerValue(name: string): Promise<null|string>`,
@@ -3122,7 +3122,7 @@ and 5 used it on this server), and a `networkidle` timeout on any path is a stop
 at `a363840`, `:109` after Task 1, `timeout: 120_000`, is the web server's, not the tests'; Task 1's `globalTimeout`
 at `:58` bounds the whole run, 15 minutes locally and 45 under CI, rulings 229 and 240), so Task 18 sets `test.describe.configure({ timeout: 90_000 })`
 at the top level of `e2e/activity.spec.ts`, below the imports (installed `playwright/types/test.d.ts:4512` in
-alpha-2026-12-04, "Configures the enclosing scope. Can be executed either on the top level or inside a describe", and
+alpha-2026-12-05, "Configures the enclosing scope. Can be executed either on the top level or inside a describe", and
 `:4555-4556`, "Each test in the file will be retried twice and have a timeout of 20 seconds"; the signature at
 `:4589`; `:4500`, `:4543-4544` and `:4577` in alpha-2026-11-19), and every
 test of the file, the blocks Tasks 21 to 26 append among them, gets 90 s. A block that needs longer states its own:
@@ -3683,7 +3683,7 @@ Spec 7's "Request-time line" row and item 4: the CI smoke job, the Line job and 
 `Next.js encountered` or `unstable value` line. Under `CI` the Playwright `webServer` runs `pnpm start --port 3005`
 (`apps/web/playwright.config.ts:100` at `a363840`, `:106` after Task 1's six `globalTimeout` lines) and pipes its
 stderr by default (`stderr` defaults to `"pipe"`,
-`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts:11673-11676`,
+`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-05/node_modules/playwright/types/test.d.ts:11673-11676`,
 `:11636-11639` in alpha-2026-11-19; the
 `webServer` block, `playwright.config.ts:99-104` at `a363840` and `:105-110` after Task 1, sets none, and no task
 sets it), so Next's `console.error` lines reach the step's
@@ -3707,7 +3707,7 @@ option the CI check cannot see a missing `io()`; it stays because it costs nothi
 option goes (K9), the header comment says so, and each milestone walk's default-form run (section B, Gates) reads
 the same two patterns on a build without the option. Playwright treats each argument
 as a regular expression matched against the absolute test file paths
-(`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/lib/program.js:62-63`, the file
+(`node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-05/node_modules/playwright/lib/program.js:62-63`, the file
 the same as in alpha-2026-11-19), the form
 the existing step uses for one file (`ci.yml:185`); no other file under `apps/web/e2e` matches the three paths, so
 they select exactly the three files. The two files add 114 chromium cases to the smoke job (E6: 110 and 4);
@@ -4184,7 +4184,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   `RUN:cc/i-count.mjs:13-15` (the regular expressions that `route-table.mjs` copies: three at those lines, the
   top-level row, the group header and the child row); `RUN:cc/spike4-curl.sh:5` (the eleven URLs of R53 and their
   order); `RUN:cc/spike4-start.sh:10-12` (the background start and the Windows id, read again until it names the
-  development server); `@playwright/test` 1.66.0-alpha-2026-12-04 (`apps/web/package.json:74`; every line below is the line of alpha-2026-12-04, re-derived by content on 2026-12-04; each
+  development server); `@playwright/test` 1.66.0-alpha-2026-12-05 (`apps/web/package.json:74`; every line below is the line of alpha-2026-12-05, re-derived by content on 2026-12-05; each
   was read in alpha-2026-11-19 and holds in alpha-2026-11-20 except `lib/runner/index.js:6496`, now `:6500`), resolved by
   `dev-page-check.mjs` through `createRequire` (`chromium`, `browser.newPage`, the `console` and `pageerror` events,
   `goto` with `waitUntil: "networkidle"`: `playwright-core/types/types.d.ts:22793`, `:11316-11327`, `:1007`, `:1118`,
@@ -4998,7 +4998,7 @@ with no diagnostics, and the worker reports both lines as information. Biome 2.6
   replaced; `shell: bash` on every Playwright step that pipes through `tee`, ruling 179; the smoke step that runs
   `e2e/smoke.spec.ts`, `e2e/csp.spec.ts` and `e2e/request-time.spec.ts`, ruling 190); Playwright's file arguments
   as regular expressions over the absolute test file paths (E8;
-  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/lib/program.js:62-63`, the same
+  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-05/node_modules/playwright/lib/program.js:62-63`, the same
   file as in alpha-2026-11-19); the
   Playwright `webServer` default `stderr: "pipe"` (E8; `playwright.config.ts:105-110` after Task 1, `:99-104` at `a363840`, sets none and stays so).
 - **Produces:** the smoke step `Run the smoke, CSP and request-time specs`, which runs the three files (ruling 190:
@@ -5362,7 +5362,7 @@ Tasks 16 to 31 give paths relative to the repository root.
   order and the two CSP names, defines the private `frameAfterLoad` and `switchRound`, and holds the block
   `language switch is a document navigation (spec 6.4, R55, R56)`, with `test.describe.configure({ timeout: 90_000 })`
   at the file's top level, which every block inherits (installed `playwright/types/test.d.ts:4512`, `:4555-4556` and
-  `:4589` in alpha-2026-12-04; ruling
+  `:4589` in alpha-2026-12-05; ruling
   218; Tasks 21 to 25 each add one block, Task 26 two). Task 19's
   `no-request-locale` rule then finds 0 hits and `no-locale-router-call` finds only the allowlisted forum redirect.
 - **Realises:** spec 6.4 whole (the restructure, its consequences, the language switch, its cost); spec 7 rows
@@ -6483,8 +6483,8 @@ Tasks 16 to 31 give paths relative to the repository root.
   in their order); `.claude/run/2026-11-16/cc/spike4-start.sh:10-12` (the background start, `P=$!`,
   `W=$(cat /proc/$P/winpid)`; read at once, that id can still name the forked `bash.exe`, so `dev-check.sh` reads it
   again until it names the development server); for the two repair commits and the kit's correction, the
-  installed Playwright that `apps/web/package.json:74` declares, `@playwright/test` 1.66.0-alpha-2026-12-04 (every
-  Playwright line cited in this list is the line of alpha-2026-12-04, re-derived by content on 2026-12-04; first read in alpha-2026-11-19, each held at the same line in alpha-2026-11-20,
+  installed Playwright that `apps/web/package.json:74` declares, `@playwright/test` 1.66.0-alpha-2026-12-05 (every
+  Playwright line cited in this list is the line of alpha-2026-12-05, re-derived by content on 2026-12-05; first read in alpha-2026-11-19, each held at the same line in alpha-2026-11-20,
   except `lib/runner/index.js:6496`, now `:6500` with the same text; compared on 2026-11-20):
   `playwright-core/types/types.d.ts:21098` (`clock.pauseAt`) and `:21103` (`clock.resume`),
   `playwright/types/test.d.ts:1499-1516` (`globalTimeout`, "Zero timeout (default) disables this behavior"),
@@ -8621,9 +8621,9 @@ git status --short
   - `e2e/csp.spec.ts`: 110 chromium cases, the CSP gate of every later whole-suite run and of Tasks 12, 15, 18, 20,
     27, 30 and 31 (item 3); from Task 14 on CI's smoke job runs it too (ruling 190, E8).
 
-API truth (section B), read in the installed `@playwright/test` (`apps/web/package.json:74`; the lines of 1.66.0-alpha-2026-12-04, re-derived by content on 2026-12-04; first read in 1.66.0-alpha-2026-11-19
+API truth (section B), read in the installed `@playwright/test` (`apps/web/package.json:74`; the lines of 1.66.0-alpha-2026-12-05, re-derived by content on 2026-12-05; first read in 1.66.0-alpha-2026-11-19
 on 2026-11-19, every line below the same in 1.66.0-alpha-2026-11-20 on 2026-11-20), in
-`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts`:
+`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-05/node_modules/playwright-core/types/types.d.ts`:
 `Page.addInitScript<Arg>(script: PageFunction<Arg, any> | { path?: string, content?: string }, arg?: Arg, ...): Promise<Disposable>`
 (`:327`, inside `interface Page` at `:84`); `Page.evaluate<R, Arg>(pageFunction, arg, ...): Promise<R>` (`:137`);
 `Page.goto(url, ...)` returns `Promise<null|Response>` (`:3543-3581`); `Page.waitForLoadState(state?:
@@ -9695,8 +9695,8 @@ git log --oneline -3
   CI's smoke job runs it too (ruling 190, E8). No exported symbol.
 
 API truth (section B): `Page.goto` returns `Promise<null|Response>` and `Response.status(): number`, in
-`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:3543-3581`
-and `:23278` (the installed `@playwright/test` 1.66.0-alpha-2026-12-04, `apps/web/package.json:74`; `:3543-3581`
+`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-05/node_modules/playwright-core/types/types.d.ts:3543-3581`
+and `:23278` (the installed `@playwright/test` 1.66.0-alpha-2026-12-05, `apps/web/package.json:74`; `:3543-3581`
 are the lines of alpha-2026-11-20 and 11-19 too, and `:23278` is their `:23211`).
 
 - [ ] **Step 1: Write the spec (no red at the base).**
@@ -11457,8 +11457,8 @@ Co-Authored-By: <the executing model's trailer, as this session's attribution re
   allowlist shape of ruling 194); `sourceFiles(dirs, extensions)` and `lineOf(text, index)` from
   `apps/web/test/design/scan.ts:19-43` and `:98-102` (tree; `sourceFiles` walks every directory under the given ones,
   skips `node_modules`, `.next`, `playwright-report` and `test-results`, and returns `{ rel, text }` with `rel`
-  web-root-relative and POSIX, sorted); Playwright 1.66.0-alpha-2026-12-04 `Locator.visible()`
-  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:17427`
+  web-root-relative and POSIX, sorted); Playwright 1.66.0-alpha-2026-12-05 `Locator.visible()`
+  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-05/node_modules/playwright-core/types/types.d.ts:17427`
   `visible(): Locator;`; the installed docs prefer it to `filter({ visible: true })`, `:15705-15710`: "Prefer the
   [locator.visible()] shortcut when matching only visible elements"); `String.prototype.matchAll` typed
   `matchAll(regexp: RegExp): RegExpStringIterator<RegExpExecArray>` with `index: number`
@@ -14198,11 +14198,11 @@ and `?? apps/web/test/contracts/forbidden-patterns.ts` (any other line is a stop
     Playwright step that pipes through `tee`) and ruling 190 (the smoke step also runs `e2e/csp.spec.ts` and
     `e2e/request-time.spec.ts`, and the smoke job's header comment says so).
   - Playwright's file arguments are regular expressions matched against the absolute test file paths: installed
-    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/lib/program.js:62-63`, "Pass
+    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-05/node_modules/playwright/lib/program.js:62-63`, "Pass
     arguments to filter test files. Each argument is treated as a regular expression. Matching is performed against
     the absolute file paths."
   - The `webServer` `stderr` option defaults to `"pipe"`: installed
-    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts:11673-11676`
+    `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-05/node_modules/playwright/types/test.d.ts:11673-11676`
     (`:11636-11639` in alpha-2026-11-19),
     "Whether to pipe the stderr of the command to the process stderr or ignore it. Defaults to `"pipe"`."
     `apps/web/playwright.config.ts:105-110` (`webServer: {`, ``command: isCI ? `pnpm start --port ${PORT}` : 'pnpm dev',``,
@@ -17401,7 +17401,7 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
   (`toEqual` treats an `undefined` property as absent). `test.describe.configure({ timeout })` at the top level
   configures the whole file (`configure: (options: { mode?: ..., retries?: number, timeout?: number, lock?:
   string | string[] }) => void;` at
-  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-04/node_modules/playwright/types/test.d.ts:4589`; its doc at
+  `node_modules/.pnpm/playwright@1.66.0-alpha-2026-12-05/node_modules/playwright/types/test.d.ts:4589`; its doc at
   `:4512`, "Can be executed either on the top level or inside a describe", and `:4555-4556` (`:4577`, `:4500` and `:4543-4544` in alpha-2026-11-19), "Each test in the file
   will be retried twice and have a timeout of 20 seconds"); the project sets no per-test timeout of its own
   (after Task 1, `apps/web/playwright.config.ts:58` is `globalTimeout`, which bounds the whole run, and `:109` is the
@@ -19406,7 +19406,7 @@ bash .claude/run/2026-11-16/bin/server-log-check.sh cc-t21-red
   before it passing, with `Expected: < 5` and a received value of about 60 (the hidden page's particle loop keeps
   requesting frames at the display rate; lane W3b read `Received: 61` at this assertion when it was written
   `toBe(0)`; the matcher's message, `Expected: < 5` over `Received:` and the value, is
-  `lib/matchers/expect.js:11497-11507` of the installed `playwright` 1.66.0-alpha-2026-12-04 (the same lines in alpha-2026-12-01,
+  `lib/matchers/expect.js:11497-11507` of the installed `playwright` 1.66.0-alpha-2026-12-05 (the same lines in alpha-2026-12-05, alpha-2026-12-01,
   alpha-2026-11-20 and alpha-2026-11-19), the package
   `@playwright/test` of that version runs). Restore the line with the reverse Edit, then:
 
@@ -23089,7 +23089,7 @@ test.describe('kept on return (F2)', () => {
 ```
 
   `Locator.visible()` is the installed visible-only matcher
-  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-04/node_modules/playwright-core/types/types.d.ts:17427`):
+  (`node_modules/.pnpm/playwright-core@1.66.0-alpha-2026-12-05/node_modules/playwright-core/types/types.d.ts:17427`):
   a hidden route keeps its DOM, so a CSS locator scoped to `#main-content` could otherwise match its elements.
 
 Run: `pnpm.exe exec biome check --write apps/web/e2e/activity.spec.ts`
