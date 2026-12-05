@@ -3,8 +3,8 @@
  *
  * Replaces the deprecated `sentry.client.config.ts`, which emits a deprecation
  * warning and — critically — no longer runs under Turbopack (the bundler of our
- * `dev` script, `next dev`, since Turbopack is Next 16's default). Next.js loads this module once on the client
- * before the app boots.
+ * `dev` script, `next dev`, since Turbopack is Next 16's default). Next.js loads
+ * this module once on the client before the app boots.
  *
  * @sentry/nextjs stays code-split out of DSN-less builds: it is dynamically
  * imported only when NEXT_PUBLIC_SENTRY_DSN is set.
