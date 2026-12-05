@@ -495,7 +495,9 @@ export default function PlotsExamplesPage() {
   const plotTheme = usePlotTheme();
   const [activeTab, setActiveTab] = useState('2d-cartesian');
 
-  // Renderers for PNG export, set by Plot2D's onRendererReady callback.
+  // Renderers for PNG export, set by Plot2D's onRendererReady callback: null
+  // until a renderer is ready and again once a hide disposed it, which keeps
+  // PlotExportToolbar's PNG export disabled until the renderer built on show.
   const [cartesianRenderer, setCartesianRenderer] = useState<IRenderer | null>(null);
   const [polarRenderer, setPolarRenderer] = useState<IRenderer | null>(null);
   const [parametricRenderer, setParametricRenderer] = useState<IRenderer | null>(null);

@@ -153,4 +153,79 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
     expect(second.render).toHaveBeenCalled();
     expect(initializing()).toBeNull();
   });
+
+  it('tells the parent the renderer is gone on a hide, then hands it the one built on show', async () => {
+    const create = vi.mocked(createAndInitBest2DRenderer);
+    const onRendererReady = vi.fn<(renderer: IRenderer | null) => void>();
+    const plot = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Plot2D config={config} width={800} height={600} onRendererReady={onRendererReady} />
+      </Activity>
+    );
+    const { rerender } = render(plot('visible'));
+    await waitFor(() => expect(onRendererReady).toHaveBeenCalledTimes(1));
+    const first = await builtRenderer(0);
+    expect(onRendererReady).toHaveBeenLastCalledWith(first);
+
+    // The renderer built on show initializes over more than one frame, as WebGPU does.
+    let resolveInit = () => {};
+    const initialized = new Promise<void>((resolve) => {
+      resolveInit = resolve;
+    });
+    create.mockImplementationOnce(async (canvas) => {
+      await initialized;
+      return fakeRenderer(canvas);
+    });
+
+    act(() => {
+      rerender(plot('hidden'));
+    });
+    expect(first.dispose).toHaveBeenCalled();
+    // The export controls see no renderer while the disposed one is gone.
+    expect(onRendererReady).toHaveBeenLastCalledWith(null);
+    act(() => {
+      rerender(plot('visible'));
+    });
+    expect(onRendererReady).toHaveBeenLastCalledWith(null);
+    await act(async () => {
+      resolveInit();
+    });
+
+    const second = await builtRenderer(1);
+    expect(second).not.toBe(first);
+    expect(onRendererReady).toHaveBeenLastCalledWith(second);
+  });
+
+  it('binds the annotation click to the fallback canvas a renderer built on show draws into', async () => {
+    const create = vi.mocked(createAndInitBest2DRenderer);
+    const canvasListeners = trackListeners(HTMLCanvasElement.prototype);
+    const plot = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Plot2D config={config} width={800} height={600} enableAnnotations />
+      </Activity>
+    );
+    const { rerender, container } = render(plot('visible'));
+    await waitFor(() => expect(canvasListeners.count('click')).toBe(1));
+
+    // On show a backend spends the element, and the renderer draws into the fallback clone Plot2D inserts.
+    create.mockImplementationOnce(async (canvas, options) => {
+      const createFallbackCanvas = options?.createFallbackCanvas;
+      if (createFallbackCanvas === undefined)
+        throw new Error('Plot2D passed no createFallbackCanvas');
+      return fakeRenderer(createFallbackCanvas(canvas));
+    });
+    act(() => {
+      rerender(plot('hidden'));
+    });
+    act(() => {
+      rerender(plot('visible'));
+    });
+    await act(async () => {});
+
+    const element = container.querySelector('canvas');
+    expect(element).not.toBeNull();
+    expect(container.querySelectorAll('canvas')).toHaveLength(2);
+    expect(canvasListeners.count('click', (target) => target !== element)).toBe(1);
+    expect(canvasListeners.count('click', (target) => target === element)).toBe(0);
+  });
 });

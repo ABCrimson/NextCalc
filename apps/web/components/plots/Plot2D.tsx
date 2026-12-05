@@ -88,10 +88,13 @@ export interface Plot2DProps {
   enableInteractions?: boolean;
   onViewportChange?: (viewport: { xMin: number; xMax: number; yMin: number; yMax: number }) => void;
   /**
-   * Called once the renderer has initialized, with the renderer instance.
-   * PNG export goes through it (`IRenderer.drawFrameInto`), never the canvas.
+   * Called with the renderer instance once it has initialized, and with null
+   * when the cleanup (an unmount or an Activity hide) disposes it, so the
+   * parent never holds a disposed renderer; the renderer built on show arrives
+   * through a later call. PNG export goes through it
+   * (`IRenderer.drawFrameInto`), never the canvas.
    */
-  onRendererReady?: (renderer: IRenderer) => void;
+  onRendererReady?: (renderer: IRenderer | null) => void;
   /** When true, renders the annotation toolbar and overlay. Defaults to false. */
   enableAnnotations?: boolean;
   /**
@@ -127,9 +130,9 @@ export function Plot2D({
   const rendererRef = useRef<IRenderer | null>(null);
   const controllerRef = useRef<Plot2DController | null>(null);
 
-  // Effect Event: the initialization effect calls the latest callback
-  // without needing to re-run when the callback identity changes.
-  const emitRendererReady = useEffectEvent((renderer: IRenderer) => {
+  // Effect Event: the initialization effect and its cleanup call the latest
+  // callback without needing to re-run when the callback identity changes.
+  const emitRendererReady = useEffectEvent((renderer: IRenderer | null) => {
     onRendererReady?.(renderer);
   });
 
@@ -260,7 +263,8 @@ export function Plot2D({
   // the next backend gets a clone inserted after it, and the spent one is
   // hidden. React keeps owning its element (it must still be there for React
   // to remove on unmount), so cleanup (on unmount and on an Activity hide)
-  // removes the clones and unhides it.
+  // removes the clones and unhides it. The cleanup that disposes a renderer
+  // hands the parent null, so its export controls wait for the next one.
   useEffect(() => {
     const canvas = elementRef.current;
     if (!canvas) return;
@@ -320,6 +324,7 @@ export function Plot2D({
       if (rendererRef.current) {
         rendererRef.current.dispose();
         rendererRef.current = null;
+        emitRendererReady(null);
       }
       appliedSizeRef.current = null;
       restoreElement();
