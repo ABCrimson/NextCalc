@@ -77,7 +77,8 @@ export function KnowledgeExplorer({
   // Each hash is applied once, when its card opened: Activity re-runs this effect on
   // every show, and Back to the same #id keeps the search, filters and card chosen
   // since. A hash whose id is not listed yet stays pending until a definitions list
-  // that holds it arrives. A hashchange while the page is visible always applies its hash.
+  // that holds it arrives. A hash that opens no card leaves no hash applied, so it stays
+  // pending and a return to an earlier hash opens its card. A hashchange while the page is visible always applies its hash.
   useEffect(() => {
     const openFromHash = () => {
       const hash = window.location.hash;
@@ -85,9 +86,13 @@ export function KnowledgeExplorer({
       try {
         id = decodeURIComponent(hash.slice(1));
       } catch {
+        appliedHashRef.current = null;
         return;
       }
-      if (!id || !definitions.some((d) => d.id === id)) return;
+      if (!id || !definitions.some((d) => d.id === id)) {
+        appliedHashRef.current = null;
+        return;
+      }
       appliedHashRef.current = hash;
       setSearchQuery('');
       setSelectedTopic('all');

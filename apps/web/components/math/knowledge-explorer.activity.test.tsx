@@ -148,13 +148,59 @@ describe('KnowledgeExplorer under Activity (E9 A2 row 34)', () => {
   it('opens a deep-linked card that arrives with a later definitions list', () => {
     window.location.hash = '#late';
     const scrollIntoView = stubScrollIntoView();
-    const { rerender } = render(<KnowledgeExplorer definitions={defs} />);
+    const explorer = (mode: 'visible' | 'hidden', list: Definition[]) => (
+      <Activity mode={mode}>
+        <KnowledgeExplorer definitions={list} />
+      </Activity>
+    );
+    const { rerender } = render(explorer('visible', defs));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // The hash stays pending across a hide and a show while its id is not listed.
+    act(() => {
+      rerender(explorer('hidden', defs));
+    });
+    act(() => {
+      rerender(explorer('visible', defs));
+    });
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     // The list that holds the id arrives after the first render.
-    rerender(<KnowledgeExplorer definitions={[...defs, make('late')]} />);
+    rerender(explorer('visible', [...defs, make('late')]));
 
     expect(screen.getByText('Formal late')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the card of an earlier hash after a hash that opened nothing', () => {
+    window.location.hash = '#limit';
+    stubScrollIntoView();
+    const explorer = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <KnowledgeExplorer definitions={defs} />
+      </Activity>
+    );
+    const { rerender } = render(explorer('visible'));
+
+    // A link to an id this topic does not list opens nothing.
+    window.location.hash = '#elsewhere';
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    fireEvent.change(screen.getByLabelText('Search definitions'), {
+      target: { value: 'integral' },
+    });
+
+    // A return to #limit while the page is hidden fires no hashchange.
+    act(() => {
+      rerender(explorer('hidden'));
+    });
+    window.location.hash = '#limit';
+    act(() => {
+      rerender(explorer('visible'));
+    });
+
+    expect(screen.getByLabelText('Search definitions')).toHaveValue('');
+    expect(screen.getByText('Formal limit')).toBeInTheDocument();
   });
 });
