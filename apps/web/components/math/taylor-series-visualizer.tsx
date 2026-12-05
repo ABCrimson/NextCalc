@@ -1322,6 +1322,9 @@ export function TaylorSeriesVisualizer() {
   const [trueExprEval, setTrueExprEval] = useState<((x: number) => number) | null>(null);
   const [computeError, setComputeError] = useState<string | null>(null);
   const [isComputing, setIsComputing] = useState<boolean>(false);
+  // Inputs of the last completed computation. Activity re-runs the effect below on every show; this ref
+  // (kept across hide and show) makes that re-run a no-op, so the step the user chose survives.
+  const computedKeyRef = useRef<string | null>(null);
 
   const selectedPreset =
     FUNCTION_PRESETS.find((p) => p.id === selectedPresetId) ?? FUNCTION_PRESETS[0]!;
@@ -1332,8 +1335,12 @@ export function TaylorSeriesVisualizer() {
 
   // Recompute whenever the parameters change. The effect cleanup marks the run
   // as superseded, so a slow earlier computation can never overwrite the terms
-  // of a newer preset, center or term count.
+  // of a newer preset, center or term count. A show with unchanged inputs skips
+  // the run, because the last completed computation already holds those terms.
   useEffect(() => {
+    const key = `${selectedPresetId}|${center}|${numTerms}`;
+    // Activity shows re-run this effect with unchanged inputs: keep the terms and the chosen step.
+    if (computedKeyRef.current === key) return;
     let superseded = false;
 
     const compute = async () => {
@@ -1411,6 +1418,7 @@ export function TaylorSeriesVisualizer() {
         setComputedTerms(terms);
         setRadiusOfConvergence(radius);
         setVisibleTerms(1);
+        computedKeyRef.current = key;
       } catch (e) {
         if (!superseded) setComputeError(e instanceof Error ? e.message : 'Computation failed');
       } finally {
