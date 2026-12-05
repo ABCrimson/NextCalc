@@ -338,7 +338,7 @@ pnpm run deploy
 ### CI/CD Workflow
 
 The GitHub Actions deploy workflow (`deploy-workers.yml`) supports:
-- **CI actions**: actions/checkout@v7.0.1, actions/setup-node@v7.1.0, and pnpm/action-setup@v6.1.1
+- **CI actions**: actions/checkout@v7.0.1, actions/setup-node@v7.2.0, and pnpm/action-setup@v6.1.1
 - **Lockfile trigger**: Deployments automatically trigger on `pnpm-lock.yaml` changes affecting workers
 - **Manual dispatch**: Supports `workflow_dispatch` for on-demand deployments
 

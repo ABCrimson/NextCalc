@@ -235,7 +235,7 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 6 jobs on every push to `main`
 | **Line e2e and axe** | Builds the web app and runs `e2e/line.spec.ts`, the `axe` cases of `e2e/visual/foundation.spec.ts` on `/` (settled, and again with the Roots receipt and the Graph values open) and `/solver` in both schemes, and the Line performance gate `e2e/line-performance.spec.ts` (p75 keystroke to first view at most 150 ms) in Chromium; then the same server-log check as Browser smoke, with dummy service variables | 30 min |
 
 **Key details:**
-- Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`
+- Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.2.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`
 - Node 26.14.0 (from `.nvmrc`; the root `engines.node` is `>=26.0.0`, which Vercel builds on its latest 26.x), pnpm 12.26.0 (resolved from the `packageManager` field) with `--frozen-lockfile`
 - `AUTH_SECRET: ci-build-placeholder` must be set in the Build step (NextAuth requires it at build time)
 - Turbo remote caching via `TURBO_TOKEN` / `TURBO_TEAM` secrets

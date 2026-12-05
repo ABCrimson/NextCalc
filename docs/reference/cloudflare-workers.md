@@ -97,7 +97,7 @@ cd apps/workers/export-service && pnpm run deploy
 cd apps/workers/rate-limiter && pnpm run deploy
 ```
 
-**CI/CD:** A push to `main` that changes `apps/workers/**`, `packages/tsconfig/**`, `packages/worker-kit/**`, `vitest.config.ts`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` triggers `.github/workflows/deploy-workers.yml`. On a push only the workers that `turbo query affected` reports for the pushed commits are deployed; `workflow_dispatch` (manual run) deploys all three. Requires the `CLOUDFLARE_API_TOKEN` GitHub secret (the account is hardcoded as `account_id` in each `wrangler.jsonc`, so no `CLOUDFLARE_ACCOUNT_ID` secret is needed). Each worker deploys independently (`fail-fast: false`). Uses `actions/checkout@v7.0.1` and `actions/setup-node@v7.1.0`.
+**CI/CD:** A push to `main` that changes `apps/workers/**`, `packages/tsconfig/**`, `packages/worker-kit/**`, `vitest.config.ts`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` triggers `.github/workflows/deploy-workers.yml`. On a push only the workers that `turbo query affected` reports for the pushed commits are deployed; `workflow_dispatch` (manual run) deploys all three. Requires the `CLOUDFLARE_API_TOKEN` GitHub secret (the account is hardcoded as `account_id` in each `wrangler.jsonc`, so no `CLOUDFLARE_ACCOUNT_ID` secret is needed). Each worker deploys independently (`fail-fast: false`). Uses `actions/checkout@v7.0.1` and `actions/setup-node@v7.2.0`.
 
 > **Note:** Use `pnpm run deploy` (not `pnpm deploy`) — pnpm treats `deploy` as a built-in command.
 
