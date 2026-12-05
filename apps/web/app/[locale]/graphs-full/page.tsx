@@ -836,9 +836,16 @@ export default function GraphAlgorithmsPage() {
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const [hoveredEdge, setHoveredEdge] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuTarget>(null);
-  // Activity keeps this state while the route is hidden. A context menu is transient, so it closes on hide
-  // (next/dist/docs/app/guides/preserving-ui-state.md:33-67).
-  useLayoutEffect(() => () => setContextMenu(null), []);
+  // Activity keeps this state while the route is hidden; a hide closes the transient context menu and remounts
+  // its AnimatePresence, so no exit replays on show (next/dist/docs/app/guides/preserving-ui-state.md:33-67).
+  const [menuEpoch, setMenuEpoch] = useState(0);
+  useLayoutEffect(
+    () => () => {
+      setContextMenu(null);
+      setMenuEpoch((n) => n + 1);
+    },
+    [],
+  );
   // The add-edge weight field keeps its raw text so 0, negatives and a
   // half-typed "-" stay visible; parseEdgeWeight yields null until it is a number.
   const [newEdgeWeightText, setNewEdgeWeightText] = useState('5');
@@ -2185,7 +2192,7 @@ export default function GraphAlgorithmsPage() {
                     style={{ mixBlendMode: 'screen' }}
                   />
 
-                  <AnimatePresence>
+                  <AnimatePresence key={menuEpoch}>
                     {contextMenu && (
                       <ContextMenu
                         target={contextMenu}

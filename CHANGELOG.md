@@ -116,6 +116,7 @@ All notable changes to NextCalc Pro are documented in this file.
 - The worksheet's Publish button applies each publish result once: a return to `/worksheet` (Activity) after a Reset, an import or a peer snapshot no longer writes the old result back, so a private worksheet keeps reading "Publish" (not "Published") in the toolbar and in the stored worksheet.
 - The worksheet toolbar drops its inline "Confirm Reset" prompt and an "import failed" alert when the page is hidden (Activity), so a return no longer finds the destructive Confirm Reset armed or an alert for an import the visit never tried. `worksheet-editor.activity.test.tsx` checks both under `<Activity>`.
 - The worksheet's mobile add-cell menu closes when the page is hidden (Activity), so a return no longer finds the four add-cell pills open over the cells.
+- The graph algorithms page (`/graphs-full`) drops its node context menu from the DOM while the page is hidden (Activity), so a return no longer shows the closed menu fading out at its old position for 120 ms with its document listeners attached. `page.activity-motion.test.tsx` checks it with the real Motion library under `<Activity>`.
 
 ### Removed
 - `.github/dependabot.yml` (Renovate is the one update bot).
