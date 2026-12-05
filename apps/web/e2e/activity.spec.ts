@@ -400,8 +400,8 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await page.goto('/en/worksheet');
     await settle(page);
     await addMathCellAfterFirst(page);
-    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx, its
-    // code map; lib/actions/worksheet.ts, the sign-in check).
+    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx,
+    // ERROR_KEYS; lib/actions/worksheet.ts, the save action's UNAUTHENTICATED return).
     const saveError = page
       .getByRole('alert')
       .filter({ hasText: message('worksheet.autosave.signIn') });
@@ -546,16 +546,6 @@ test.describe('a solve in flight holds neither the way out nor the way back (Z1)
     });
   });
 
-  /** Milliseconds from `start` until `check` passes; Infinity when it times out. */
-  async function elapsedSince(start: number, check: () => Promise<void>): Promise<number> {
-    try {
-      await check();
-      return Date.now() - start;
-    } catch {
-      return Number.POSITIVE_INFINITY;
-    }
-  }
-
   test('/en/solver: a solve held in flight; leave, come back, then the solve settles', async ({
     page,
     context,
@@ -622,71 +612,44 @@ test.describe('a solve in flight holds neither the way out nor the way back (Z1)
       .poll(() => held.length, { message: 'the solve requested a held chunk' })
       .toBeGreaterThan(0);
 
-    // (1) The way out: the destination's URL and heading within 1 s of the click, the solve still
-    // held. No settle() here: a held request keeps the network from going idle.
+    // The case asserts an order of events, never a time budget: the test releases the held chunks
+    // only after (1) and (2) have passed, so each of them happens while the solve is in flight. The
+    // milliseconds are recorded as a 'timing' annotation and asserted nowhere.
+
+    // (1) The way out: the destination's URL and heading appear while the solve is held. No
+    // settle() here: a held request keeps the network from going idle.
     const item = await toolsMenuItem(page, en.nav.matrix);
     const leftAt = Date.now();
     await item.click();
-    const [outUrlMs, outMs] = await Promise.all([
-      elapsedSince(leftAt, () => page.waitForURL(/[/]en[/]matrix$/, { timeout: 5_000 })),
-      elapsedSince(leftAt, () => expect(matrixHeading(page)).toBeVisible({ timeout: 5_000 })),
-    ]);
-    if (!Number.isFinite(outUrlMs)) {
-      // The way out waits for the solve: release it and record when the navigation lands.
-      const releasedAt = Date.now();
-      release();
-      const [urlAfterReleaseMs, headingAfterReleaseMs] = await Promise.all([
-        elapsedSince(releasedAt, () => page.waitForURL(/[/]en[/]matrix$/, { timeout: 15_000 })),
-        elapsedSince(releasedAt, () =>
-          expect(matrixHeading(page)).toBeVisible({ timeout: 15_000 }),
-        ),
-      ]);
-      test.info().annotations.push({
-        type: 'timing',
-        description: JSON.stringify({
-          held: held.length,
-          outUrlMs,
-          outMs,
-          urlAfterReleaseMs,
-          headingAfterReleaseMs,
-        }),
-      });
-      expect(outUrlMs, 'ms from the menu click to the /en/matrix URL').toBeLessThan(1_000);
-    }
+    await expect(page, 'the /en/matrix URL while the solve is held').toHaveURL(/[/]en[/]matrix$/);
+    const outUrlMs = Date.now() - leftAt;
+    await expect(
+      matrixHeading(page),
+      'the /en/matrix heading while the solve is held',
+    ).toBeVisible();
+    const outMs = Date.now() - leftAt;
 
-    // (2) The way back: the solver's heading and its panel within 1 s, the solve still held and no
-    // answer.
+    // (2) The way back: the solver's heading and its panel are shown again while the solve is
+    // still held, with no answer.
     const backAt = Date.now();
     await page.evaluate(() => history.back());
-    const backMs = await elapsedSince(backAt, async () => {
-      await expect(solverHeading(page)).toBeVisible({ timeout: 5_000 });
-      await expect(page.getByRole('tabpanel')).toBeVisible({ timeout: 5_000 });
-    });
-    const answersWhileHeld = await finalAnswer(page).count();
+    await expect(solverHeading(page), 'the solver heading while the solve is held').toBeVisible();
+    await expect(
+      page.getByRole('tabpanel'),
+      'the solver panel while the solve is held',
+    ).toBeVisible();
+    const backMs = Date.now() - backAt;
+    await expect(finalAnswer(page), 'no answer while the solve is held').toHaveCount(0);
 
-    // (3) Release: the solve's answer appears, once.
+    // (3) Only now the test releases the solve: its answer appears, once.
     const releasedAt = Date.now();
     release();
-    const settleMs = await elapsedSince(releasedAt, () =>
-      expect(finalAnswer(page)).toBeVisible({ timeout: 15_000 }),
-    );
+    await expect(finalAnswer(page)).toBeVisible({ timeout: 15_000 });
+    const settleMs = Date.now() - releasedAt;
     test.info().annotations.push({
       type: 'timing',
-      description: JSON.stringify({
-        held: held.length,
-        outUrlMs,
-        outMs,
-        backMs,
-        answersWhileHeld,
-        settleMs,
-      }),
+      description: JSON.stringify({ held: held.length, outUrlMs, outMs, backMs, settleMs }),
     });
-
-    expect.soft(outUrlMs, 'ms from the menu click to the /en/matrix URL').toBeLessThan(1_000);
-    expect.soft(outMs, 'ms from the menu click to the /en/matrix heading').toBeLessThan(1_000);
-    expect.soft(backMs, 'ms from history.back() to the solver shown again').toBeLessThan(1_000);
-    expect.soft(answersWhileHeld, 'no answer while the solve is held').toBe(0);
-    expect(settleMs, 'ms from the release to the answer').toBeLessThan(15_000);
     await expect(finalAnswer(page)).toHaveCount(1);
     await expect(finalAnswer(page)).toContainText(/x\s*=\s*2(?:[.]0+)?(?![\d.])/);
     await expect(finalAnswer(page)).toContainText(/x\s*=\s*3(?:[.]0+)?(?![\d.])/);

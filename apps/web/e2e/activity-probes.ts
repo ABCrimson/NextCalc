@@ -4,7 +4,10 @@
  */
 import { expect, type Page } from '@playwright/test';
 
-/** `networkidle`, then one second, so effects that run after hydration have run. */
+/**
+ * `networkidle`, then one second, so effects that run after hydration have run (the spike's settle
+ * in docs/superpowers/evidence/2026-11-19-cache-components/spikes/zz-spike5.spec.ts.txt).
+ */
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1_000);
@@ -192,7 +195,12 @@ export async function framesInOneSecond(page: Page): Promise<number> {
   return (await count()) - before;
 }
 
-/** Every id value that more than one element of the document carries, with its count (no limit). */
+/**
+ * Every id value that more than one element of the document carries, with its count (the spike's
+ * duplicateIds in
+ * docs/superpowers/evidence/2026-11-19-cache-components/spikes/zz-spike5.spec.ts.txt, without its
+ * 30-entry cap).
+ */
 export async function duplicateIds(page: Page): Promise<Array<[string, number]>> {
   return page.evaluate(() => {
     const counts = new Map<string, number>();
