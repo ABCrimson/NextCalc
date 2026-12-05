@@ -1,10 +1,11 @@
 /**
  * SurfaceEditor3D under Activity: the real Plot3D disposes its renderer on hide and builds a new one on show, and
- * the editor re-applies the HDR environment and SSAO toggles its buttons still show as On. A menu left open when the
- * page is hidden is closed on show (the shared DropdownMenu wrapper's reset).
+ * the editor re-applies, once per new renderer, the HDR environment (with the space theme and cubemap size the
+ * controls show) and SSAO, each only when its button still shows On. A menu left open when the page is hidden is
+ * closed on show (the shared DropdownMenu wrapper's reset).
  */
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -101,6 +102,15 @@ describe('SurfaceEditor3D under Activity', () => {
     await user.click(ssao);
     expect(hdr).toHaveAttribute('aria-pressed', 'true');
     expect(ssao).toHaveAttribute('aria-pressed', 'true');
+    // The theme and cubemap size change after both toggles, so a re-apply that reads them
+    // from a stale closure (or sends the defaults) sends the defaults.
+    await user.click(
+      screen.getByRole('button', { name: /surfaceEditor\.spaceThemes\.neutron-star-collision/ }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: /surfaceEditor\.spaceThemes\.great-attractor/ }),
+    );
+    await user.click(within(container).getByRole('button', { name: '2K' }));
 
     act(() => {
       rerender(editor('hidden'));
@@ -113,11 +123,42 @@ describe('SurfaceEditor3D under Activity', () => {
     // The new renderer is announced after its async initialize(), so the calls are awaited.
     await waitFor(() => {
       expect(fakes.renderers[1]?.setEnvMapEnabled).toHaveBeenCalledWith(true, {
-        theme: 'neutron-star-collision',
-        resolution: 512,
+        theme: 'great-attractor',
+        resolution: 1024,
       });
       expect(fakes.renderers[1]?.setSsaoEnabled).toHaveBeenCalledWith(true);
     });
+    // One re-apply per rebuilt renderer.
+    expect(fakes.renderers[1]?.setEnvMapEnabled).toHaveBeenCalledTimes(1);
+    expect(fakes.renderers[1]?.setSsaoEnabled).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-applies only the effect that is on: SSAO left off is not touched on show', async () => {
+    queueFrames();
+    const user = userEvent.setup();
+    const { container, rerender } = render(editor('visible'));
+    await waitFor(() => expect(fakes.renderers).toHaveLength(1));
+
+    const hdr = container.querySelector<HTMLButtonElement>('#hdr-env');
+    if (!hdr) throw new Error('the HDR toggle is not rendered');
+    await user.click(hdr);
+
+    act(() => {
+      rerender(editor('hidden'));
+    });
+    act(() => {
+      rerender(editor('visible'));
+    });
+    await waitFor(() => expect(fakes.renderers).toHaveLength(2));
+    await waitFor(() => {
+      expect(fakes.renderers[1]?.setEnvMapEnabled).toHaveBeenCalledWith(true, {
+        theme: 'neutron-star-collision',
+        resolution: 512,
+      });
+    });
+    // A new renderer starts with SSAO off: setSsaoEnabled rebuilds the post-processing
+    // pipeline, so the editor calls it only when the toggle shows On.
+    expect(fakes.renderers[1]?.setSsaoEnabled).not.toHaveBeenCalled();
   });
 
   it('closes an open Preset Shapes menu on hide', async () => {
