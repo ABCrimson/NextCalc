@@ -120,6 +120,7 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
     act(() => {
       rerender(page('hidden'));
     });
+    const timers = vi.spyOn(globalThis, 'setTimeout');
     gpu.state.hold = false;
     await act(async () => {
       gpu.state.release?.();
@@ -127,6 +128,8 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
       await new Promise((resolve) => setTimeout(resolve, 1700));
     });
 
+    expect(timers.mock.calls.filter(([, ms]) => ms === 500)).toHaveLength(0); // the default step speed (page.tsx:2034): the stale step scheduled no next step
+    timers.mockRestore();
     expect(gpu.state.maps).toBe(before + 1);
     unmount();
   });
