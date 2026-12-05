@@ -8,6 +8,9 @@ const MOTION_PROPS = new Set([
   'variants',
   'layout',
   'whileInView',
+  'whileHover',
+  'whileTap',
+  'layoutId',
   'viewport',
 ]);
 const cache = new Map<string, ComponentType<Record<string, unknown>>>();

@@ -9,25 +9,7 @@ import { axe } from 'jest-axe';
 import { describe, expect, it, vi } from 'vitest';
 import { type Annotation, Annotations } from './Annotations';
 
-// The global motion mock has no SVG elements; this one renders any tag.
-vi.mock('motion/react', async () => {
-  const { createElement } = await import('react');
-  const motionOnly = new Set(['variants', 'initial', 'animate', 'exit', 'transition', 'layout']);
-  const component =
-    (tag: string) =>
-    ({ children, ...props }: Record<string, unknown> & { children?: React.ReactNode }) =>
-      createElement(
-        tag,
-        Object.fromEntries(Object.entries(props).filter(([key]) => !motionOnly.has(key))),
-        children,
-      );
-  const m = new Proxy({}, { get: (_target, tag: string) => component(tag) });
-  return {
-    m,
-    motion: m,
-    AnimatePresence: ({ children }: { children?: React.ReactNode }) => children,
-  };
-});
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 
 const arrow: Annotation = { kind: 'arrow', id: 'a1', x1: -1, y1: -1, x2: 1, y2: 1, text: 'peak' };
 

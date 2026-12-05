@@ -7,26 +7,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The shared motion mock covers HTML tags only; the loss chart animates SVG
-// circles, so every `m.<tag>` renders its plain element here.
-vi.mock('motion/react', async () => {
-  const { createElement } = await import('react');
-  const motionProps = new Set(['initial', 'animate', 'exit', 'transition', 'variants']);
-  const m = new Proxy(
-    {},
-    {
-      get:
-        (_target, tag: string) =>
-        ({ children, ...props }: Record<string, unknown> & { children?: unknown }) =>
-          createElement(
-            tag,
-            Object.fromEntries(Object.entries(props).filter(([key]) => !motionProps.has(key))),
-            children as never,
-          ),
-    },
-  );
-  return { m, motion: m };
-});
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 
 const {
   createDefaultTasks,

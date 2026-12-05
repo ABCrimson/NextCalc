@@ -8,20 +8,7 @@ import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlgorithmPage } from './AlgorithmPage';
 
-// As the module's own test file does: the shared motion mock has no `header` element; a Proxy supplies every tag.
-vi.mock('motion/react', async () => {
-  const { createElement } = await import('react');
-  const tag = (name: string) => {
-    // biome-ignore lint/suspicious/noExplicitAny: test double for motion components
-    const C = ({ children, ...props }: any) => {
-      const { initial, animate, whileInView, viewport, transition, ...rest } = props;
-      return createElement(name, rest, children);
-    };
-    return C;
-  };
-  const m = new Proxy({}, { get: (_t, name: string) => tag(name) });
-  return { m, motion: m, useReducedMotion: () => true };
-});
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 
 function page(mode: 'visible' | 'hidden') {
   return (
