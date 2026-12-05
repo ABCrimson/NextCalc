@@ -70,15 +70,25 @@ export function ProblemSolverClient({
   const [timeSpent, setTimeSpent] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval>>(null);
 
-  // A verdict, its score, a submit or hint error and the clock belong to the visit that made them:
-  // hiding the page (Activity) clears them, so a return is a fresh attempt (preserving-ui-state.md,
-  // "Resetting stale status messages"). The timer effect below restarts on show, from 0.
+  /** Set by a submit, which stops the clock; the next hide then restarts the clock from 0. */
+  const submitted = useRef(false);
+  /** Counts the hides: a hint failure that settles after one belongs to an earlier visit. */
+  const visit = useRef(0);
+
+  // A verdict, its score and a submit or hint error belong to the visit that made them: hiding the
+  // page (Activity) clears them (preserving-ui-state.md, "Resetting stale status messages"). The
+  // clock restarts from 0 only after a submit stopped it; an unsubmitted attempt keeps its time,
+  // paused while hidden, because the draft answer and the revealed hints survive the hide.
   const [resultShown, setResultShown] = useState(false);
   useLayoutEffect(
     () => () => {
+      visit.current += 1;
       setResultShown(false);
       setHintFailed(false);
-      setTimeSpent(0);
+      if (submitted.current) {
+        submitted.current = false;
+        setTimeSpent(0);
+      }
     },
     [],
   );
@@ -98,6 +108,7 @@ export function ProblemSolverClient({
       fd.set('answer', answer);
       fd.set('timeSpent', timeSpent.toString());
       setResultShown(true);
+      submitted.current = true;
       startTransition(() => submitAnswerAction(fd));
 
       if (timerRef.current) {
@@ -126,6 +137,7 @@ export function ProblemSolverClient({
       }
 
       // A database hint is shown once the server has served its text
+      const dispatchVisit = visit.current;
       startHintTransition(async () => {
         const result = await requestHint(initialHintState, fd);
         startTransition(() => {
@@ -134,7 +146,7 @@ export function ProblemSolverClient({
             setHintTexts((prev) => new Map(prev).set(order, content));
             setRevealedHints((prev) => (prev.includes(hintIndex) ? prev : [...prev, hintIndex]));
             setHintFailed(false);
-          } else {
+          } else if (dispatchVisit === visit.current) {
             setHintFailed(true);
           }
         });

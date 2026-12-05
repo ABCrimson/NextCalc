@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { submitAnswer } from '@/lib/actions/problems';
+import { requestHint, submitAnswer } from '@/lib/actions/problems';
 import { ProblemSolverClient } from './problem-solver-client';
 
 vi.mock('@/lib/actions/problems', () => ({
@@ -108,15 +108,72 @@ describe('ProblemSolverClient under Activity (spec 6.6 A4, E9 A4 row 3)', () => 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('does not bring back a hint failure that settled while the page was hidden', async () => {
+    const user = userEvent.setup();
+    let settle: (result: { success: false }) => void = () => {};
+    vi.mocked(requestHint).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    );
+    const { rerender } = render(<Route mode="visible" source="db" />);
+    await user.click(screen.getByRole('button', { name: 'hint' }));
+
+    await act(async () => {
+      rerender(<Route mode="hidden" source="db" />);
+    });
+    await act(async () => {
+      settle({ success: false });
+    });
+    await act(async () => {
+      rerender(<Route mode="visible" source="db" />);
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   describe('the clock', () => {
     afterEach(() => {
       vi.useRealTimers();
     });
 
-    it('restarts from 0 when hidden and shown again, and the next submit reports the new time', async () => {
+    it('keeps an unsubmitted attempt its time, paused while hidden, and the next submit reports it', async () => {
       vi.useFakeTimers();
 
-      vi.mocked(submitAnswer).mockClear();
+      vi.mocked(submitAnswer).mockResolvedValue({
+        success: true,
+        data: { correct: true, pointsEarned: 10, feedback: '', attemptId: null, saved: true },
+      });
+      const { rerender } = render(<Route mode="visible" />);
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByText('time 5')).toBeInTheDocument();
+
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+      expect(screen.getByText('time 5')).toBeInTheDocument();
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+      });
+      const form = vi.mocked(submitAnswer).mock.calls.at(-1)?.[1];
+      expect(form?.get('timeSpent')).toBe('7');
+    });
+
+    it('restarts from 0 after a submit stopped it, when hidden and shown again', async () => {
+      vi.useFakeTimers();
+
       vi.mocked(submitAnswer).mockResolvedValue({
         success: true,
         data: { correct: true, pointsEarned: 10, feedback: '', attemptId: null, saved: true },
