@@ -84,4 +84,28 @@ describe('ProblemBrowser list under Activity with real motion', () => {
     expect(screen.queryByText(secondPage)).toBeNull();
     expect(screen.getAllByText(/^Problem number \d+$/)).toHaveLength(12);
   });
+
+  it('keeps the shown list on a plain hide and show, so the grid and its cards do not play their entrance again', async () => {
+    const { rerender } = render(browser('visible'));
+    // Past every entrance: the grid's fade and the last card's delayed slide (0.55 s delay) have finished.
+    for (const at of [1_000, 2_000, 3_000, 4_000]) {
+      await act(async () => {
+        processFrame(at);
+      });
+    }
+
+    act(() => {
+      rerender(browser('hidden'));
+    });
+    act(() => {
+      rerender(browser('visible'));
+    });
+
+    // Each card's m.div wraps its article; a remounted card would start again from its initial opacity.
+    const articles = screen.getAllByRole('article');
+    expect(articles).toHaveLength(12);
+    for (const article of articles) {
+      expect((article.parentElement as HTMLElement).style.opacity).toBe('1');
+    }
+  });
 });

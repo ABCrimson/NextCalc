@@ -17,7 +17,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { getAllTopics, type MathTopic, TopicTag, TopicTagGroup } from '@/components/ui/topic-tag';
-import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import { cn, fuzzyMatch } from '@/lib/utils';
 import type { Problem, ProblemSortBy, SortDirection } from '@/types/problems';
 
@@ -100,6 +99,7 @@ export function ProblemBrowser({
   const [searchInput, setSearchInput] = useState('');
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingQuery = useRef<string | null>(null);
+  const [listPresenceKey, setListPresenceKey] = useState(0);
 
   const cancelPendingSearch = useCallback(() => {
     if (searchTimer.current !== null) {
@@ -124,7 +124,9 @@ export function ProblemBrowser({
     [cancelPendingSearch],
   );
 
-  // A hide runs this cleanup and clears the timer: apply the typed query now so the list matches the box on return
+  // A hide runs this cleanup and clears the timer: apply the typed query now so the list matches the box on return.
+  // That hide also remounts the list's AnimatePresence, so the page the query replaces does not fade out on show;
+  // a hide with no pending search keeps the list as it is.
   useEffect(
     () => () => {
       const pending = pendingQuery.current;
@@ -132,13 +134,11 @@ export function ProblemBrowser({
       if (pending !== null) {
         setSearchQuery(pending);
         setCurrentPage(1);
+        setListPresenceKey((n) => n + 1);
       }
     },
     [cancelPendingSearch],
   );
-  // The same hide remounts the list's AnimatePresence, so a page the applied query replaces does not fade
-  // out on show.
-  const listPresenceKey = useHidePresenceKey();
 
   // Filter and sort problems
   const filteredProblems = useMemo(() => {
