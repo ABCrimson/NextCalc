@@ -49,6 +49,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -89,8 +90,13 @@ function PublishButton() {
     initialVisibilityState,
   );
 
-  // Mirror the server-confirmed visibility into the store
+  // Mirror each server-confirmed visibility into the store once: Activity re-runs this Effect on show
+  // (preserving-ui-state.md, "Tracking whether an Effect has run before"), and the kept result must not
+  // overwrite a reset, import or peer snapshot made since.
+  const appliedRef = useRef(state);
   useEffect(() => {
+    if (appliedRef.current === state) return;
+    appliedRef.current = state;
     if (state.success && state.data) {
       setVisibility(state.data.visibility);
     }
@@ -142,6 +148,15 @@ function Toolbar({ titleInputId }: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [importFailed, setImportFailed] = useState(false);
+  // The reset confirm and the import failure belong to the visit that saw them: hiding the page (Activity)
+  // clears both (preserving-ui-state.md, "Expandable UI" and "Resetting stale status messages").
+  useLayoutEffect(
+    () => () => {
+      setShowResetConfirm(false);
+      setImportFailed(false);
+    },
+    [],
+  );
 
   const handleExport = useCallback(() => {
     const json = exportAsJSON();
@@ -622,6 +637,8 @@ export function WorksheetEditor() {
 // ---------------------------------------------------------------------------
 function AddCellFAB({ onAdd }: { onAdd: AddCellHandler }) {
   const [open, setOpen] = useState(false);
+  // A hide closes the menu so a return does not find it open (preserving-ui-state.md, Expandable UI).
+  useLayoutEffect(() => () => setOpen(false), []);
 
   const items: Array<{ kind: CellKind; icon: ReactNode; label: string; color: string }> = [
     {

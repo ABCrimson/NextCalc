@@ -1,13 +1,16 @@
 /**
- * Component tests for the worksheet editor's Publish toggle.
+ * Component tests for the worksheet editor: the Publish toggle (also under Activity),
+ * the variables sidebar, import and export, the add-cell strips and mobile menu, and
+ * the cell limit.
  *
  * Cells and the collaboration bar are swapped for stubs; the server action is
- * mocked with a promise the test resolves, so the pending window is observable.
+ * mocked per case (a promise the test resolves where the pending window matters).
  */
 
 import { MAX_WORKSHEET_CELLS } from '@nextcalc/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setWorksheetVisibility } from '@/lib/actions/worksheet';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
@@ -46,6 +49,57 @@ describe('WorksheetEditor publish toggle', () => {
     resolve({ success: true, data: { worksheetId: 'ws-1', visibility: 'PUBLIC' } });
     await waitFor(() => expect(useWorksheetStore.getState().visibility).toBe('PUBLIC'));
     expect(button).toBeEnabled();
+  });
+});
+
+const editor = (mode: 'visible' | 'hidden'): ReactElement => (
+  <Activity mode={mode}>
+    <WorksheetEditor />
+  </Activity>
+);
+
+describe('WorksheetEditor under Activity (census S9, S35)', () => {
+  it('applies a publish result once, so a return does not overwrite a reset made since', async () => {
+    vi.mocked(setWorksheetVisibility).mockResolvedValue({
+      success: true,
+      data: { worksheetId: 'ws-1', visibility: 'PUBLIC' },
+    });
+    const { rerender } = render(editor('visible'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'publish' }));
+    await waitFor(() => expect(useWorksheetStore.getState().visibility).toBe('PUBLIC'));
+    act(() => useWorksheetStore.getState().resetWorksheet());
+
+    act(() => {
+      rerender(editor('hidden'));
+    });
+    act(() => {
+      rerender(editor('visible'));
+    });
+
+    expect(useWorksheetStore.getState().visibility).toBe('PRIVATE');
+    expect(await screen.findByRole('button', { name: 'publish' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('closes the mobile add-cell menu when the page is hidden', () => {
+    const { rerender } = render(editor('visible'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open add-cell menu' }));
+    expect(screen.getByRole('button', { name: 'Close add-cell menu' })).toBeInTheDocument();
+
+    act(() => {
+      rerender(editor('hidden'));
+    });
+    act(() => {
+      rerender(editor('visible'));
+    });
+
+    expect(screen.getByRole('button', { name: 'Open add-cell menu' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   });
 });
 
