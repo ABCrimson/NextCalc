@@ -8,7 +8,7 @@
  */
 
 import { CombinedGraphQLErrors } from '@apollo/client';
-import { useMutation, useSuspenseQuery } from '@apollo/client/react';
+import { useSuspenseQuery } from '@apollo/client/react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -37,6 +37,7 @@ import { useSession } from '@/lib/auth/hooks';
 import { CREATE_COMMENT_MUTATION, FORUM_POST_QUERY } from '@/lib/graphql/forum-operations';
 import { useFragment } from '@/lib/graphql/generated';
 import { UserSummaryFragmentDoc } from '@/lib/graphql/generated/graphql';
+import { usePendingMutation } from '@/lib/hooks/use-pending-mutation';
 import { cn } from '@/lib/utils';
 
 // ============================================================================
@@ -151,7 +152,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
   // drops it, and the typed draft survives (preserving-ui-state.md, "Resetting stale status
   // messages").
   useLayoutEffect(() => () => setCommentFailed(false), []);
-  const [createComment, { loading: submitting }] = useMutation(CREATE_COMMENT_MUTATION);
+  const [createComment, { pending: submitting }] = usePendingMutation(CREATE_COMMENT_MUTATION);
 
   // The client runs mutations with errorPolicy 'all': GraphQL and transport errors both
   // resolve with `result.error`; the catch covers anything that still throws.

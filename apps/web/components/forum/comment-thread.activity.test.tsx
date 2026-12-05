@@ -69,8 +69,13 @@ async function hideAndShow(rerender: (ui: ReactNode) => void): Promise<void> {
 
 describe('CommentThread under Activity (spec 6.6 A4, A4 row 18)', () => {
   it('drops a failed delete message and keeps a typed reply when hidden and shown again', async () => {
-    // The delete fails: useMutation's onError fires, as Apollo fires it for a failed call.
-    mutate.mockImplementation(() => options['delete']?.onError?.(new Error('Failed to fetch')));
+    // The delete fails: useMutation's onError fires, as Apollo fires it for a failed call, and
+    // the call's promise resolves with the error (errorPolicy 'all').
+    mutate.mockImplementation(async () => {
+      const error = new Error('Failed to fetch');
+      options['delete']?.onError?.(error);
+      return { data: undefined, error };
+    });
     const user = userEvent.setup();
     const { rerender } = render(<Route mode="visible" />);
 

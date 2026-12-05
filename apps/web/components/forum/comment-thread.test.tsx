@@ -7,7 +7,8 @@ interface MutationOptions {
 }
 
 const options: Record<string, MutationOptions> = {};
-const mutate = vi.fn();
+// Apollo's mutate function returns a promise, which usePendingMutation waits on.
+const mutate = vi.fn(async () => ({ data: undefined }));
 let sessionState: { status: string; session: { user: { id: string } } | null } = {
   status: 'authenticated',
   session: { user: { id: 'me' } },
@@ -84,24 +85,25 @@ describe('CommentThread mutation errors', () => {
     sessionState = { status: 'authenticated', session: { user: { id: 'me' } } };
   });
 
-  it('surfaces a failed reply inline and clears it on the next attempt', () => {
+  it('surfaces a failed reply inline and clears it on the next attempt', async () => {
     renderThread();
     fireEvent.click(screen.getByRole('button', { name: /reply/ }));
     fireEvent.change(screen.getByPlaceholderText('Write a reply...'), { target: { value: 'hi' } });
     const submit = screen.getAllByRole('button', { name: /reply/ }).at(-1);
     if (!submit) throw new Error('missing submit button');
     fireEvent.click(submit);
-    act(() => options['create']?.onError?.(new Error('nope')));
+    // The async act also lets the call settle, so the reply button is enabled for the retry.
+    await act(async () => options['create']?.onError?.(new Error('nope')));
     expect(screen.getByRole('alert').textContent).toBe('replyFailed');
-    fireEvent.click(submit);
+    await act(async () => fireEvent.click(submit));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('surfaces a failed delete inline', () => {
+  it('surfaces a failed delete inline', async () => {
     renderThread();
     fireEvent.click(screen.getByRole('button', { name: /Delete/ }));
     fireEvent.click(screen.getByRole('button', { name: /Confirm Delete/ }));
-    act(() => options['delete']?.onError?.(new Error('nope')));
+    await act(async () => options['delete']?.onError?.(new Error('nope')));
     expect(screen.getByRole('alert').textContent).toBe('deleteCommentFailed');
   });
 });

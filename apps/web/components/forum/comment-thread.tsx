@@ -8,7 +8,6 @@
  * user and an open post; failed reply and delete mutations surface inline.
  */
 
-import { useMutation } from '@apollo/client/react';
 import { ChevronDown, ChevronUp, Loader2, MessageSquare, Reply, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
@@ -22,6 +21,7 @@ import { useSession } from '@/lib/auth/hooks';
 import { CREATE_COMMENT_MUTATION, DELETE_COMMENT_MUTATION } from '@/lib/graphql/forum-operations';
 import { useFragment } from '@/lib/graphql/generated';
 import { UserSummaryFragmentDoc } from '@/lib/graphql/generated/graphql';
+import { usePendingMutation } from '@/lib/hooks/use-pending-mutation';
 import { cn } from '@/lib/utils';
 
 // ============================================================================
@@ -62,7 +62,7 @@ function SingleComment({
     [],
   );
 
-  const [createComment, { loading: submitting }] = useMutation(CREATE_COMMENT_MUTATION, {
+  const [createComment, { pending: submitting }] = usePendingMutation(CREATE_COMMENT_MUTATION, {
     onCompleted() {
       setReplyContent('');
       setShowReplyForm(false);
@@ -73,7 +73,7 @@ function SingleComment({
     },
   });
 
-  const [deleteComment, { loading: deleting }] = useMutation(DELETE_COMMENT_MUTATION, {
+  const [deleteComment, { pending: deleting }] = usePendingMutation(DELETE_COMMENT_MUTATION, {
     onCompleted() {
       onCommentAdded();
     },

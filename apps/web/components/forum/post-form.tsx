@@ -12,7 +12,6 @@
  */
 
 import { CombinedGraphQLErrors } from '@apollo/client';
-import { useMutation } from '@apollo/client/react';
 import { AlertCircle, Hash, Loader2, Send } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
@@ -24,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useRouter } from '@/i18n/navigation';
 import { CREATE_FORUM_POST_MUTATION } from '@/lib/graphql/forum-operations';
+import { usePendingMutation } from '@/lib/hooks/use-pending-mutation';
 import { cn } from '@/lib/utils';
 
 export function PostForm() {
@@ -35,7 +35,7 @@ export function PostForm() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const [createPost, { loading }] = useMutation(CREATE_FORUM_POST_MUTATION, {
+  const [createPost, { pending }] = usePendingMutation(CREATE_FORUM_POST_MUTATION, {
     // Drops every cached forumPosts variant (tag and search keyArgs included),
     // active or not, so each list refetches on its next mount.
     update(cache, { data }) {
@@ -182,10 +182,10 @@ export function PostForm() {
         </Button>
         <Button
           onClick={handleSubmit}
-          disabled={loading}
+          disabled={pending}
           className="gap-2 bg-linear-to-r/oklab from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white"
         >
-          {loading ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           Publish Post
         </Button>
       </div>
