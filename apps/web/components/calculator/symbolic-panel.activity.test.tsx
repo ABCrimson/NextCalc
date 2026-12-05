@@ -1,7 +1,7 @@
 /**
  * SymbolicPanel under the Activity boundary a client navigation toggles: a
- * computation still loading the math engine when the page is hidden must not
- * leave its busy state behind for the return.
+ * computation still loading the math engine when the page is hidden finishes
+ * while hidden, so the return shows its result and leaves no busy state behind.
  */
 import { act, fireEvent, screen } from '@testing-library/react';
 import { Activity, type ReactNode } from 'react';
@@ -77,5 +77,27 @@ describe('SymbolicPanel under Activity', () => {
     const button = screen.getByRole('button', { name: 'Calculate d/dx' });
     expect(button).toBeEnabled();
     expect(button).not.toHaveTextContent('Calculating...');
+  });
+
+  it('shows the result of a computation that a hide cut off once the page is shown again', async () => {
+    const { rerender } = renderWithIntl(<Route mode="visible" />);
+    fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'x^2' } });
+    const release = holdEngineChunk();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate d/dx' }));
+    expect(await screen.findByRole('button', { name: 'Calculating...' })).toBeDisabled();
+
+    await rerenderIn(rerender, 'hidden');
+    await rerenderIn(rerender, 'visible');
+    expect(screen.getByRole('button', { name: 'Calculating...' })).toBeDisabled();
+
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+
+    const region = await screen.findByRole('region', { name: 'Calculation result' });
+    expect(region.textContent).toContain('d/dx [x^2] = (2 * x)');
+    expect(screen.getByRole('button', { name: 'Calculate d/dx' })).toBeEnabled();
   });
 });

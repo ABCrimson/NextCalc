@@ -1206,16 +1206,16 @@ export function SolverPanel() {
   const [copied, setCopied] = useState(false);
 
   // Identifies the newest solve; a solve whose id is no longer current (superseded by a
-  // later solve, a tab/example/reset change, a hide or unmount) drops its outcome.
+  // later solve or a tab/example/reset change) drops its outcome.
   const latestSolveId = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Hiding the page (Activity) runs this cleanup: a solve in flight drops its outcome, and the copy
-  // check mark is reset with its timer, so a return never shows a stale "copied" (preserving-ui-state.md,
-  // "Resetting stale status messages").
+  // Hiding the page (Activity) runs this cleanup: the copy check mark is reset with its timer, so a
+  // return never shows a stale "copied" (preserving-ui-state.md, "Resetting stale status messages").
+  // A solve in flight keeps its id and finishes while hidden, so the return shows its result
+  // ("State updated while hidden").
   useLayoutEffect(
     () => () => {
-      latestSolveId.current += 1;
       if (copyTimer.current !== null) {
         clearTimeout(copyTimer.current);
         copyTimer.current = null;

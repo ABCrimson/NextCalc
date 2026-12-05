@@ -454,7 +454,8 @@ describe('SymbolicPanel — copy feedback timer', () => {
     );
     const user = userEvent.setup();
     const view = renderWithIntl(<Route mode="visible" />, { messages });
-    await showStepsAndCopy(user);
+    const copy = await showStepsAndCopy(user);
+    expect(copy.querySelector('.text-green-500')).not.toBeNull();
     vi.useRealTimers();
     await act(async () => {
       view.rerender(<Route mode="hidden" />);

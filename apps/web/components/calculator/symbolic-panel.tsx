@@ -519,17 +519,17 @@ export function SymbolicPanel() {
   const [finalLatex, setFinalLatex] = useState('');
 
   // Identifies the newest computation; a run whose id is no longer current
-  // (superseded by an edit or a later run, or the panel hidden or unmounted) drops its outcome.
+  // (superseded by an edit or a later run) drops its outcome.
   const latestRunId = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Activity hides the page on navigation: drop the run in flight and the copy check, and free the buttons
+  // Activity hides the page on navigation: drop the copy check with its timer (preserving-ui-state.md,
+  // "Resetting stale status messages"). A run in flight keeps its id and finishes while hidden, so the
+  // return shows its result and its own `finally` frees the buttons ("State updated while hidden").
   useLayoutEffect(
     () => () => {
-      latestRunId.current += 1;
       if (copyTimer.current !== null) clearTimeout(copyTimer.current);
       copyTimer.current = null;
-      setIsCalculating(false);
       setCopiedSteps(false);
     },
     [],
