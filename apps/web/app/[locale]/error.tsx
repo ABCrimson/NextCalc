@@ -10,10 +10,10 @@ import { captureError } from '@/lib/monitoring/error-tracking';
 
 export default function ErrorPage({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   const t = useTranslations();
   const router = useRouter();
@@ -104,7 +104,7 @@ export default function ErrorPage({
             {/* Actions */}
             <div className="flex gap-3 justify-center">
               <Button
-                onClick={reset}
+                onClick={() => retry()}
                 className="bg-linear-to-r/oklab from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
               >
                 {t('error.tryAgain')}
