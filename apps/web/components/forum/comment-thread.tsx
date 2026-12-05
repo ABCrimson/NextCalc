@@ -12,7 +12,7 @@ import { useMutation } from '@apollo/client/react';
 import { ChevronDown, ChevronUp, Loader2, MessageSquare, Reply, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { type CommentNode, type CommentReply, getInitials } from '@/components/forum/forum-shared';
 import { UpvoteButton } from '@/components/forum/upvote-button';
 import { Button } from '@/components/ui/button';
@@ -51,6 +51,16 @@ function SingleComment({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [actionError, setActionError] = useState<'reply' | 'delete' | null>(null);
+  // A failed reply's or delete's message and the inline delete confirmation belong to the
+  // visit that showed them: hiding the page (Activity) drops both, and a typed reply survives
+  // (preserving-ui-state.md, "Resetting stale status messages").
+  useLayoutEffect(
+    () => () => {
+      setActionError(null);
+      setShowDeleteConfirm(false);
+    },
+    [],
+  );
 
   const [createComment, { loading: submitting }] = useMutation(CREATE_COMMENT_MUTATION, {
     onCompleted() {

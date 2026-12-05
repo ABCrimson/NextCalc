@@ -19,7 +19,7 @@ import { useMutation } from '@apollo/client/react';
 import { ThumbsUp } from 'lucide-react';
 import { m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useCallback, useOptimistic, useState, useTransition } from 'react';
+import { useCallback, useLayoutEffect, useOptimistic, useState, useTransition } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSession } from '@/lib/auth/hooks';
 import { TOGGLE_UPVOTE_MUTATION } from '@/lib/graphql/forum-operations';
@@ -44,6 +44,9 @@ export function UpvoteButton({
   const isAuthenticated = status === 'authenticated';
   const [, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
+  // A failed upvote's message belongs to the visit that showed it: hiding the page (Activity)
+  // drops it (preserving-ui-state.md, "Resetting stale status messages").
+  useLayoutEffect(() => () => setFailed(false), []);
 
   const [optimistic, setOptimistic] = useOptimistic(
     { count: initialCount, upvoted: initialUpvoted },

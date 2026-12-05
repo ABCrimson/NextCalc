@@ -35,7 +35,7 @@ async function hideAndShow(rerender: (ui: ReactNode) => void): Promise<void> {
 }
 
 describe('ShareButton under Activity (spec 6.6 A4, A4 row 15)', () => {
-  it('closes the popover and drops the copy status when hidden and shown again', async () => {
+  it('closes the popover when hidden and shown again, and reopens it without a copy status', async () => {
     shareCalculation.mockResolvedValue({ data: { shareCalculation: { shortCode: 'abc123' } } });
     // user-event installs a ClipboardItem; this case takes the writeText path.
     vi.stubGlobal('ClipboardItem', undefined);
@@ -46,7 +46,7 @@ describe('ShareButton under Activity (spec 6.6 A4, A4 row 15)', () => {
     await user.click(await screen.findByRole('button', { name: 'copyLabel' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'copiedLabel' })).toBeTruthy());
 
-    // The hide clears the 2.5 s reset timer, so only the hide itself can take 'copied' away.
+    // The hide clears the 2.5 s reset timer; the popover must be closed after the return. Reopening runs handleOpenChange, which also sets the status to idle, so the last assertion guards the reopened state, not the cleanup.
     await hideAndShow(rerender);
     expect(screen.queryByText('heading')).not.toBeInTheDocument();
 
