@@ -4,6 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const gpu = vi.hoisted(() => {
   const devices: Array<{ destroyed: boolean }> = [];
+  // Every `mapAsync` (a GPU readback) is counted; while `hold` is set it stays pending until `release` rejects
+  // it, as a readback does when its device is destroyed.
+  const state: { maps: number; hold: boolean; release: (() => void) | null } = {
+    maps: 0,
+    hold: false,
+    release: null,
+  };
   // Any GPU object: every property is a callable fake that returns another fake, so the page's pipeline,
   // buffer, bind-group, encoder and queue calls all succeed; `then` is absent, so an awaited fake resolves to
   // itself. Only devices are recorded: `device.destroy()` is the release each cleanup names.
@@ -21,7 +28,15 @@ const gpu = vi.hoisted(() => {
         }
         if (key === 'lost') return new Promise<never>(() => {});
         if (key === 'requestDevice') return async () => fake(true);
-        if (key === 'mapAsync') return async () => undefined;
+        if (key === 'mapAsync') {
+          return () => {
+            state.maps += 1;
+            if (!state.hold) return Promise.resolve();
+            return new Promise<void>((_resolve, reject) => {
+              state.release = () => reject(new Error('device destroyed'));
+            });
+          };
+        }
         if (key === 'getMappedRange') return () => new ArrayBuffer(1 << 20);
         return fake();
       },
@@ -33,7 +48,7 @@ const gpu = vi.hoisted(() => {
     configurable: true,
     value: { requestAdapter: async () => fake(), getPreferredCanvasFormat: () => 'bgra8unorm' },
   });
-  return { devices, fake };
+  return { devices, fake, state };
 });
 
 import NumberTheoryPage from './page';
@@ -76,5 +91,43 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
       expect(gpu.devices.slice(from).filter((device) => !device.destroyed)).toHaveLength(0);
       unmount();
     }
+  });
+
+  it('drops a sieve step still on the GPU at hide time and schedules no next step', async () => {
+    const usage = new Proxy({}, { get: () => 1 });
+    vi.stubGlobal('GPUBufferUsage', usage);
+    vi.stubGlobal('GPUMapMode', usage);
+    vi.stubGlobal('GPUTextureUsage', usage);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((kind: string) =>
+      kind === 'webgpu' ? gpu.fake() : null) as never);
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <NumberTheoryPage />
+      </Activity>
+    );
+
+    const from = gpu.devices.length;
+    const { rerender, unmount } = render(page('visible'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+    await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(2));
+    await screen.findByText('GPU Compute'); // the Number Grid badge: compute mode is on
+
+    gpu.state.hold = true;
+    const before = gpu.state.maps;
+    fireEvent.click(screen.getByRole('button', { name: 'Play sieve animation' }));
+    await waitFor(() => expect(gpu.state.maps).toBe(before + 1));
+
+    act(() => {
+      rerender(page('hidden'));
+    });
+    gpu.state.hold = false;
+    await act(async () => {
+      gpu.state.release?.();
+      // Three steps at the default 500 ms speed would fit in this wait.
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+    });
+
+    expect(gpu.state.maps).toBe(before + 1);
+    unmount();
   });
 });

@@ -2044,10 +2044,12 @@ function SievePanel() {
   const animRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startTimeRef = useRef<number>(0);
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Bumped by the hide/unmount cleanup: a GPU step started before the bump is stale.
+  const stepRunRef = useRef(0);
 
   const safeLimit = Math.min(Math.max(limitInput, 4), SIEVE_DISPLAY_MAX);
 
-  // Initialize GPU compute resources when limit changes (best-effort)
+  // Initialize GPU compute resources on mount, on each show and when the limit changes (best-effort)
   useEffect(() => {
     if (!supportsWebGPU) return;
     let destroyed = false;
@@ -2079,9 +2081,10 @@ function SievePanel() {
     };
   }, [safeLimit]);
 
-  // Cleanup on unmount
+  // Release on hide and unmount (Activity runs this cleanup on hide); the bump cancels a step in flight
   useEffect(() => {
     return () => {
+      stepRunRef.current += 1;
       if (animRef.current) clearTimeout(animRef.current);
       if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
       const res = gpuComputeRef.current;
@@ -2090,6 +2093,7 @@ function SievePanel() {
         res.sieveBuffer.destroy();
         res.stagingBuffer.destroy();
         res.device.destroy();
+        gpuComputeRef.current = null;
       }
     };
   }, []);
@@ -2197,7 +2201,9 @@ function SievePanel() {
 
       if (useGpu && gpuRes !== null) {
         // Async GPU step
+        const run = stepRunRef.current;
         performGpuStep(currentSieveState, gpuRes).then((nextState) => {
+          if (run !== stepRunRef.current) return; // hidden or unmounted since this step started: drop it, schedule nothing
           if (nextState === null) {
             // Already done
             const finalState: SieveState = { ...currentSieveState };
