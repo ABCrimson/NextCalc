@@ -1,7 +1,24 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { WEB_ROOT } from '../design/colour-math';
 import { RULES, stripCommentsAndStrings, violations, webSourceFiles } from './forbidden-patterns';
 
 const FILES = webSourceFiles();
+
+describe('webSourceFiles', () => {
+  it('reads every non-test .ts and .tsx file at the web root', () => {
+    const onDisk = readdirSync(WEB_ROOT, { withFileTypes: true })
+      .filter(
+        (entry) => entry.isFile() && /[.]tsx?$/.test(entry.name) && !entry.name.includes('.test.'),
+      )
+      .map((entry) => entry.name)
+      .sort();
+    const scanned = FILES.map((file) => file.rel)
+      .filter((rel) => !rel.includes('/'))
+      .sort();
+    expect(scanned).toEqual(onDisk);
+  });
+});
 
 describe('stripCommentsAndStrings', () => {
   it('keeps the length and every newline', () => {

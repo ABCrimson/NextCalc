@@ -3,7 +3,7 @@
  * over the non-test TypeScript of apps/web, read with comments and string-literal bodies blanked.
  * A text rule needs no parser, so the gate runs in the web Vitest project on every gate run.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { WEB_ROOT } from '../design/colour-math';
 import { lineOf, NL, type SourceFile, sourceFiles } from '../design/scan';
@@ -54,29 +54,18 @@ export const SCAN_DIRS = [
   'types',
 ] as const;
 
-/** The tracked non-test TypeScript files at the web root (git ls-files at a363840). */
-export const ROOT_FILES = [
-  'auth-actions.ts',
-  'auth.config.ts',
-  'auth.ts',
-  'codegen.ts',
-  'global.d.ts',
-  'instrumentation-client.ts',
-  'instrumentation.ts',
-  'next-env.d.ts',
-  'next.config.ts',
-  'playwright.config.ts',
-  'proxy.ts',
-] as const;
-
 const BACKSLASH = String.fromCharCode(92);
 
-/** Every non-test .ts and .tsx file of apps/web, sorted by rel. */
+/** Every non-test .ts and .tsx file of apps/web (the web root read from disk), sorted by rel. */
 export function webSourceFiles(): SourceFile[] {
-  const rootFiles = ROOT_FILES.map((rel) => ({
-    rel,
-    text: readFileSync(path.join(WEB_ROOT, rel), 'utf8'),
-  }));
+  const rootFiles = readdirSync(WEB_ROOT, { withFileTypes: true })
+    .filter(
+      (entry) => entry.isFile() && /[.]tsx?$/.test(entry.name) && !entry.name.includes('.test.'),
+    )
+    .map((entry) => ({
+      rel: entry.name,
+      text: readFileSync(path.join(WEB_ROOT, entry.name), 'utf8'),
+    }));
   return [...sourceFiles(SCAN_DIRS, ['.ts', '.tsx']), ...rootFiles].sort((a, b) =>
     a.rel.localeCompare(b.rel),
   );
