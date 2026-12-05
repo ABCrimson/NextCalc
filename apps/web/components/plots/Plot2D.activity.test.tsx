@@ -332,6 +332,6 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
     });
     await waitFor(() => expect(create).toHaveBeenCalledTimes(callsBefore + 2));
     const second = await builtRenderer(callsBefore + 1);
-    await waitFor(() => expect(second.resize).toHaveBeenCalledWith(800, 600, 2));
+    await waitFor(() => expect(second.resize).toHaveBeenLastCalledWith(800, 600, 2));
   });
 });

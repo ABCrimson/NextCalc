@@ -176,6 +176,23 @@ describe('ProfileOverview under Activity (spec 6.6 A4, E9 A4 row 10)', () => {
     expect(screen.queryByText('boom')).not.toBeInTheDocument();
   });
 
+  it('starts the next opening afresh after a save that failed while shown', async () => {
+    const user = userEvent.setup();
+    save.updateProfile.mockResolvedValueOnce({ error: new Error('boom') });
+    render(<Route mode="visible" />);
+
+    await user.click(screen.getByRole('button', { name: 'edit' }));
+    const name = await screen.findByRole('textbox', { name: 'editName' });
+    await user.clear(name);
+    await user.type(name, 'Bea');
+    await user.click(screen.getByRole('button', { name: 'editSave' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'edit' }));
+    expect(await screen.findByRole('textbox', { name: 'editName' })).toHaveValue('Ada');
+    expect(screen.queryByText('boom')).not.toBeInTheDocument();
+  });
+
   // A guard: on the installed React the hide's close waits for the pending pick and commits with its
   // error, so a close-edge reset also cleared it; this case keeps the open-edge reset from being dropped.
   it('opens the avatar dialog without the error of a pick that failed while the page was hidden', async () => {

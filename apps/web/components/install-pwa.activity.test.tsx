@@ -5,10 +5,6 @@ import { trackListeners } from '@/test/activity-kit';
 import { InstallPWA } from './install-pwa';
 
 beforeEach(() => {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn().mockImplementation((query: string) => ({ matches: false, media: query })),
-  );
   window.localStorage.clear();
 });
 

@@ -91,7 +91,8 @@ describe('TransformerVisualizer under Activity (E9 A2 row 12)', () => {
 
     afterEach(() => {
       layout.boxed = true;
-      // Removing the own properties uncovers the Element.prototype ones again.
+      layout.w = 360;
+      // Removing the own properties uncovers the inherited ones (HTMLElement.prototype and Element.prototype in happy-dom) again.
       for (const key of ['clientWidth', 'clientHeight', 'getClientRects']) {
         Reflect.deleteProperty(HTMLCanvasElement.prototype, key);
       }
@@ -141,6 +142,9 @@ describe('TransformerVisualizer under Activity (E9 A2 row 12)', () => {
       act(() => {
         frames.step();
       });
+      expect(canvas?.width).toBe(
+        Math.round(layout.w * Math.min(window.devicePixelRatio || 1, 2.5)),
+      );
       act(() => {
         rerender(visualizer('hidden'));
       });
@@ -156,6 +160,14 @@ describe('TransformerVisualizer under Activity (E9 A2 row 12)', () => {
       expect(canvas?.width).toBe(
         Math.round(layout.w * Math.min(window.devicePixelRatio || 1, 2.5)),
       );
+      expect(canvas?.style.width).toBe('');
+      expect(canvas?.style.height).toBe('');
+
+      layout.w = 500;
+      act(() => {
+        frames.step();
+      });
+      expect(canvas?.width).toBe(Math.round(500 * Math.min(window.devicePixelRatio || 1, 2.5)));
     });
   });
 });
