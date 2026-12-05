@@ -234,10 +234,12 @@ export function SurfaceEditor3D({
 
   // Plot3D builds a fresh renderer on mount and again on every Activity show (its init
   // effect re-runs), so re-apply the toggles the hidden page kept: a new renderer starts
-  // with both effects off.
+  // with both effects off. Plot3D hands null when a hide disposes its renderer, so a toggle
+  // clicked before the next one is ready reaches no disposed renderer.
   const handleRendererReady = useCallback(
-    (renderer: RendererWithExtras) => {
+    (renderer: RendererWithExtras | null) => {
       rendererRef.current = renderer;
+      if (!renderer) return;
       if (envMapEnabled) {
         renderer.setEnvMapEnabled(true, { theme: spaceTheme, resolution: cubemapRes });
       }

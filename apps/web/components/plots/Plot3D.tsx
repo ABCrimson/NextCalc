@@ -42,9 +42,12 @@ export interface Plot3DProps {
    * Called each time a WebGL3DRenderer is created and initialized: on mount,
    * when enableControls changes, and on every Activity show.
    * Receives the renderer instance so callers can invoke methods like
-   * `setEnvMapEnabled()` and `setSsaoEnabled()` directly.
+   * `setEnvMapEnabled()` and `setSsaoEnabled()` directly. Called with null
+   * when the cleanup (an unmount, an Activity hide or an enableControls
+   * change) disposes the renderer, so the parent never holds a disposed one;
+   * the next renderer arrives through a later call.
    */
-  onRendererReady?: (renderer: RendererWithExtras) => void;
+  onRendererReady?: (renderer: RendererWithExtras | null) => void;
 }
 
 /**
@@ -97,10 +100,12 @@ export function Plot3D({
   const [canvasSize, setCanvasSize] = useState({ width, height });
   // The (CSS width, CSS height, dpr) last passed to renderer.resize().
   const appliedSizeRef = useRef<{ width: number; height: number; dpr: number } | null>(null);
+  // A hide disposes the renderer while isReady stays true; each renderer built (again on an Activity show) bumps this so the sizing effect sizes and draws it.
+  const [rendererEpoch, setRendererEpoch] = useState(0);
 
-  // Effect Event: the init effect calls the latest callback without
-  // re-running (and rebuilding the renderer) when its identity changes.
-  const emitRendererReady = useEffectEvent((renderer: RendererWithExtras) => {
+  // Effect Event: the init effect and its cleanup call the latest callback
+  // without re-running (and rebuilding the renderer) when its identity changes.
+  const emitRendererReady = useEffectEvent((renderer: RendererWithExtras | null) => {
     onRendererReady?.(renderer);
   });
 
@@ -134,6 +139,7 @@ export function Plot3D({
         }
 
         rendererRef.current = renderer;
+        setRendererEpoch((n) => n + 1);
 
         // Notify the parent that the renderer is ready so it can call
         // extended methods (setEnvMapEnabled, setSsaoEnabled, etc.)
@@ -208,6 +214,7 @@ export function Plot3D({
       if (rendererRef.current) {
         rendererRef.current.dispose();
         rendererRef.current = null;
+        emitRendererReady(null);
       }
       appliedSizeRef.current = null;
     };
@@ -253,6 +260,8 @@ export function Plot3D({
 
   // Size the canvas's CSS box and hand the renderer CSS pixels plus the device
   // pixel ratio; the renderer owns the backing store (three applies the ratio).
+  // A renderer built on an Activity show is sized here too: the hide cleared appliedSizeRef.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendererEpoch` is a trigger; each renderer built (again on an Activity show) is sized and drawn here, read through rendererRef and canvasRef.
   useEffect(() => {
     const canvas = canvasRef.current;
     const renderer = rendererRef.current;
@@ -277,7 +286,7 @@ export function Plot3D({
     if (isReady) {
       renderer.render(config);
     }
-  }, [canvasSize.width, canvasSize.height, isReady, config]);
+  }, [canvasSize.width, canvasSize.height, isReady, rendererEpoch, config]);
 
   return (
     <div ref={containerRef} className={`relative size-full ${className}`}>

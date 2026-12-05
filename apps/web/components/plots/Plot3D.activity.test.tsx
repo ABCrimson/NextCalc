@@ -23,7 +23,9 @@ const fakes = vi.hoisted(() => {
   };
   return {
     vec3,
-    renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
+    renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn> }>,
+    // When set, initialize() waits on it: a renderer built on show is still starting.
+    hold: null as Promise<void> | null,
     controls: [] as Array<{
       dispose: ReturnType<typeof vi.fn>;
       object: { position: Vec3 };
@@ -43,7 +45,9 @@ vi.mock('@nextcalc/plot-engine', async (importOriginal) => {
     constructor() {
       fakes.renderers.push(this);
     }
-    async initialize() {}
+    initialize() {
+      return fakes.hold ?? Promise.resolve();
+    }
     getCamera() {
       return this.camera;
     }
@@ -76,7 +80,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
   fakes.renderers.length = 0;
   fakes.controls.length = 0;
+  fakes.hold = null;
 });
+
+/** Stubs ResizeObserver and returns a function that delivers a container size to the last one observing. */
+function stubResizeObserver(): (width: number, height: number) => void {
+  let deliver: ResizeObserverCallback | null = null;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        deliver = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return (width, height) => {
+    // Plot3D reads only contentRect from each entry.
+    deliver?.([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver);
+  };
+}
 
 const config = {
   type: '3d-surface',
@@ -86,9 +111,12 @@ const config = {
   resolution: 4,
 } as never;
 
-const view = (mode: 'visible' | 'hidden') => (
+const view = (
+  mode: 'visible' | 'hidden',
+  onRendererReady: (renderer: unknown) => void = () => {},
+) => (
   <Activity mode={mode}>
-    <Plot3D config={config} enableControls />
+    <Plot3D config={config} enableControls onRendererReady={onRendererReady} />
   </Activity>
 );
 
@@ -125,5 +153,54 @@ describe('Plot3D under Activity (E9 A2 row 24)', () => {
 
     expect(fakes.controls[1]?.object.position).toMatchObject({ x: 3, y: 4, z: 5 });
     expect(fakes.controls[1]?.target).toMatchObject({ x: 1, y: 0, z: 0 });
+  });
+
+  it('sizes the renderer it builds on show to the container size reported while it was starting', async () => {
+    queueFrames();
+    const fireRO = stubResizeObserver();
+    const { rerender } = render(view('visible'));
+    await waitFor(() => expect(fakes.controls).toHaveLength(1));
+    act(() => {
+      fireRO(800, 600);
+    });
+
+    act(() => {
+      rerender(view('hidden'));
+    });
+    let resolve = () => {};
+    fakes.hold = new Promise<void>((done) => {
+      resolve = done;
+    });
+    act(() => {
+      rerender(view('visible'));
+    });
+    // The window was resized while the page was hidden: the observer reports the new size
+    // on show, before the new renderer has finished starting.
+    act(() => {
+      fireRO(1024, 768);
+    });
+    await act(async () => {
+      resolve();
+    });
+    await waitFor(() => expect(fakes.controls).toHaveLength(2));
+
+    expect(fakes.renderers[1]?.resize).toHaveBeenCalledWith(1024, 768, expect.any(Number));
+  });
+
+  it('hands its parent null when a hide disposes the renderer, then the renderer built on show', async () => {
+    queueFrames();
+    const onRendererReady = vi.fn();
+    const { rerender } = render(view('visible', onRendererReady));
+    await waitFor(() => expect(onRendererReady).toHaveBeenCalledWith(fakes.renderers[0]));
+
+    act(() => {
+      rerender(view('hidden', onRendererReady));
+    });
+    expect(onRendererReady).toHaveBeenLastCalledWith(null);
+
+    act(() => {
+      rerender(view('visible', onRendererReady));
+    });
+    await waitFor(() => expect(onRendererReady).toHaveBeenLastCalledWith(fakes.renderers[1]));
   });
 });
