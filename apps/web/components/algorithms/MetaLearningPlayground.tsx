@@ -373,11 +373,6 @@ export function MetaLearningPlayground({
   const [selectedTask, setSelectedTask] = useState<MAMLTask | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // canvasWrapperRef is attached to the element that fills the card content
-  // width. ResizeObserver on this element gives us the true CSS layout
-  // dimensions at all times — no dependency on clientWidth which can be
-  // stale or zero before the first paint.
-  const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const [canvasZoom, setCanvasZoom] = useState<number>(1.0);
   const [canvasDisplaySize, setCanvasDisplaySize] = useState<{
     width: number;
@@ -396,11 +391,15 @@ export function MetaLearningPlayground({
     return innerLoop(currentModel, selectedTask, mamlState.innerSteps, mamlState.innerLearningRate);
   }, [selectedTask, currentModel, mamlState.innerSteps, mamlState.innerLearningRate]);
 
-  // Keep canvasDisplaySize in sync with the wrapper's true CSS dimensions.
+  // Keep canvasDisplaySize in sync with the CSS layout size of the canvas
+  // wrapper, the element that fills the card content width: no dependency on
+  // clientWidth, which can be stale or zero before the first paint.
   // ResizeObserver fires after layout so we always have accurate values
-  // before the drawing useEffect runs.
-  useEffect(() => {
-    const wrapper = canvasWrapperRef.current;
+  // before the drawing useEffect runs. A callback ref, because the wrapper is
+  // rendered only while a task is selected: React calls it each time the
+  // wrapper is attached (a task selected, a show under Activity) and runs its
+  // cleanup each time it is detached (Reset, a hide, unmount).
+  const observeCanvasWrapper = useCallback((wrapper: HTMLDivElement | null) => {
     if (!wrapper) return;
 
     const observer = new ResizeObserver((entries) => {
@@ -878,7 +877,7 @@ export function MetaLearningPlayground({
                    * affected by the zoom level.
                    */}
                   <div
-                    ref={canvasWrapperRef}
+                    ref={observeCanvasWrapper}
                     className="rounded-xl overflow-hidden"
                     style={{
                       background: 'rgba(12,10,32,0.60)',
