@@ -156,4 +156,44 @@ describe('ZKPComputeVisualizer under Activity', () => {
     );
     expect(run().disabled).toBe(false);
   });
+
+  it('clears the last run timing when a hide cuts a second run off', async () => {
+    gpuAnswers(true);
+    const { rerender } = render(visualizer('visible'));
+    await screen.findAllByRole('gridcell');
+    // Let the 300 ms 'generating' step settle so the run starts from 'idle'.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+
+    const run = () =>
+      screen.getByRole('button', { name: 'Run batch verification' }) as HTMLButtonElement;
+    fireEvent.click(run());
+    await waitFor(() => expect(cellStates().every((s) => s === 'verified')).toBe(true), {
+      timeout: 2000,
+    });
+    expect(screen.getByText('GPU', { selector: 'dt' })).toBeTruthy();
+
+    // The second run waits on a GPU pass the test resolves by hand.
+    let resolveGpu: (r: BatchVerifyResult) => void = () => {};
+    gpuMock.mockImplementation(
+      () =>
+        new Promise<BatchVerifyResult>((resolve) => {
+          resolveGpu = resolve;
+        }),
+    );
+    fireEvent.click(run());
+    await waitFor(() => expect(run().disabled).toBe(true));
+
+    act(() => {
+      rerender(visualizer('hidden'));
+    });
+    await act(async () => {
+      resolveGpu({ verified: Array(16).fill(true), elapsedMs: 1, usedGPU: true });
+    });
+    act(() => {
+      rerender(visualizer('visible'));
+    });
+
+    expect(cellStates().includes('verifying')).toBe(false);
+    await waitFor(() => expect(screen.queryByText('GPU', { selector: 'dt' })).toBeNull());
+  });
 });

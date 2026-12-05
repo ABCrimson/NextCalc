@@ -247,6 +247,9 @@ export function ZKPComputeVisualizer({
 
     // Reset cell states to "verifying"
     setCells((prev) => prev.map((c) => ({ ...c, state: 'verifying', isValid: false })));
+    // A new run has no timing yet: a hide that cuts it off settles to idle with no stale panel.
+    setGpuResult(null);
+    setCpuResult(null);
     setGpuMismatches(0);
 
     // ── GPU pass ────────────────────────────────────────────────────────────
