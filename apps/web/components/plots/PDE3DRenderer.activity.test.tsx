@@ -6,7 +6,7 @@ import { queueFrames } from '@/test/activity-kit';
 
 const fakes = vi.hoisted(() => ({
   renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn>; render: ReturnType<typeof vi.fn> }>,
-  controls: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
+  controls: [] as Array<{ dispose: ReturnType<typeof vi.fn>; target: import('three').Vector3 }>,
 }));
 
 vi.mock('three', async (importOriginal) => {
@@ -27,16 +27,19 @@ vi.mock('three', async (importOriginal) => {
   return { ...actual, WebGLRenderer: FakeWebGLRenderer };
 });
 
-vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
-  OrbitControls: class {
-    target = { set: vi.fn() };
-    update = vi.fn();
-    dispose = vi.fn();
-    constructor() {
-      fakes.controls.push(this);
-    }
-  },
-}));
+vi.mock('three/examples/jsm/controls/OrbitControls.js', async () => {
+  const { Vector3 } = await vi.importActual<typeof import('three')>('three');
+  return {
+    OrbitControls: class {
+      target = new Vector3();
+      update = vi.fn();
+      dispose = vi.fn();
+      constructor() {
+        fakes.controls.push(this);
+      }
+    },
+  };
+});
 
 import { PDE3DRenderer } from './PDE3DRenderer';
 
@@ -76,6 +79,7 @@ describe('PDE3DRenderer under Activity (E9 A2 row 22)', () => {
   it('restores the orbited camera when Activity shows it again', () => {
     queueFrames();
     const start = fakes.renderers.length;
+    const ctrlStart = fakes.controls.length;
     const view = (mode: 'visible' | 'hidden') => (
       <Activity mode={mode}>
         <PDE3DRenderer
@@ -89,9 +93,11 @@ describe('PDE3DRenderer under Activity (E9 A2 row 22)', () => {
       </Activity>
     );
     const { rerender } = render(view('visible'));
-    // animate() renders once synchronously; its second argument is the scene's camera. The user orbits it.
+    // animate() renders once synchronously; its second argument is the scene's camera.
+    // The user orbits the camera and pans the controls' target.
     const camera: THREE.PerspectiveCamera = fakes.renderers[start]?.render.mock.calls[0]?.[1];
     camera.position.set(1, 2, 3);
+    fakes.controls[ctrlStart]?.target.set(4, 5, 6);
 
     act(() => {
       rerender(view('hidden'));
@@ -100,9 +106,11 @@ describe('PDE3DRenderer under Activity (E9 A2 row 22)', () => {
       rerender(view('visible'));
     });
 
-    // The show builds a new renderer and camera; the camera starts where the user left the old one.
+    // The show builds a new renderer, camera and controls; they start where the user left
+    // the old ones.
     const shown: THREE.PerspectiveCamera = fakes.renderers[start + 1]?.render.mock.calls[0]?.[1];
     expect(shown).not.toBe(camera);
     expect(shown.position.toArray()).toEqual([1, 2, 3]);
+    expect(fakes.controls[ctrlStart + 1]?.target.toArray()).toEqual([4, 5, 6]);
   });
 });

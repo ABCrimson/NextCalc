@@ -83,7 +83,7 @@ describe('WebGPUHeatmap under Activity (E9 A2 row 29)', () => {
       </Activity>
     );
     const { rerender } = render(heatmap('visible'));
-    await screen.findByTestId('webgl-fallback');
+    const fallback = await screen.findByTestId('webgl-fallback');
 
     act(() => {
       rerender(heatmap('hidden'));
@@ -95,6 +95,6 @@ describe('WebGPUHeatmap under Activity (E9 A2 row 29)', () => {
 
     expect(requestAdapter).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('webgl-fallback')).toBeTruthy();
+    expect(screen.getByTestId('webgl-fallback')).toBe(fallback);
   });
 });

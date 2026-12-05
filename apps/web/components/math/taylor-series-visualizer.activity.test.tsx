@@ -53,6 +53,7 @@ describe('TaylorSeriesVisualizer under Activity', () => {
     await act(async () => rerender(page('hidden')));
     await act(async () => rerender(page('visible')));
 
+    await waitFor(() => expect(screen.queryByText('Computing...')).toBeNull());
     expect(screen.queryByText('1 / 5')).toBeNull();
     await screen.findByText('5 / 5', undefined, { timeout: 4000 });
   });
