@@ -156,6 +156,7 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-x64@7.2.0-dev.20261204.2"
   - axe-core@4.14.1-canary.2bd3ec7
   - framer-motion@15.0.1
+  - lucide-react@1.88.0
   - miniflare@5.20261201.0-beta
   - motion-dom@15.0.1
   - motion-utils@15.0.0
