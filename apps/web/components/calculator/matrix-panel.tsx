@@ -2,7 +2,7 @@
 
 import { AlertCircle, Check, Copy, Info, MoreVertical, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useEffect, useRef, useState, useTransition } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -249,10 +249,30 @@ export function MatrixPanel() {
   const [copiedResult, setCopiedResult] = useState(false);
   const [isPending, startTransition] = useTransition();
   // Identifies the newest operation; a result from an older one, from before
-  // the matrices changed, or from after unmount is dropped.
+  // the matrices changed, or from after a hide (Activity) or unmount is dropped.
   const requestRef = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(false);
+  // Set while the error banner holds a copy failure, so a hide drops that banner and leaves an operation's error.
+  const copyErrorRef = useRef(false);
+  // Which dropdown menu is open: a preset menu of A or B, or the result menu.
+  const [openMenu, setOpenMenu] = useState<'A' | 'B' | 'result' | null>(null);
+  const menuOpenChange = (menu: 'A' | 'B' | 'result') => (open: boolean) =>
+    setOpenMenu((current) => (open ? menu : current === menu ? null : current));
+  // A client navigation hides this page (Activity) instead of unmounting it, and the hide clears the 2 s reset
+  // timer. An open menu, the copy check mark and a copy failure belong to the visit that made them, so the hide
+  // drops them (preserving-ui-state.md, "Expandable UI" and "Resetting stale status messages").
+  useLayoutEffect(
+    () => () => {
+      setOpenMenu(null);
+      setCopiedResult(false);
+      if (copyErrorRef.current) {
+        copyErrorRef.current = false;
+        setError(null);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -362,6 +382,7 @@ export function MatrixPanel() {
     const requestId = requestRef.current;
     startTransition(async () => {
       setError(null);
+      copyErrorRef.current = false;
       setResult(null);
 
       try {
@@ -523,7 +544,9 @@ export function MatrixPanel() {
         setCopiedResult(false);
       }, COPY_FEEDBACK_MS);
     } catch (_err) {
+      if (!mountedRef.current) return;
       setError(t('errors.copyFailed'));
+      copyErrorRef.current = true;
     }
   };
 
@@ -536,7 +559,7 @@ export function MatrixPanel() {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <Label className="text-base font-semibold">{t('matrixLabel', { label })}</Label>
-          <DropdownMenu>
+          <DropdownMenu open={openMenu === matrixKey} onOpenChange={menuOpenChange(matrixKey)}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" aria-label={t('preset.aria', { label })}>
                 <Plus className="size-4 mr-1" />
@@ -778,7 +801,7 @@ export function MatrixPanel() {
         <div className="flex items-center justify-between">
           <Label className="text-base font-semibold">{t('result.heading')}</Label>
           <div className="flex gap-2">
-            <DropdownMenu>
+            <DropdownMenu open={openMenu === 'result'} onOpenChange={menuOpenChange('result')}>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label={t('result.options')}>
                   <MoreVertical className="size-4" />

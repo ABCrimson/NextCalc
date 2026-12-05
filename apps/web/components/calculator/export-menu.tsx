@@ -11,6 +11,7 @@
  *   - Full keyboard navigation (Arrow keys, Enter, Escape) via Radix DropdownMenu.
  *   - Descriptive aria-labels on every interactive element.
  *   - Error state announced via `role="alert"` live region.
+ *   - Hiding the route (Activity) closes the menu and drops the error.
  *   - Focus rings per project convention.
  *
  * @module components/calculator/export-menu
@@ -18,7 +19,7 @@
 
 import { ChevronDown, Download, FileCode, FileText, Image, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -51,6 +52,17 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
   const [isExporting, setIsExporting] = useState(false);
   const [activeFormat, setActiveFormat] = useState<ExportFormat | null>(null);
   const [hasError, setHasError] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // A client navigation hides this route (Activity) instead of unmounting it. The open menu and a failed export's
+  // alert are transient, so the hide closes the one and drops the other (preserving-ui-state.md, "Expandable UI"
+  // and "Resetting stale status messages").
+  useLayoutEffect(
+    () => () => {
+      setMenuOpen(false);
+      setHasError(false);
+    },
+    [],
+  );
 
   const isDisabled = latex.trim() === '' || isExporting;
 
@@ -77,7 +89,7 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
 
   return (
     <div className={cn('relative inline-flex flex-col items-end gap-1', className)}>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
