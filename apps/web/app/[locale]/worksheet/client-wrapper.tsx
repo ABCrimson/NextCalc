@@ -147,7 +147,14 @@ export function WorksheetClientWrapper({
   // Fork-on-open: non-owners get a detached local draft (worksheetId null,
   // version 0) so their edits autosave as a NEW worksheet they own instead of
   // 409-conflicting against the owner's row.
+  // Each load result is applied once, because Activity re-runs this effect on
+  // show with the kept useActionState result (preserving-ui-state.md,
+  // "Tracking whether an Effect has run before"); a reload is a new result and
+  // still applies.
+  const appliedLoadRef = useRef(loadState);
   useEffect(() => {
+    if (appliedLoadRef.current === loadState) return;
+    appliedLoadRef.current = loadState;
     if (loadState.success && loadState.data) {
       const { worksheetId, title, cells, version, isOwner, visibility } = loadState.data;
       store.getState().hydrate({

@@ -1,14 +1,20 @@
 /**
  * Autosave behaviour of the worksheet client wrapper: one save in flight at a
  * time, no stale-version self-conflict, visible failures, and conflict
- * resolution. The editor is stubbed; the save action is a controllable promise.
+ * resolution; and the load result on a return to the page (Activity), applied
+ * once. The editor is stubbed; the save action is a controllable promise.
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/actions/types';
-import { loadWorksheet, type SaveWorksheetResult, saveWorksheet } from '@/lib/actions/worksheet';
+import {
+  type LoadWorksheetResult,
+  loadWorksheet,
+  type SaveWorksheetResult,
+  saveWorksheet,
+} from '@/lib/actions/worksheet';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 import { WorksheetClientWrapper } from './client-wrapper';
 
@@ -243,4 +249,73 @@ describe('WorksheetClientWrapper autosave', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('notSaved failed');
     },
   );
+});
+
+describe('WorksheetClientWrapper load on return', () => {
+  const firstDocument: LoadWorksheetResult = {
+    worksheetId: 'ws-1',
+    title: 'First load',
+    cells: [],
+    version: 1,
+    isOwner: true,
+    visibility: 'PRIVATE',
+  };
+  const firstLoad: ActionResult<LoadWorksheetResult> = { success: true, data: firstDocument };
+
+  const view = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <WorksheetClientWrapper worksheetId="ws-1" />
+    </Activity>
+  );
+
+  /** Loads the first version, edits it and autosaves it as version 2, then hides and shows the page. */
+  async function editSaveAndReturn() {
+    const { rerender } = render(view('visible'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(useWorksheetStore.getState().worksheet.title).toBe('First load');
+
+    await edit('Edited and saved');
+    await passDebounce();
+    await settle(0, { success: true, data: { worksheetId: 'ws-1', version: 2 } });
+    expect(useWorksheetStore.getState().version).toBe(2);
+
+    await act(async () => {
+      rerender(view('hidden'));
+    });
+    await act(async () => {
+      rerender(view('visible'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+  }
+
+  it('keeps the saved document when the reload on return fails', async () => {
+    vi.mocked(loadWorksheet)
+      .mockResolvedValueOnce(firstLoad)
+      .mockResolvedValue({ success: false, code: 'FAILED' });
+
+    await editSaveAndReturn();
+
+    expect(loadWorksheet).toHaveBeenCalledTimes(2);
+    expect(useWorksheetStore.getState().worksheet.title).toBe('Edited and saved');
+    expect(useWorksheetStore.getState().version).toBe(2);
+  });
+
+  it('applies the reload on return when it brings a newer document', async () => {
+    vi.mocked(loadWorksheet)
+      .mockResolvedValueOnce(firstLoad)
+      .mockResolvedValue({
+        success: true,
+        data: { ...firstDocument, title: 'From another device', version: 3 },
+      });
+
+    await editSaveAndReturn();
+
+    expect(loadWorksheet).toHaveBeenCalledTimes(2);
+    expect(useWorksheetStore.getState().worksheet.title).toBe('From another device');
+    expect(useWorksheetStore.getState().version).toBe(3);
+  });
 });
