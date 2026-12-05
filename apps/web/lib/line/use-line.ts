@@ -235,7 +235,7 @@ export function useLine(opts: { readonly angleUnit: 'rad' | 'deg' }): {
   }, [run]);
 
   // Activity runs this cleanup on every hide and on unmount (preserving-ui-state.md:540): it cancels the run
-  // and the pending debounce. Every show runs the setup again (:105, :600): it runs the kept input again when
+  // and the pending debounce. Every show runs the setup again (:105, :601): it runs the kept input again when
   // the hide cut its run or its debounce short. The example (spec 4.3 Empty) runs on first mount, and again
   // only if a hide cut it short.
   useEffect(() => {

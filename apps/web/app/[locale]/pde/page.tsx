@@ -109,7 +109,8 @@ export default function PDESolverPage() {
   useEffect(() => {
     const key = `${equationType}|${initialCondition}|${gridSize}|${timeSteps}|${diffusionCoeff}|${waveSpeed}`;
     if (solvedKeyRef.current === key) {
-      // A run this one replaced was terminated before it finished: end its computing state.
+      // Inputs match the last finished solve. If they came back while a newer run was in flight, its cleanup
+      // terminated that worker: end its computing state (a no-op on an Activity show).
       setIsComputing(false);
       return undefined;
     }

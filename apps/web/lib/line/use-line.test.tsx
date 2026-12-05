@@ -416,12 +416,11 @@ describe('useLine with a fake compute manager', () => {
     expect(fake.runs[1]!.cancel).toHaveBeenCalledTimes(1);
   });
 
-  describe('under Activity (preserving-ui-state.md:540, :600: a hide cleans the effects up, a show runs them again)', () => {
+  describe('under Activity (preserving-ui-state.md:540, :601: a hide cleans the effects up, a show runs them again)', () => {
     let mode: 'visible' | 'hidden';
     const renderInActivity = (strict = false) => {
       mode = 'visible';
-      // reactStrictMode puts StrictMode at the root (@testing-library/react 16.3.3, dist/pure.js:132-133); a
-      // StrictMode inside the wrapper component did not replay the effects on mount here.
+      // reactStrictMode puts StrictMode at the root (@testing-library/react 16.3.3, dist/pure.js:132-133, types/index.d.ts:163).
       return renderHook(() => useLine({ angleUnit: 'deg' }), {
         reactStrictMode: strict,
         wrapper: ({ children }: { readonly children: ReactNode }) => (

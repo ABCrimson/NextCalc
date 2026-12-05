@@ -84,7 +84,7 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
 test.describe('hidden route: /en/graphs-full (A2 batch 1)', () => {
   // Both keys exist only while the graphs-full context menu is open (graphs-full/page.tsx:743-758), and this test
   // does not open it: they read 0 on both pages, and stay listed so that a listener the page adds outside the
-  // menu later is caught. The particle loop (cancelled at page.tsx:1080) is what this block tells apart.
+  // menu later is caught. The particle loop (cancelled at page.tsx:1090) is what this block tells apart.
   const KEYS = ['document:mousedown', 'document:keydown'] as const;
 
   test('leaving /en/graphs-full releases its window and document listeners and its animation frames', async ({
@@ -160,8 +160,8 @@ test.describe('hidden route: /en/algorithms/dijkstra (A2 batch 2)', () => {
 });
 
 test.describe('hidden route: /en/plot (A2 batch 3)', () => {
-  // The plot page passes enableAnnotations to Plot2D (plot/page.tsx:968, :1318), so its window keydown listener
-  // (Plot2D.tsx:502) is live at rest and must leave with the page (:503). Frames are counted on /en/solver, which
+  // The plot page passes enableAnnotations to Plot2D (plot/page.tsx:970, :1320), so its window keydown listener
+  // (Plot2D.tsx:515) is live at rest and must leave with the page (:516). Frames are counted on /en/solver, which
   // does not animate (the reference's precondition), so a frame counted there comes from the hidden page.
   const KEYS = ['window:keydown'] as const;
 
@@ -370,7 +370,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await page.goto('/en/learn/calculus');
     await settle(page);
     const main = page.locator('#main-content');
-    // The button's name is the component's own copy (knowledge-explorer.tsx:286); signed out the action answers with an error.
+    // The button's name is the component's own copy (knowledge-explorer.tsx:296); signed out the action answers with an error.
     await main.getByRole('button', { name: 'Add bookmark', exact: true }).first().click();
     await expect(main.getByRole('alert')).toBeVisible();
     await leaveAndReturn(page, /[/]en[/]learn[/]calculus$/);
@@ -390,7 +390,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await page.goto('/en/worksheet');
     await settle(page);
     await addMathCellAfterFirst(page);
-    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx:59, lib/actions/worksheet.ts:64).
+    // Signed out, the debounced autosave fails with UNAUTHENTICATED (client-wrapper.tsx:60, lib/actions/worksheet.ts:64).
     const saveError = page
       .getByRole('alert')
       .filter({ hasText: message('worksheet.autosave.signIn') });
