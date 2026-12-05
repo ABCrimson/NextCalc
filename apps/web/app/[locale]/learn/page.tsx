@@ -28,11 +28,16 @@ export async function generateMetadata({
  * Cached data loader for the learning hub.
  *
  * The topic list and definition counts come from the static knowledge base
- * in math-engine and never change at runtime. `'use cache'` keeps the result
- * in the in-memory LRU of the server instance that computed it, for the `max`
- * profile below or until a new build. A long-lived server reuses it across
- * requests; on a serverless host such as Vercel an entry lives only as long
- * as its instance (installed use-cache.md, "Runtime caching considerations").
+ * in math-engine and never change at runtime. The build prerenders /learn in
+ * every locale and runs this `'use cache'` loader there; the result is stored
+ * with the route's prerender (its resume data cache), and a request reads it
+ * from there instead of running the loader (installed use-cache.md, "Runtime
+ * caching considerations": "Values computed during prerendering are still
+ * reused by later requests"). That holds until the route revalidates on the
+ * `max` profile below or a new build replaces the prerender. A call the
+ * prerender does not answer runs the loader and keeps the result in the
+ * in-memory LRU of that server instance, which on a serverless host typically
+ * does not persist across requests (same section).
  * The page still renders for each request (a blocking route) around this result.
  */
 async function getLearnPageData() {

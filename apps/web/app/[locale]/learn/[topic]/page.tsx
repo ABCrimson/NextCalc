@@ -58,10 +58,15 @@ export async function generateMetadata({
  * Cached loader for static topic content (definitions + problems).
  *
  * Both `getDefinitionsByTopic` and `getProblemsByTopic` return data from the
- * static knowledge base in math-engine. `'use cache'` keeps each topic's result in the
- * in-memory LRU of the server instance that computed it, for its `max` profile or until a
- * new build. A long-lived server reuses it across requests; on a serverless host such as
- * Vercel an entry lives only as long as its instance (installed use-cache.md).
+ * static knowledge base in math-engine. The build prerenders every topic path of
+ * generateStaticParams in every locale and runs this `'use cache'` loader there; each topic's
+ * result is stored with that path's prerender (its resume data cache), and a request reads it
+ * from there instead of running the loader (installed use-cache.md, "Runtime caching
+ * considerations": "Values computed during prerendering are still reused by later requests").
+ * That holds until the path revalidates on the loader's `max` profile or a new build replaces
+ * the prerender. A call the prerender does not answer runs the loader and keeps the result in
+ * the in-memory LRU of that server instance, which on a serverless host typically does not
+ * persist across requests (same section).
  *
  * The user-specific bookmark data is intentionally NOT included here since it
  * depends on the current session.
