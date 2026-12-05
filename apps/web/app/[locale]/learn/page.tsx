@@ -28,10 +28,12 @@ export async function generateMetadata({
  * Cached data loader for the learning hub.
  *
  * The topic list and definition counts come from the static knowledge base
- * in math-engine and never change at runtime. Wrapping them in `'use cache'`
- * lets Next.js reuse the result across requests from the server's in-memory
- * cache until the `max` lifetime below ends or a new build replaces it; the
- * page still renders for each request (a blocking route) around this result.
+ * in math-engine and never change at runtime. `'use cache'` keeps the result
+ * in the in-memory LRU of the server instance that computed it, for the `max`
+ * profile below or until a new build. A long-lived server reuses it across
+ * requests; on a serverless host such as Vercel an entry lives only as long
+ * as its instance (installed use-cache.md, "Runtime caching considerations").
+ * The page still renders for each request (a blocking route) around this result.
  */
 async function getLearnPageData() {
   'use cache';

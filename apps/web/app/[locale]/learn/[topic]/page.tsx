@@ -58,8 +58,10 @@ export async function generateMetadata({
  * Cached loader for static topic content (definitions + problems).
  *
  * Both `getDefinitionsByTopic` and `getProblemsByTopic` return data from the
- * static knowledge base in math-engine; with `'use cache'` Next.js reuses each topic's
- * result across requests, in server memory, until its `max` lifetime or a new build ends it.
+ * static knowledge base in math-engine. `'use cache'` keeps each topic's result in the
+ * in-memory LRU of the server instance that computed it, for its `max` profile or until a
+ * new build. A long-lived server reuses it across requests; on a serverless host such as
+ * Vercel an entry lives only as long as its instance (installed use-cache.md).
  *
  * The user-specific bookmark data is intentionally NOT included here since it
  * depends on the current session.

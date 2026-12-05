@@ -2,8 +2,8 @@
  * Client-Side Instrumentation (Next.js 15.3+/16 file convention)
  *
  * Replaces the deprecated `sentry.client.config.ts`, which emits a deprecation
- * warning and — critically — no longer runs under Turbopack (our `dev` script
- * uses `next dev --turbopack`). Next.js loads this module once on the client
+ * warning and — critically — no longer runs under Turbopack (the bundler of our
+ * `dev` script, `next dev`, since Turbopack is Next 16's default). Next.js loads this module once on the client
  * before the app boots.
  *
  * @sentry/nextjs stays code-split out of DSN-less builds: it is dynamically
@@ -30,10 +30,6 @@ if (SENTRY_CLIENT_DSN) {
 
         // Performance Monitoring
         tracesSampleRate: parseFloat(process.env['NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE'] ?? '0.1'),
-
-        // Session Replay (increase session sampling in production as needed)
-        replaysSessionSampleRate: 0.0,
-        replaysOnErrorSampleRate: 1.0,
 
         // Environment
         environment: process.env['NODE_ENV'] ?? 'development',

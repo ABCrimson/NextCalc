@@ -16,10 +16,10 @@ import { en, toolsMenuItem } from './nav-locators';
  * nonce (proxy.ts), and every inline script of the served HTML whose text script-src governs must
  * carry that nonce. The JSON-LD data block is exempt by its type. No `securitypolicyviolation` event
  * may fire through a load or through one client navigation. It judges a production server: build
- * and run it as DEVELOPMENT.md's Browser Smoke Check shows (CI=1 and the dummy service variables;
- * CI=1 makes playwright.config.ts serve `next start`, as the smoke job in
- * .github/workflows/ci.yml does);
- * the development server's policy allows 'unsafe-eval' (proxy.ts), so every case fails against it.
+ * and run it as DEVELOPMENT.md's Browser Smoke Check shows (CI=1 and the dummy service
+ * variables; CI=1 makes playwright.config.ts serve `next start`, as the smoke job in
+ * .github/workflows/ci.yml does); the development server's policy allows 'unsafe-eval'
+ * (proxy.ts), so every case fails against it.
  *
  * The paths are the sitemap's own in `en` and one more locale, `de`, so a route the sitemap gains
  * joins the gate without an edit, the pages it leaves out on purpose (sign-in and the offline page),

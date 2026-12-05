@@ -300,7 +300,8 @@ Theme colors: `#3B47FF` (primary), `#0F1629` (background) -- derived from `oklch
 ## State Management
 
 - **Zustand 5.1** -- Global state with immer middleware for calculator, worksheets, collaboration
-- **React 19 cache** -- Server-side caching for data fetching
+- **React `cache`** -- per-request deduplication of server reads (one scope per request, nothing shared between requests): `generateMetadata` and the page share one read in `forum/[id]`, `share/[code]` and `problems/[id]` (`resolve-problem.ts`), and `lib/graphql/session-user.ts` loads the signed-in user once per request
+- **`'use cache'` + `cacheLife('max')`** -- the only cross-request cache: the knowledge-base loaders of `app/[locale]/learn/page.tsx` and `learn/[topic]/page.tsx` (Cache Components; every route still renders per request, since `app/[locale]/layout.tsx` sets `export const instant = false`)
 - **Apollo Client** -- GraphQL cache for server data
 
 ```typescript

@@ -71,7 +71,7 @@ apps/web/
 │   └── latex.ts, share.ts, export-client.ts, utils.ts
 ├── i18n/                    # next-intl routing, request config, navigation helpers
 ├── messages/                 # {locale}.json translation files (8 locales)
-├── public/                   # Static assets, PWA icons, manifest.json
+├── public/                   # Static assets and PWA icons (the web manifest is app/manifest.ts, served at /manifest.webmanifest)
 ├── e2e/                       # Playwright end-to-end specs
 ├── test/                      # Cross-cutting Vitest suites (a11y, contracts, design, i18n, integration) and helpers (setup.ts, renderWithIntl.tsx, mocks/); unit tests sit beside their source as name.test.ts(x)
 ├── codegen.ts                 # GraphQL Code Generator config

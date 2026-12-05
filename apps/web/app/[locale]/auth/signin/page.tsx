@@ -271,7 +271,7 @@ function SignInContent() {
           </div>
         </div>
 
-        {/* Guest option — safeCallbackUrl guarantees only a same-origin path. guestHref swaps any locale prefix on it for this page's own locale (and sends a guest to the localized home when the path is / or a protected route, which would only lead back here), so the plain next/link never soft-navigates across the [locale] root param; the locale-aware Link would prefix the path again (/en/en/forum). */}
+        {/* Guest option — safeCallbackUrl guarantees only a same-origin path. guestHref puts the path under this page's own locale, swapping any locale prefix it carries (and sends a guest to the localized home when the path is / or a protected route, which would only lead back here), so the plain next/link never soft-navigates across the [locale] root param; the locale-aware Link would prefix the path again (/en/en/forum). */}
         <div className="text-center">
           <NextLink
             href={guestHref(callbackUrl, locale)}
