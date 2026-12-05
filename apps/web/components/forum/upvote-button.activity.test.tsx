@@ -120,8 +120,14 @@ describe('UpvoteButton with an upvote in flight', () => {
     );
     expect(screen.getByRole('button', { name: 'removeUpvoteAria' })).toHaveTextContent('4');
 
+    // Apollo's update() confirms the cache, and the watching query re-renders the card, before the
+    // mutation settles: the button shows the confirmed count while the flip is still held.
     await act(async () => {
       setPost({ upvoteCount: 4, hasUpvoted: true });
+    });
+    expect(screen.getByRole('button', { name: 'removeUpvoteAria' })).toHaveTextContent('4');
+
+    await act(async () => {
       held.resolve({ data: { toggleUpvote: { upvoted: true, upvoteCount: 4 } } });
     });
 

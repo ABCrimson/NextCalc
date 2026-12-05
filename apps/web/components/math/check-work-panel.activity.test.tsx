@@ -124,8 +124,10 @@ describe('CheckWorkPanel under Activity', () => {
   });
 
   it('hands a failed engine chunk to the nearest error boundary, not to unhandledrejection', async () => {
+    // happy-dom never dispatches a window 'unhandledrejection' event, so the spy listens on the
+    // process, where a rejection nobody handles is reported.
     const unhandled = vi.fn();
-    window.addEventListener('unhandledrejection', unhandled);
+    process.on('unhandledRejection', unhandled);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       render(
@@ -146,7 +148,7 @@ describe('CheckWorkPanel under Activity', () => {
       });
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
-      window.removeEventListener('unhandledrejection', unhandled);
+      process.off('unhandledRejection', unhandled);
     }
   });
 });
