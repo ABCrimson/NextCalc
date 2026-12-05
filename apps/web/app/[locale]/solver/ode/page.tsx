@@ -1550,8 +1550,12 @@ export default function ODESolverPage() {
     ],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only run once on mount
+  // Solve the initial condition once: Activity re-runs effects on every show, and a second solve would append a duplicate trajectory.
+  const solvedOnMountRef = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solves once on first mount, never again on show
   useEffect(() => {
+    if (solvedOnMountRef.current) return;
+    solvedOnMountRef.current = true;
     solve(x0, y0, yp0);
   }, []);
 
