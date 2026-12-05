@@ -57,8 +57,8 @@ export async function generateMetadata({
  * Cached loader for static topic content (definitions + problems).
  *
  * Both `getDefinitionsByTopic` and `getProblemsByTopic` return data from the
- * static knowledge base in math-engine. Wrapping them in `'use cache'` lets
- * Next.js skip re-evaluation across requests and incremental builds.
+ * static knowledge base in math-engine; with `'use cache'` Next.js reuses each topic's
+ * result across requests, in server memory, until its `max` lifetime or a new build ends it.
  *
  * The user-specific bookmark data is intentionally NOT included here since it
  * depends on the current session.

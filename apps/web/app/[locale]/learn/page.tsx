@@ -29,9 +29,9 @@ export async function generateMetadata({
  *
  * The topic list and definition counts come from the static knowledge base
  * in math-engine and never change at runtime. Wrapping them in `'use cache'`
- * lets Next.js memoize the result across requests and incremental builds
- * without requiring a full static page (the page itself may still have
- * dynamic siblings in the layout).
+ * lets Next.js reuse the result across requests from the server's in-memory
+ * cache until the `max` lifetime below ends or a new build replaces it; the
+ * page still renders for each request (a blocking route) around this result.
  */
 async function getLearnPageData() {
   'use cache';
