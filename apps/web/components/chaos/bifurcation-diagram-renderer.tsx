@@ -516,7 +516,7 @@ export function BifurcationDiagramRenderer({
   const warmup = gpuParams?.warmup ?? BIFURCATION_DEFAULTS.warmup;
   const plotPoints = gpuParams?.plotPoints ?? BIFURCATION_DEFAULTS.plotPoints;
   // Inputs of the last finished sweep, its own or the page's (a new prop dataset); null while
-  // one runs or a hide cut it off.
+  // one runs or a hide cut it off. A new prop dataset sets it, which drops the run in flight.
   const doneKeyRef = useRef<string | null>(null);
 
   // ── Compute trigger — re-runs when map params change ────────────────────────
@@ -552,7 +552,7 @@ export function BifurcationDiagramRenderer({
           x0,
           mapType,
         });
-        if (cancelled) return;
+        if (cancelled || doneKeyRef.current !== null) return;
 
         if (result === null) {
           // WebGPU unavailable — run CPU fallback
@@ -565,7 +565,7 @@ export function BifurcationDiagramRenderer({
         setGpuStatus('done');
         doneKeyRef.current = key;
       } catch (_err) {
-        if (!cancelled) runCPU();
+        if (!cancelled && doneKeyRef.current === null) runCPU();
       }
     })();
 
@@ -708,8 +708,9 @@ export function BifurcationDiagramRenderer({
   }, []);
 
   // A new prop dataset is the chaos page's logistic sweep over r 2.5 to 4 (a Regenerate):
-  // the controls, the axes, the title and the badge switch to describe it, and the sweep key
-  // is marked done so the compute effect starts no sweep of its own for it. Picking a map
+  // the controls, the axes, the title and the badge switch to describe it and the zoom and pan
+  // return to the full view, and the sweep key is marked done so the compute effect starts no
+  // sweep of its own for it and drops one in flight. Picking a map
   // afterwards is a new choice and sweeps. This runs after the compute effect, so a show
   // (Activity) with a dataset that arrived while hidden skips the old map's finished sweep
   // first and then adopts the dataset.
