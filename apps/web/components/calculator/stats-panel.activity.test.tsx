@@ -1,6 +1,7 @@
 /**
  * StatsPanel under the Activity boundary a client navigation toggles: a hide
- * clears the copy-feedback timers, so it must clear the copied marks with them.
+ * clears the copy-feedback timers, so it must clear the copied marks with them,
+ * and a 'copy failed' alert must not be on screen again on return.
  * The statistics come from the real engine; `next-intl` keeps the global echo
  * mock of test/setup.ts, so labels read as their keys.
  */
@@ -41,5 +42,42 @@ describe('StatsPanel under Activity', () => {
     });
 
     expect(screen.getByLabelText(/copyStat.*mean/).querySelector('.lucide-check')).toBeNull();
+  });
+
+  it.each([
+    ['Copy All', /copyAll/, 'button'],
+    ['a statistic copy button', /copyStat.*mean/, 'label'],
+  ] as const)('drops the copy-failed alert from %s on a hide', async (_name, target, kind) => {
+    const user = userEvent.setup();
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValue(new Error('denied'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { rerender } = render(<Route mode="visible" />);
+
+      await user.type(
+        await screen.findByPlaceholderText(/manualPlaceholder/i),
+        '1, 2, 3, 4, 5{Enter}',
+      );
+      await user.click(
+        kind === 'button'
+          ? await screen.findByRole('button', { name: target })
+          : await screen.findByLabelText(target),
+      );
+      expect(await screen.findByRole('alert')).toHaveTextContent('copyFailed');
+
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      writeText.mockRestore();
+      consoleError.mockRestore();
+    }
   });
 });

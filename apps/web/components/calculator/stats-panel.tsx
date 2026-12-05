@@ -679,6 +679,8 @@ export function StatsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const copyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  // The copy-failure message the alert shows, so a hide drops it and keeps any validation error.
+  const copyErrorRef = useRef<string | null>(null);
   const [copiedStats, setCopiedStats] = useState<Set<string>>(new Set());
   const [useSampleStats, setUseSampleStats] = useState(true);
 
@@ -855,14 +857,18 @@ export function StatsPanel() {
     (descriptiveOutcome.failed ? t('calculationFailed') : null) ??
     (derivedError ? describeDerivedError(derivedError) : null);
 
-  // Clear every pending copy-feedback timer and the copied marks when Activity hides the panel or it unmounts:
-  // a hidden panel keeps its state but loses its timers, so a mark left set would never clear.
+  // Clear every pending copy-feedback timer, the copied marks and a copy failure when Activity hides
+  // the panel or it unmounts: a hidden panel keeps its state but loses its timers, so a mark left set
+  // would never clear, and a stale 'copy failed' alert would be on screen again on return.
   useLayoutEffect(() => {
     const timers = copyTimers.current;
     return () => {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
       setCopiedStats((prev) => (prev.size === 0 ? prev : new Set()));
+      const failed = copyErrorRef.current;
+      copyErrorRef.current = null;
+      if (failed !== null) setError((prev) => (prev === failed ? null : prev));
     };
   }, []);
 
@@ -965,7 +971,9 @@ export function StatsPanel() {
   const handleCopyStat = async (label: string, value: string) => {
     const success = await copyToClipboard(value);
     if (!success) {
-      setError(t('copyFailed'));
+      const message = t('copyFailed');
+      copyErrorRef.current = message;
+      setError(message);
       return;
     }
     setCopiedStats((prev) => new Set(prev).add(label));
@@ -1008,7 +1016,11 @@ Q3: ${formatNumber(descriptiveStats.q3)}
 IQR: ${formatNumber(descriptiveStats.iqr)}
     `.trim();
 
-    if (!(await copyToClipboard(text))) setError(t('copyFailed'));
+    if (!(await copyToClipboard(text))) {
+      const message = t('copyFailed');
+      copyErrorRef.current = message;
+      setError(message);
+    }
   };
 
   /**
