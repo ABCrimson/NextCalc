@@ -56,8 +56,8 @@ export function usePendingTask() {
  * settles, resolved or rejected, so it is right on return and stays true until the last of
  * overlapping calls settles.
  *
- * Takes the arguments `useMutation` takes, except that `options` sets no `variables`: each call
- * passes its own. Returns `[execute, { pending }]`: `execute` calls Apollo's mutate function and
+ * Takes the arguments `useMutation` takes; `variables` set in `options` do not make any variable
+ * optional at the call, so each call passes its own. Returns `[execute, { pending }]`: `execute` calls Apollo's mutate function and
  * returns its promise unchanged, so a caller's `await`, `try`/`catch`, `onCompleted` and
  * `onError` behave as they do with `useMutation`.
  */

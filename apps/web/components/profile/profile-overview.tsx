@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from '@apollo/client/react';
+import type { OperationVariables } from '@apollo/client';
 import { Trophy } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
@@ -22,6 +22,7 @@ import { Link } from '@/i18n/navigation';
 import { setAvatarIcon } from '@/lib/actions/profile';
 import { useUser } from '@/lib/auth/hooks';
 import { UPDATE_PROFILE_MUTATION } from '@/lib/graphql/operations';
+import { usePendingMutation } from '@/lib/hooks/use-pending-mutation';
 import { AVATAR_ICONS } from '@/lib/profile/avatar-icons';
 import { cn } from '@/lib/utils';
 import { ActivityCalendar } from './activity-calendar';
@@ -491,8 +492,10 @@ function EditProfileDialog({
     }
   }, [open]);
 
-  const [updateProfile, { loading }] =
-    useMutation<UpdateProfileMutationData>(UPDATE_PROFILE_MUTATION);
+  const [updateProfile, { pending: loading }] = usePendingMutation<
+    UpdateProfileMutationData,
+    OperationVariables
+  >(UPDATE_PROFILE_MUTATION);
 
   const handleSubmit = useCallback(
     async (e: FormEvent) => {
