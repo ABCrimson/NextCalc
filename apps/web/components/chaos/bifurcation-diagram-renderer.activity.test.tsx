@@ -66,6 +66,36 @@ describe('BifurcationDiagramRenderer under Activity (E9 A2 row 17)', () => {
     expect(computeBifurcationGPU).toHaveBeenCalledTimes(1);
   });
 
+  it('draws newer `data` across a show without sweeping again', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const regenerated = [
+      { r: 3.2, x: 0.25 },
+      { r: 3.6, x: 0.75 },
+    ];
+    const diagram = (mode: 'visible' | 'hidden', data = SEED) => (
+      <Activity mode={mode}>
+        <BifurcationDiagramRenderer data={data} />
+      </Activity>
+    );
+    const { rerender } = render(diagram('visible'));
+    await waitFor(() => expect(computeBifurcationGPU).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+
+    await act(async () => {
+      rerender(diagram('visible', regenerated));
+    });
+    await act(async () => {
+      rerender(diagram('hidden', regenerated));
+    });
+    await act(async () => {
+      rerender(diagram('visible', regenerated));
+    });
+    await act(async () => {});
+
+    expect(screen.getByText(/^info\.points:/).textContent).toContain('"points":"2"');
+    expect(computeBifurcationGPU).toHaveBeenCalledTimes(1);
+  });
+
   it('closes the preset list when hidden under Activity', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const diagram = (mode: 'visible' | 'hidden') => (

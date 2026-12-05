@@ -190,6 +190,8 @@ export default function ChaosTheoryPage() {
     sweepController.current?.abort();
     const controller = new AbortController();
     sweepController.current = controller;
+    // This run answers the tab's request: opening the tab again does not start another.
+    bifurcationRequested.current = true;
     setIsBifurcating(true);
     setBifurcationProgress(0);
     // Let the loading state paint before the sweep starts.

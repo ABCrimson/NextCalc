@@ -174,6 +174,8 @@ describe('Lorenz3DRenderer across a rebuild', () => {
     await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
     fireEvent.click(getByLabelText('spaceShow'));
     const first = h.renderer;
+    h.camera?.position.set(10, 20, 30);
+    h.controls?.target.set(1, 2, 3);
 
     act(() => {
       rerender(
@@ -186,6 +188,9 @@ describe('Lorenz3DRenderer across a rebuild', () => {
     await waitForNewLoop(first);
 
     expect(h.scene?.background).toHaveProperty('dispose');
+    // A new trajectory starts from the default view, not the orbit the user left.
+    expect(h.camera?.position.toArray()).toEqual([65, 45, 65]);
+    expect([h.controls?.target.x, h.controls?.target.y, h.controls?.target.z]).toEqual([0, 0, 0]);
   });
 
   it('restores the camera view the user left when a show rebuilds the scene', async () => {

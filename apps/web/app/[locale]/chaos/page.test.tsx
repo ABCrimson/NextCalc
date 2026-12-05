@@ -122,12 +122,58 @@ describe('chaos page', () => {
     await act(async () => {
       rerender(page('hidden'));
     });
+    const callsAtHide = logisticCtor.mock.calls.length;
     await act(async () => {
       rerender(page('visible'));
     });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'regenerate' })).toBeEnabled());
-  });
+    // At most the column in flight at the hide finished; the sweep never completed.
+    expect(logisticCtor.mock.calls.length).toBeLessThanOrEqual(callsAtHide + 1);
+    expect(logisticCtor.mock.calls.length).toBeLessThan(501);
+
+    await userEvent.click(screen.getByRole('button', { name: 'regenerate' }));
+    await waitFor(() => expect(screen.getByTestId('bifurcation').textContent).toBe('75000'), {
+      timeout: 10_000,
+    });
+  }, 20_000);
+
+  it('keeps a Regenerate sweep when the Bifurcation tab is opened again', async () => {
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      clock += 20;
+      return clock;
+    });
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <ChaosTheoryPage />
+      </Activity>
+    );
+    const { rerender } = render(page('visible'));
+    await userEvent.click(screen.getByRole('tab', { name: 'bifurcation' }));
+    await waitFor(() => expect(logisticCtor.mock.calls.length).toBeGreaterThan(3));
+    await act(async () => {
+      rerender(page('hidden'));
+    });
+    await act(async () => {
+      rerender(page('visible'));
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'regenerate' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'regenerate' }));
+    await waitFor(() => expect(screen.getByTestId('bifurcation').textContent).toBe('75000'), {
+      timeout: 10_000,
+    });
+    const callsAfterRegenerate = logisticCtor.mock.calls.length;
+
+    await userEvent.click(screen.getByRole('tab', { name: 'lorenz' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'bifurcation' }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(logisticCtor.mock.calls.length).toBe(callsAfterRegenerate);
+    expect(screen.getByRole('button', { name: 'regenerate' })).toBeEnabled();
+  }, 20_000);
 
   it('runs the mount simulations once, not again on every show', async () => {
     const page = (mode: 'visible' | 'hidden') => (

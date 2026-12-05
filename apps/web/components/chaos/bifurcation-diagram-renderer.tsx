@@ -7,6 +7,7 @@ import {
   type MouseEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -29,9 +30,10 @@ export type { BifurcationMapType, BifurcationPoint };
 interface BifurcationDiagramRendererProps {
   data: BifurcationPoint[];
   /**
-   * When true the component manages its own GPU-accelerated data generation
-   * and ignores the `data` prop once the first computation finishes (the chaos page
-   * passes an initial CPU dataset that is shown until then).
+   * When true the component computes its own data on the GPU (CPU fallback), when false
+   * on the CPU. Either way a finished computation replaces the `data` prop it finished
+   * over, and a new `data` array (the chaos page passes its CPU dataset, again on each
+   * Regenerate) replaces the last computation.
    */
   enableGPU?: boolean;
   /** Sampling params used for both the GPU and the CPU path. Defaults to the standard full diagram. */
@@ -463,10 +465,19 @@ export function BifurcationDiagramRenderer({
   const [showControls, setShowControls] = useState(false);
   const [showPresets, setShowPresets] = useState(false);
 
-  // The prop dataset is shown until the first computation (GPU or CPU) completes.
+  // The newer of the two datasets is drawn: a computation (GPU or CPU) replaces the prop
+  // dataset it finished over, and a new prop dataset (a Regenerate on the chaos page)
+  // replaces the last computation. Both compare the prop by identity.
   const propPacked = useMemo(() => packBifurcationPoints(propData), [propData]);
-  const [computed, setComputed] = useState<Float32Array | null>(null);
-  const activeData = computed ?? propPacked;
+  const [computed, setComputed] = useState<{
+    points: Float32Array;
+    over: BifurcationPoint[];
+  } | null>(null);
+  const activeData = computed?.over === propData ? computed.points : propPacked;
+  // Stores a finished computation against the prop dataset it replaces.
+  const storeComputed = useEffectEvent((points: Float32Array) => {
+    setComputed({ points, over: propData });
+  });
   const pointCount = activeData.length / 2;
   const [gpuStatus, setGpuStatus] = useState<'idle' | 'loading' | 'done' | 'unavailable'>('idle');
   const [gpuMs, setGpuMs] = useState<number | null>(null);
@@ -512,7 +523,7 @@ export function BifurcationDiagramRenderer({
     doneKeyRef.current = null;
     if (!enableGPU) {
       // Pure CPU path — run synchronously and update data
-      setComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
+      storeComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
       doneKeyRef.current = key;
       return;
     }
@@ -522,7 +533,7 @@ export function BifurcationDiagramRenderer({
 
     const runCPU = () => {
       setGpuStatus('unavailable');
-      setComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
+      storeComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
       doneKeyRef.current = key;
     };
 
@@ -546,7 +557,7 @@ export function BifurcationDiagramRenderer({
         }
 
         setGpuMs(result.gpuMs);
-        setComputed(result.points);
+        storeComputed(result.points);
         setGpuStatus('done');
         doneKeyRef.current = key;
       } catch (_err) {

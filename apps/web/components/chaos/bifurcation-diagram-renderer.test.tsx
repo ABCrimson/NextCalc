@@ -143,6 +143,29 @@ describe('BifurcationDiagramRenderer', () => {
     expect(screen.getByText('status.unavailable')).toBeTruthy();
   });
 
+  it('draws `data` that arrives after its own finished sweep', async () => {
+    const { rerender } = render(<BifurcationDiagramRenderer data={SEED} />);
+    await settle();
+    const pointsText = () => screen.getByText(/^info\.points:/).textContent ?? '';
+    // The own sweep (the CPU fallback without WebGPU) replaced the one-point seed.
+    expect(pointsText()).not.toContain('"points":"1"');
+
+    // A Regenerate on the chaos page passes a new dataset.
+    const regenerated = [
+      { r: 3.2, x: 0.25 },
+      { r: 3.6, x: 0.75 },
+    ];
+    canvas.calls.length = 0;
+    await act(async () => rerender(<BifurcationDiagramRenderer data={regenerated} />));
+    await settle();
+
+    expect(pointsText()).toContain('"points":"2"');
+    // The draw spans the new dataset's r-range (3.2 to 3.6), not the own sweep's (2.5 to 4).
+    await waitFor(() => expect(canvas.texts()).toContain('3.60'));
+    expect(canvas.texts()).toContain('3.20');
+    expect(canvas.texts()).not.toContain('4.00');
+  });
+
   it('redraws when the container resizes', async () => {
     let notify: (entries: ResizeObserverEntry[]) => void = () => {};
     let observed: Element | null = null;
