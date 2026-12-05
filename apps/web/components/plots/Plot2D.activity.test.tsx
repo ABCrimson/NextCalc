@@ -66,7 +66,10 @@ const config: Plot2DCartesianConfig = {
   yAxis: axis,
 };
 
-/** The MediaQueryList objects Plot2D asked for to follow the device pixel ratio (Plot2D.tsx:606-620). */
+/**
+ * The MediaQueryList objects Plot2D asked for to follow the device pixel ratio
+ * (Plot2D.tsx:608-626).
+ */
 function resolutionQueries(): MediaQueryList[] {
   const media = vi.mocked(window.matchMedia).mock;
   return media.calls.flatMap(([query], i) =>

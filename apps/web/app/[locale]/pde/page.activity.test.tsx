@@ -61,8 +61,8 @@ describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
       rerender(page('hidden'));
     });
 
-    // The effect's cleanup terminates the worker it started (page.tsx:173), and the loop's cleanup cancels the
-    // queued frame (page.tsx:205).
+    // The effect's cleanup terminates the worker it started (page.tsx:173), and the loop's
+    // cleanup cancels the queued frame (page.tsx:205).
     expect(terminate).toHaveBeenCalledTimes(2);
     expect(frames.queued()).toBe(0);
   });

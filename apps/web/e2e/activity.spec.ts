@@ -82,9 +82,10 @@ test.describe('language switch is a document navigation (spec 6.4, R55, R56)', (
 });
 
 test.describe('hidden route: /en/graphs-full (A2 batch 1)', () => {
-  // Both keys exist only while the graphs-full context menu is open (graphs-full/page.tsx:743-758), and this test
-  // does not open it: they read 0 on both pages, and stay listed so that a listener the page adds outside the
-  // menu later is caught. The particle loop (cancelled at page.tsx:1090) is what this block tells apart.
+  // Both keys exist only while the graphs-full context menu is open (graphs-full/page.tsx:744-759),
+  // and this test does not open it: they read 0 on both pages, and stay listed so that a listener
+  // the page adds outside the menu later is caught. The particle loop (cancelled at page.tsx:1085)
+  // is what this block tells apart.
   const KEYS = ['document:mousedown', 'document:keydown'] as const;
 
   test('leaving /en/graphs-full releases its window and document listeners and its animation frames', async ({
@@ -370,7 +371,8 @@ test.describe('state on return (spec 6.6 A4)', () => {
     await page.goto('/en/learn/calculus');
     await settle(page);
     const main = page.locator('#main-content');
-    // The button's name is the component's own copy (knowledge-explorer.tsx:296); signed out the action answers with an error.
+    // The button's name is the component's own copy (knowledge-explorer.tsx:301); signed out the
+    // action answers with an error.
     await main.getByRole('button', { name: 'Add bookmark', exact: true }).first().click();
     await expect(main.getByRole('alert')).toBeVisible();
     await leaveAndReturn(page, /[/]en[/]learn[/]calculus$/);
@@ -440,7 +442,7 @@ test.describe('state on return (spec 6.6 A4)', () => {
       .getByRole('link', { name: navLabel(en.nav.worksheet) })
       .click();
     await page.waitForURL(/[/]en[/]worksheet$/);
-    // The button's name is the component's own copy (collab-bar.tsx:243-246, signed out: no session).
+    // The button's name is the component's own copy (collab-bar.tsx:243-247, signed out: no session).
     const share = page.getByRole('button', {
       name: 'Open share and collaborate panel',
       exact: true,
