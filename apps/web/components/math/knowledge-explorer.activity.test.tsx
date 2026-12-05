@@ -1,5 +1,5 @@
 import type { Definition } from '@nextcalc/math-engine/knowledge';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { trackListeners } from '@/test/activity-kit';
@@ -12,8 +12,29 @@ vi.mock('@/components/ui/math-renderer', () => ({
   ),
 }));
 
+const scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  'scrollIntoView',
+);
+
+function stubScrollIntoView() {
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    configurable: true,
+    writable: true,
+    value: scrollIntoView,
+  });
+  return scrollIntoView;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.location.hash = '';
+  if (scrollIntoViewDescriptor) {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoViewDescriptor);
+  } else {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  }
 });
 
 const make = (id: string, related: string[] = []) =>
@@ -49,5 +70,52 @@ describe('KnowledgeExplorer under Activity (E9 A2 row 34)', () => {
     });
 
     expect(listeners.count('hashchange')).toBe(0);
+  });
+
+  it('scrolls to a deep-linked card once, not again when Activity shows the page', () => {
+    window.location.hash = '#limit';
+    const scrollIntoView = stubScrollIntoView();
+    const explorer = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <KnowledgeExplorer definitions={defs} />
+      </Activity>
+    );
+    const { rerender } = render(explorer('visible'));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    // A return without the hash: no hashchange fires.
+    window.location.hash = '';
+    act(() => {
+      rerender(explorer('hidden'));
+    });
+    act(() => {
+      rerender(explorer('visible'));
+    });
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the search typed since the deep link when Activity shows the page again', () => {
+    window.location.hash = '#limit';
+    stubScrollIntoView();
+    const explorer = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <KnowledgeExplorer definitions={defs} />
+      </Activity>
+    );
+    const { rerender } = render(explorer('visible'));
+    fireEvent.change(screen.getByLabelText('Search definitions'), {
+      target: { value: 'integral' },
+    });
+
+    // Back to the same #limit URL: the hash is unchanged on show.
+    act(() => {
+      rerender(explorer('hidden'));
+    });
+    act(() => {
+      rerender(explorer('visible'));
+    });
+
+    expect(screen.getByLabelText('Search definitions')).toHaveValue('integral');
   });
 });

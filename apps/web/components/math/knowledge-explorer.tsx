@@ -12,7 +12,7 @@ import {
   Search,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -70,10 +70,16 @@ export function KnowledgeExplorer({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
 
+  const appliedHashRef = useRef<string | null>(null);
+
   // Hash navigation (related-concept links, deep links): reset the filters so
-  // the card is listed, expand it, then scroll it into view.
+  // the card is listed, expand it, then scroll it into view, once per hash.
+  // Each hash is applied once: Activity re-runs this effect on every show, and Back to
+  // the same #id keeps the search, filters and card chosen since. A hashchange while
+  // the page is visible always applies its hash.
   useEffect(() => {
     const openFromHash = () => {
+      appliedHashRef.current = window.location.hash;
       let id: string;
       try {
         id = decodeURIComponent(window.location.hash.slice(1));
@@ -87,15 +93,17 @@ export function KnowledgeExplorer({
       setExpandedId(id);
       setScrollTargetId(id);
     };
-    openFromHash();
+    if (window.location.hash !== appliedHashRef.current) openFromHash();
     window.addEventListener('hashchange', openFromHash);
     return () => window.removeEventListener('hashchange', openFromHash);
   }, [definitions]);
 
+  // One-shot: clear the target once scrolled, so Activity showing the page again
+  // (effects re-run on every hide-to-visible transition) does not jump back to it.
   useEffect(() => {
-    if (scrollTargetId) {
-      document.getElementById(scrollTargetId)?.scrollIntoView({ block: 'start' });
-    }
+    if (!scrollTargetId) return;
+    document.getElementById(scrollTargetId)?.scrollIntoView({ block: 'start' });
+    setScrollTargetId(null);
   }, [scrollTargetId]);
 
   // Filter definitions
