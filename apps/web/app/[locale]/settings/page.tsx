@@ -15,7 +15,7 @@ import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { AlertDialog } from 'radix-ui';
 import type { ComponentType, ReactNode } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -223,6 +223,10 @@ export default function SettingsPage() {
   const history = useCalculatorHistory();
   const clearHistory = useCalculatorClearHistory();
   const historyCount = history.length;
+  // The clear-history confirmation belongs to the visit that opened it: hiding the page
+  // (Activity) closes it (preserving-ui-state.md, "Dialog and initialization logic").
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  useLayoutEffect(() => () => setClearDialogOpen(false), []);
 
   // Export history as JSON download
   const handleExportHistory = useCallback(() => {
@@ -453,7 +457,7 @@ export default function SettingsPage() {
                     {t('exportHistory')}
                   </Button>
 
-                  <AlertDialog.Root>
+                  <AlertDialog.Root open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
                     <AlertDialog.Trigger asChild>
                       <Button
                         variant="outline"

@@ -24,7 +24,7 @@ import {
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { AlertDialog } from 'radix-ui';
-import { useCallback, useRef, useState, useTransition } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { Link } from '@/i18n/navigation';
@@ -80,6 +80,17 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState(false);
   const pendingDeleteRef = useRef<string | null>(null);
+  // The delete confirmation and a failed delete's message belong to the visit that opened them:
+  // hiding the page (Activity) closes the dialog and drops the message (preserving-ui-state.md,
+  // "Dialog and initialization logic").
+  useLayoutEffect(
+    () => () => {
+      pendingDeleteRef.current = null;
+      setDeleteConfirmId(null);
+      setDeleteError(false);
+    },
+    [],
+  );
 
   // Delete handler — triggered when the user confirms in the AlertDialog
   const handleDelete = useCallback(async (id: string) => {

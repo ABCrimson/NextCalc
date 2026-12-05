@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { Suspense, useCallback, useState, useTransition } from 'react';
+import { Suspense, useCallback, useLayoutEffect, useState, useTransition } from 'react';
 import { CommentThread } from '@/components/forum/comment-thread';
 import { getInitials, getPostHue, getTierFromRole } from '@/components/forum/forum-shared';
 import { TagPill } from '@/components/forum/post-card';
@@ -147,6 +147,10 @@ function PostDetailContent({ id }: PostDetailClientProps) {
   // New comment form state
   const [commentContent, setCommentContent] = useState('');
   const [commentFailed, setCommentFailed] = useState(false);
+  // A failed comment's message belongs to the visit that sent it: hiding the page (Activity)
+  // drops it, and the typed draft survives (preserving-ui-state.md, "Resetting stale status
+  // messages").
+  useLayoutEffect(() => () => setCommentFailed(false), []);
   const [createComment, { loading: submitting }] = useMutation(CREATE_COMMENT_MUTATION);
 
   // The client runs mutations with errorPolicy 'all': GraphQL and transport errors both

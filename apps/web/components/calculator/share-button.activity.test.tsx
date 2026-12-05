@@ -1,0 +1,57 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Activity, type ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ShareButton } from './share-button';
+
+const shareCalculation = vi.hoisted(() => vi.fn());
+
+vi.mock('@apollo/client/react', () => ({ useMutation: () => [shareCalculation] }));
+vi.mock('@/lib/share', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/share')>()),
+  copyPermalinkUrl: async () => true,
+}));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** The share control as the calculator renders it, inside the Activity boundary a client navigation toggles. */
+function Route({ mode }: { mode: 'visible' | 'hidden' }) {
+  return (
+    <Activity mode={mode}>
+      <ShareButton expression="2+2" result="4" />
+    </Activity>
+  );
+}
+
+async function hideAndShow(rerender: (ui: ReactNode) => void): Promise<void> {
+  await act(async () => {
+    rerender(<Route mode="hidden" />);
+  });
+  await act(async () => {
+    rerender(<Route mode="visible" />);
+  });
+}
+
+describe('ShareButton under Activity (spec 6.6 A4, A4 row 15)', () => {
+  it('closes the popover and drops the copy status when hidden and shown again', async () => {
+    shareCalculation.mockResolvedValue({ data: { shareCalculation: { shortCode: 'abc123' } } });
+    // user-event installs a ClipboardItem; this case takes the writeText path.
+    vi.stubGlobal('ClipboardItem', undefined);
+    const user = userEvent.setup();
+    const { rerender } = render(<Route mode="visible" />);
+
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    await user.click(await screen.findByRole('button', { name: 'copyLabel' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'copiedLabel' })).toBeTruthy());
+
+    // The hide clears the 2.5 s reset timer, so only the hide itself can take 'copied' away.
+    await hideAndShow(rerender);
+    expect(screen.queryByText('heading')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    expect(await screen.findByRole('button', { name: 'copyLabel' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

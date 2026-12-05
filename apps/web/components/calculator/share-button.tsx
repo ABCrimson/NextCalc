@@ -28,7 +28,7 @@ import { Check, Copy, ExternalLink, Loader2, Share2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { Popover as PopoverPrimitive } from 'radix-ui';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SHARE_CALCULATION_MUTATION } from '@/lib/graphql/operations';
 import { useReducedMotion } from '@/lib/hooks/use-reduced-motion';
@@ -170,6 +170,16 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
   const [hasWebShare, setHasWebShare] = useState(false);
   // The last minted short code, keyed by the calculation it belongs to.
   const [cached, setCached] = useState<CachedShareCode | null>(null);
+  // The popover and its copy status belong to the visit that opened them: hiding the page
+  // (Activity) closes the popover and drops the status, whose 2.5 s reset timer the hide clears
+  // (preserving-ui-state.md, "Expandable UI").
+  useLayoutEffect(
+    () => () => {
+      setOpen(false);
+      setCopyStatus('idle');
+    },
+    [],
+  );
 
   // Detect Web Share API availability (browser-side only)
   useEffect(() => {
@@ -244,7 +254,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
     return promise;
   }, [expression, result, shareCalculation, shareKey, shortCode]);
 
-  // Reset timer ref — cleared on unmount and before each new reset
+  // Reset timer ref — cleared on unmount, on hide and before each new reset
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Copy to clipboard. WebKit requires transient user activation for the clipboard
@@ -289,7 +299,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
     }
   }, [ensureShortCode, payload, shortCode]);
 
-  // Clear the reset timer when the component unmounts
+  // Clear the reset timer when the component unmounts or Activity hides it
   useEffect(() => {
     return () => {
       if (resetTimerRef.current !== null) clearTimeout(resetTimerRef.current);
