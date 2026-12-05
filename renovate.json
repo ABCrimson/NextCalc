@@ -6,13 +6,20 @@
   "packageRules": [
     {
       "description": [
-        "Each rule follows the dist-tag that held the current pin when audited (2026-12-01; next re-audited 2026-12-04, on canary; @apollo/server added 2026-12-04, on alpha). followTag syncs to that tag exactly, so a tag that moves backwards yields a downgrade PR: review every PR against dep-freshness.mjs, which stays the authority. vite sits on `latest` (8.4.1) and has no followTag rule: its `beta` tag (8.4.0-beta.2) is lower than the pin. motion sits on `latest` (15.0.1, 2026-12-04) and has no followTag rule: its `canary` tag (15.0.0-alpha.0) is lower than the pin. radix-ui sits on `latest` (1.8.2, 2026-12-04) and has no followTag rule: its `next` tag (1.8.2-rc.1796411593667) is lower than the pin. tailwind-merge has no followTag rule: a dev build cut after a release keeps that release's number, so it is newer by publish time but lower by semver (3.7.3-dev.74c854d, published 2026-12-02, sorts below 3.7.3, published 2026-12-01), and Renovate cannot follow whichever of `latest` and `dev` is newer, so a rule below disables it while the pin is a dev build; dep-freshness.mjs takes the newer by publish time and stays the authority. @playwright/test has no followTag rule either: on 2026-12-04 its newest alpha sat on `next-pending`, ahead of `next` (then the build before it), so following `next` would have opened a downgrade PR; on 2026-12-05 `next` holds the pin (1.66.0-alpha-2026-12-05) and `next-pending` is gone, but the tag can lag a build again. Nothing is automerged."
+        "Each rule follows the dist-tag that held the current pin when audited (2026-12-01; next re-audited 2026-12-04, on canary; @apollo/server added 2026-12-04, on alpha). followTag syncs to that tag exactly, so a tag that moves backwards yields a downgrade PR: review every PR against dep-freshness.mjs, which stays the authority. vite sits on `latest` (8.4.1) and has no followTag rule: its `beta` tag (8.4.0-beta.2) is lower than the pin. motion sits on `latest` (15.0.1, 2026-12-04) and has no followTag rule: its `canary` tag (15.0.0-alpha.0) is lower than the pin. radix-ui sits on `latest` (1.8.2, 2026-12-04) and has no followTag rule: its `next` tag (1.8.2-rc.1796411593667) is lower than the pin. tailwind-merge has no followTag rule: a dev build cut after a release keeps that release's number, so it is newer by publish time but lower by semver (3.7.3-dev.74c854d, published 2026-12-02, sorts below 3.7.3, published 2026-12-01), and Renovate cannot follow whichever of `latest` and `dev` is newer, so a rule below disables it while the pin is a dev build; dep-freshness.mjs takes the newer by publish time and stays the authority. @playwright/test follows `next` (the `typescript` rule): on 2026-12-05 `next` holds the pin (1.66.0-alpha-2026-12-05) and `next-pending` is gone. On 2026-12-04 its newest alpha sat on `next-pending`, ahead of `next` (then the build before it), so the tag can lag a build again and then yields a downgrade PR; dep-freshness.mjs stays the authority. `playwright` and `playwright-core` are not declared in any package.json: they are transitive of @playwright/test and move with it. Nothing is automerged."
       ],
       "matchPackageNames": ["react", "react-dom", "turbo"],
       "followTag": "canary"
     },
     {
-      "matchPackageNames": ["typescript", "axe-core", "@axe-core/playwright", "hono", "fast-check"],
+      "matchPackageNames": [
+        "typescript",
+        "axe-core",
+        "@axe-core/playwright",
+        "@playwright/test",
+        "hono",
+        "fast-check"
+      ],
       "followTag": "next"
     },
     {
