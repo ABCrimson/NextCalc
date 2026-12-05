@@ -3,8 +3,9 @@
  * composition that the textarea reports through compositionProps (ruling 108 g; the hook adds no DOM
  * listener), starts every run through the compute manager (the Line's only way to
  * the worker), cancels the previous run, drops events of any run that is not current (and any event type it
- * does not know), and runs the example
- * of the empty home screen on mount. Performance marks: line:input:<n> per input event, line:run:<runId> at
+ * does not know), runs the example
+ * of the empty home screen on mount, and runs the kept input again when Activity shows the page after a hide
+ * cut its run or its debounce short. Performance marks: line:input:<n> per input event, line:run:<runId> at
  * dispatch, line:first-view:<runId> after the render that first shows a view of that run.
  */
 import type { Classification, ViewId, ViewResult } from '@nextcalc/math-engine/intent';
@@ -164,6 +165,11 @@ export function useLine(opts: { readonly angleUnit: 'rad' | 'deg' }): {
   const inputEvents = useRef(0);
   const angleUnitRef = useRef(angleUnit);
   const firstViewMarked = useRef<number | null>(null);
+  /** The run whose `done` has not settled yet, or null. */
+  const liveRunId = useRef<number | null>(null);
+  /** True when the last hide cut a run or a pending debounce short. */
+  const interrupted = useRef(false);
+  const mountedOnce = useRef(false);
 
   /** Starts a run now: cancels the pending debounce and the previous run (spec 4.3 Commit, Abort). */
   const run = useCallback((value: string, example: boolean) => {
@@ -179,9 +185,11 @@ export function useLine(opts: { readonly angleUnit: 'rad' | 'deg' }): {
       },
     );
     handle.current = next;
+    liveRunId.current = next.runId;
     performance.mark(`line:run:${next.runId}`);
     dispatch({ type: 'dispatched', runId: next.runId, example });
     void next.done.then((outcome) => {
+      if (liveRunId.current === next.runId) liveRunId.current = null;
       if (outcome === 'timeout') dispatch({ type: 'timedOut', runId: next.runId });
     });
   }, []);
@@ -226,10 +234,21 @@ export function useLine(opts: { readonly angleUnit: 'rad' | 'deg' }): {
     run(value, false);
   }, [run]);
 
-  // The example run on mount (spec 4.3 Empty); unmount cancels the run and the pending debounce.
+  // Activity runs this cleanup on every hide and on unmount (preserving-ui-state.md:540): it cancels the run
+  // and the pending debounce. Every show runs the setup again (:105, :600): it runs the kept input again when
+  // the hide cut its run or its debounce short. The example (spec 4.3 Empty) runs on first mount, and again
+  // only if a hide cut it short.
   useEffect(() => {
-    if (latestInput.current === '' && handle.current === null) run(TRY_CHIP_INPUTS[0], true);
+    const resume = interrupted.current;
+    interrupted.current = false;
+    if (latestInput.current.trim() !== '') {
+      if (resume && !composing.current) run(latestInput.current, false);
+    } else if (!mountedOnce.current || (resume && lastRun.current?.example === true)) {
+      run(TRY_CHIP_INPUTS[0], true);
+    }
+    mountedOnce.current = true;
     return () => {
+      interrupted.current = liveRunId.current !== null || debounceTimer.current !== undefined;
       clearTimeout(debounceTimer.current);
       debounceTimer.current = undefined;
       handle.current?.cancel();

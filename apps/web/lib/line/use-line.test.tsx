@@ -1,11 +1,12 @@
 /**
  * useLine (spec 4.2, 4.3): debounce, IME, commit, abort and stale runIds, withheld results, the example
- * run, the status machine and the performance marks, against a fake compute manager; K6b against the
+ * run, the status machine, the performance marks and an Activity hide and show, against a fake compute manager; K6b against the
  * real manager in its main-thread fallback.
  */
 import type { Classification, ViewResult, ViewSpec } from '@nextcalc/math-engine/intent';
 import type { Receipt } from '@nextcalc/math-engine/verify';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { Activity, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { TRY_CHIP_INPUTS } from '@/lib/line/messages';
 import { type ComputeManager, getComputeManager } from '@/lib/workers/compute-manager';
@@ -413,6 +414,109 @@ describe('useLine with a fake compute manager', () => {
     await vi.advanceTimersByTimeAsync(LINE_DEBOUNCE_MS * 2);
     expect(fake.runLine).toHaveBeenCalledTimes(2); // the two example runs only
     expect(fake.runs[1]!.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  describe('under Activity (preserving-ui-state.md:540, :600: a hide cleans the effects up, a show runs them again)', () => {
+    let mode: 'visible' | 'hidden';
+    const renderInActivity = (strict = false) => {
+      mode = 'visible';
+      // reactStrictMode puts StrictMode at the root (@testing-library/react 16.3.3, dist/pure.js:132-133); a
+      // StrictMode inside the wrapper component did not replay the effects on mount here.
+      return renderHook(() => useLine({ angleUnit: 'deg' }), {
+        reactStrictMode: strict,
+        wrapper: ({ children }: { readonly children: ReactNode }) => (
+          <Activity mode={mode}>{children}</Activity>
+        ),
+      });
+    };
+    const show = (next: 'visible' | 'hidden', rerender: () => void) => {
+      mode = next;
+      act(() => rerender());
+    };
+    /** The runs whose cancel was never called. */
+    const live = () => fake.runs.filter((run) => run.cancel.mock.calls.length === 0);
+
+    it('a hide cancels the run in flight and the next show runs the kept input again', async () => {
+      const { result, rerender } = renderInActivity();
+      act(() => result.current.setInput('2+3'));
+      await advance(LINE_DEBOUNCE_MS);
+      expect(result.current.state).toMatchObject({ status: 'running', runId: 2 });
+      show('hidden', rerender);
+      expect(fake.runs[1]!.cancel).toHaveBeenCalledTimes(1);
+      show('visible', rerender);
+      expect(fake.runLine).toHaveBeenCalledTimes(3);
+      expect(fake.runs[2]).toMatchObject({ runId: 3, input: '2+3' });
+      expect(result.current.input).toBe('2+3');
+      const again = fake.runs[2]!;
+      again.emit(classified(again.runId, NUMBER));
+      again.emit({ type: 'line.view', runId: again.runId, view: fakes.view });
+      again.emit({ type: 'line.done', runId: again.runId, elapsedMs: 4 });
+      expect(result.current.state).toMatchObject({ status: 'settled', runId: 3, example: false });
+      expect(result.current.state.views).toEqual([fakes.view]);
+    });
+
+    it('a debounce pending at the hide runs its input on the next show, not while hidden', async () => {
+      const { result, rerender } = renderInActivity();
+      act(() => result.current.setInput('2+3'));
+      show('hidden', rerender);
+      await advance(LINE_DEBOUNCE_MS * 2);
+      expect(fake.runLine).toHaveBeenCalledTimes(1); // the example run only
+      show('visible', rerender);
+      expect(fake.runLine).toHaveBeenCalledTimes(2);
+      expect(fake.runs[1]!.input).toBe('2+3');
+      expect(result.current.state).toMatchObject({ status: 'running', runId: 2 });
+    });
+
+    it('a hide during the example run runs the example again on the next show', () => {
+      const { result, rerender } = renderInActivity();
+      show('hidden', rerender);
+      expect(fake.runs[0]!.cancel).toHaveBeenCalledTimes(1);
+      show('visible', rerender);
+      expect(fake.runLine).toHaveBeenCalledTimes(2);
+      expect(fake.runs[1]!.input).toBe(TRY_CHIP_INPUTS[0]);
+      expect(result.current.state).toMatchObject({ status: 'running', runId: 2, example: true });
+    });
+
+    it('a cleared input starts no run on the next show', async () => {
+      const { result, rerender } = renderInActivity();
+      act(() => result.current.setInput('2+3'));
+      await advance(LINE_DEBOUNCE_MS);
+      act(() => result.current.setInput(''));
+      show('hidden', rerender);
+      show('visible', rerender);
+      expect(fake.runLine).toHaveBeenCalledTimes(2);
+      expect(result.current.state.status).toBe('empty');
+    });
+
+    it('a run that settled before the hide is not run again on the next show', async () => {
+      const { result, rerender } = renderInActivity();
+      act(() => result.current.setInput('2+3'));
+      await advance(LINE_DEBOUNCE_MS);
+      const typed = fake.runs[1]!;
+      typed.emit(classified(typed.runId, NUMBER));
+      typed.emit({ type: 'line.done', runId: typed.runId, elapsedMs: 4 });
+      await act(async () => {
+        typed.finish({ elapsedMs: 4 });
+      });
+      show('hidden', rerender);
+      show('visible', rerender);
+      expect(fake.runLine).toHaveBeenCalledTimes(2);
+      expect(result.current.state).toMatchObject({ status: 'settled', runId: 2 });
+    });
+
+    it('under StrictMode a show leaves exactly one live run of the kept input', async () => {
+      const { result, rerender } = renderInActivity(true);
+      // StrictMode's extra cleanup and setup on mount cancel the first example run and start it once more.
+      expect(fake.runLine).toHaveBeenCalledTimes(2);
+      expect(live().map((run) => run.input)).toEqual([TRY_CHIP_INPUTS[0]]);
+      act(() => result.current.setInput('2+3'));
+      await advance(LINE_DEBOUNCE_MS);
+      show('hidden', rerender);
+      expect(live()).toEqual([]);
+      show('visible', rerender);
+      expect(live().map((run) => run.input)).toEqual(['2+3']);
+      expect(result.current.state).toMatchObject({ status: 'running', runId: live()[0]!.runId });
+    });
   });
 });
 
