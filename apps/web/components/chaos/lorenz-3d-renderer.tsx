@@ -464,7 +464,8 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       }
 
       // Build and attach the TSL GPU particle system.
-      // Returns disposers for cleanup when count changes or component unmounts.
+      // Builds the TSL particle system, first disposing the one a previous call built; the scene cleanup
+      // below releases it on a data change, an Activity hide and unmount.
       const setupGPUParticles = (count: number) => {
         // Tear down previous TSL particle resources if reinitialising
         if (gpuParticleRef.current) {
@@ -682,10 +683,10 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
           (cageRef.current.material as THREE.Material).dispose();
           cageRef.current = null;
         }
-        if (skyboxRef.current) {
-          skyboxRef.current.dispose();
-          skyboxRef.current = null;
-        }
+        // Frees only the GPU copy: the painted faces stay on the texture, so the next scene (a show or a
+        // new trajectory) reuses them instead of repainting on the main thread. Only the skybox toggle-off
+        // branch drops it.
+        skyboxRef.current?.dispose();
         if (gpuParticleRef.current) {
           gpuParticleRef.current.pointsMesh.geometry.dispose();
           const gpMat = gpuParticleRef.current.pointsMesh.material;
@@ -714,7 +715,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       mounted = false;
       cleanupRef.current?.();
       // On a show the skybox effect above runs first: with no scene on record it returns, and
-      // this effect seeds the skybox of the scene it builds.
+      // this effect seeds the scene it builds with the cube map kept from the last one.
       sceneRef.current = null;
       // The next scene decides again whether the WebGPU backend is active.
       setGpuAvailable(false);

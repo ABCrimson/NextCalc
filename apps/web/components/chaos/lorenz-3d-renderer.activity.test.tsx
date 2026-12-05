@@ -22,9 +22,11 @@ const h = vi.hoisted(() => ({
     target: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
     listeners: Map<string, () => void>;
   },
+  // The synchronous cube-map painter; its call count is the number of skyboxes painted.
+  paintSky: vi.fn(() => ({ dispose() {} })),
 }));
 
-vi.mock('@nextcalc/plot-engine', () => ({ createProceduralHDRCubeMap: () => ({ dispose() {} }) }));
+vi.mock('@nextcalc/plot-engine', () => ({ createProceduralHDRCubeMap: h.paintSky }));
 vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
   OrbitControls: class {
     enableDamping = false;
@@ -98,6 +100,7 @@ const DATA = Array.from({ length: 40 }, (_, i) => ({ x: i - 20, y: 2 * i, z: 30 
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  h.paintSky.mockClear();
 });
 
 describe('Lorenz3DRenderer under Activity (E9 A2 row 19)', () => {
@@ -169,6 +172,7 @@ describe('Lorenz3DRenderer across a rebuild', () => {
       rerender(view('visible'));
     });
     await waitForNewLoop(first);
+    expect(h.paintSky).toHaveBeenCalledTimes(1);
 
     expect(getByLabelText('spaceShow')).toHaveProperty('checked', true);
     // The mocked cube map is an object with dispose; the plain background is a THREE.Color.
@@ -195,6 +199,7 @@ describe('Lorenz3DRenderer across a rebuild', () => {
       );
     });
     await waitForNewLoop(first);
+    expect(h.paintSky).toHaveBeenCalledTimes(1);
 
     expect(h.scene?.background).toHaveProperty('dispose');
     // A new trajectory starts from the default view, not the orbit the user left.
