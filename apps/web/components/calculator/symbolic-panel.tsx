@@ -6,7 +6,7 @@ import { AlertCircle, Check, ChevronDown, ChevronUp, Copy, Info, ListOrdered } f
 import { AnimatePresence, m } from 'motion/react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AnalysisFunction } from '@/components/plots/PlotAnalysisPanel';
 
 const PlotAnalysisPanel = dynamic(
@@ -519,14 +519,18 @@ export function SymbolicPanel() {
   const [finalLatex, setFinalLatex] = useState('');
 
   // Identifies the newest computation; a run whose id is no longer current
-  // (superseded by an edit or a later run, or the panel unmounted) drops its outcome.
+  // (superseded by an edit or a later run, or the panel hidden or unmounted) drops its outcome.
   const latestRunId = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
+  // Activity hides the page on navigation: drop the run in flight and the copy check, and free the buttons
+  useLayoutEffect(
     () => () => {
       latestRunId.current += 1;
       if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      copyTimer.current = null;
+      setIsCalculating(false);
+      setCopiedSteps(false);
     },
     [],
   );

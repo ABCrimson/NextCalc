@@ -6,6 +6,7 @@
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { SymbolicPanel } from './symbolic-panel';
@@ -443,6 +444,34 @@ describe('SymbolicPanel — copy feedback timer', () => {
       vi.advanceTimersByTime(2000);
     });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('drops the copied check when Activity hides the panel within two seconds', async () => {
+    const Route = ({ mode }: { mode: 'visible' | 'hidden' }) => (
+      <Activity mode={mode}>
+        <SymbolicPanel />
+      </Activity>
+    );
+    const user = userEvent.setup();
+    const view = renderWithIntl(<Route mode="visible" />, { messages });
+    await showStepsAndCopy(user);
+    vi.useRealTimers();
+    await act(async () => {
+      view.rerender(<Route mode="hidden" />);
+    });
+    await act(async () => {
+      view.rerender(<Route mode="visible" />);
+    });
+
+    await waitFor(
+      () =>
+        expect(
+          screen
+            .getByRole('button', { name: 'Copy final answer to clipboard' })
+            .querySelector('.text-green-500'),
+        ).toBeNull(),
+      { timeout: 500 },
+    );
   });
 });
 

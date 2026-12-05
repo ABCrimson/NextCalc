@@ -14,7 +14,7 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Profiler } from 'react';
+import { Activity, Profiler } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolverPanel } from './solver-panel';
 
@@ -402,6 +402,40 @@ describe('SolverPanel — async hygiene', () => {
     });
     expect(vi.getTimerCount()).toBe(1);
     view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('drops the copied check mark when Activity hides the panel within two seconds', async () => {
+    const Route = ({ mode }: { mode: 'visible' | 'hidden' }) => (
+      <Activity mode={mode}>
+        <SolverPanel />
+      </Activity>
+    );
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const view = render(<Route mode="visible" />);
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: '2*x + 3 = 7' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+    const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(copy.querySelector('.lucide-check')).not.toBeNull();
+    await act(async () => {
+      view.rerender(<Route mode="hidden" />);
+    });
+    await act(async () => {
+      view.rerender(<Route mode="visible" />);
+    });
+    expect(
+      screen
+        .getByRole('button', { name: 'Copy final answer to clipboard' })
+        .querySelector('.lucide-check'),
+    ).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });
 });

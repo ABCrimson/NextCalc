@@ -28,7 +28,7 @@ import {
   useTranslations,
 } from 'next-intl';
 import type { KeyboardEvent } from 'react';
-import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { CheckWorkPanel } from '@/components/math/check-work-panel';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -1206,14 +1206,21 @@ export function SolverPanel() {
   const [copied, setCopied] = useState(false);
 
   // Identifies the newest solve; a solve whose id is no longer current (superseded by a
-  // later solve, a tab/example/reset change, or unmount) drops its outcome.
+  // later solve, a tab/example/reset change, a hide or unmount) drops its outcome.
   const latestSolveId = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
+  // Hiding the page (Activity) runs this cleanup: a solve in flight drops its outcome, and the copy
+  // check mark is reset with its timer, so a return never shows a stale "copied" (preserving-ui-state.md,
+  // "Resetting stale status messages").
+  useLayoutEffect(
     () => () => {
       latestSolveId.current += 1;
-      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      if (copyTimer.current !== null) {
+        clearTimeout(copyTimer.current);
+        copyTimer.current = null;
+      }
+      setCopied(false);
     },
     [],
   );

@@ -4,7 +4,7 @@ import type { RegressionResult as EngineRegressionResult } from '@nextcalc/math-
 import { AlertCircle, BarChart3, Check, Copy, Sparkles, TrendingUp, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { MouseEvent, ReactNode } from 'react';
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -855,12 +855,14 @@ export function StatsPanel() {
     (descriptiveOutcome.failed ? t('calculationFailed') : null) ??
     (derivedError ? describeDerivedError(derivedError) : null);
 
-  // Clear every pending copy-feedback timer when the panel unmounts.
-  useEffect(() => {
+  // Clear every pending copy-feedback timer and the copied marks when Activity hides the panel or it unmounts:
+  // a hidden panel keeps its state but loses its timers, so a mark left set would never clear.
+  useLayoutEffect(() => {
     const timers = copyTimers.current;
     return () => {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
+      setCopiedStats((prev) => (prev.size === 0 ? prev : new Set()));
     };
   }, []);
 

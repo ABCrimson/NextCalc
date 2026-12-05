@@ -4,7 +4,7 @@ import { Complex } from '@nextcalc/math-engine/complex';
 import { AlertCircle, ArrowLeftRight, Check, Copy, RefreshCw, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -731,11 +731,17 @@ function ResultDisplay({ result }: ResultDisplayProps) {
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(false);
 
-  useEffect(() => {
+  // A hide (Activity) clears the 2 s reset timer, so its cleanup also drops the 'copied' check and the copy-failed alert (preserving-ui-state.md, "Resetting stale status messages").
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      if (copyTimer.current !== null) {
+        clearTimeout(copyTimer.current);
+        copyTimer.current = null;
+      }
+      setCopied(null);
+      setCopyFailed(false);
     };
   }, []);
 

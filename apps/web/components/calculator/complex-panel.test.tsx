@@ -1,6 +1,7 @@
 import { Complex } from '@nextcalc/math-engine/complex';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
@@ -120,6 +121,15 @@ const complexPanel = {
 } as const;
 
 const messages = { ...en, complexPanel };
+
+/** The panel as its route renders it, inside the Activity boundary a client navigation toggles. */
+function Route({ mode }: { mode: 'visible' | 'hidden' }) {
+  return (
+    <Activity mode={mode}>
+      <ComplexPanel />
+    </Activity>
+  );
+}
 
 describe('parseRectangular', () => {
   it.each([
@@ -378,6 +388,41 @@ describe('ComplexPanel', () => {
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toBe(complexPanel.result.copyFailed);
       expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    async function hideAndShow(rerender: (ui: ReactNode) => void) {
+      await act(async () => {
+        rerender(<Route mode="hidden" />);
+      });
+      await act(async () => {
+        rerender(<Route mode="visible" />);
+      });
+    }
+
+    it('drops the copy-failed alert when Activity hides the panel', async () => {
+      const user = userEvent.setup();
+      const { rerender } = renderWithIntl(<Route mode="visible" />, { messages });
+      await user.click(screen.getByRole('button', { name: /^Calculate / }));
+      const copy = await screen.findByRole('button', { name: 'Copy Rectangular form' });
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+      await user.click(copy);
+      await screen.findByRole('alert');
+      await hideAndShow(rerender);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('drops the copied highlight when Activity hides the panel within two seconds', async () => {
+      const user = userEvent.setup();
+      const { rerender } = renderWithIntl(<Route mode="visible" />, { messages });
+      await user.click(screen.getByRole('button', { name: /^Calculate / }));
+      await user.click(await screen.findByRole('button', { name: 'Copy Rectangular form' }));
+      expect(screen.getByRole('button', { name: 'Copy Rectangular form' }).className).toContain(
+        'bg-background',
+      );
+      await hideAndShow(rerender);
+      expect(screen.getByRole('button', { name: 'Copy Rectangular form' }).className).not.toContain(
+        'bg-background',
+      );
     });
   });
 
