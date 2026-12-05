@@ -96,7 +96,7 @@ describe('@nextcalc/contracts', () => {
     typecheck = spawnSync(
       process.execPath,
       [
-        join(typescript, 'bin/tsc'),
+        join(typescript, 'bin/tsc.js'),
         '--ignoreConfig',
         '--noEmit',
         '--strict',

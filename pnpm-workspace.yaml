@@ -24,7 +24,7 @@ catalog:
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
-  typescript: "7.2.0-dev.20261204.2"
+  typescript: "7.2.0-dev.20261205.1"
   vitest: 5.2.0-beta.1
   wrangler: 4.171.0
   zod: 4.6.7
@@ -147,13 +147,13 @@ minimumReleaseAgeExclude:
   - "@turbo/linux-arm64@2.11.14-canary.9"
   - "@turbo/windows-64@2.11.14-canary.9"
   - "@turbo/windows-arm64@2.11.14-canary.9"
-  - "@typescript/typescript-darwin-arm64@7.2.0-dev.20261204.2"
-  - "@typescript/typescript-darwin-x64@7.2.0-dev.20261204.2"
-  - "@typescript/typescript-linux-arm64@7.2.0-dev.20261204.2"
-  - "@typescript/typescript-linux-arm@7.2.0-dev.20261204.2"
-  - "@typescript/typescript-linux-x64@7.2.0-dev.20261204.2"
-  - "@typescript/typescript-win32-arm64@7.2.0-dev.20261204.2"
-  - "@typescript/typescript-win32-x64@7.2.0-dev.20261204.2"
+  - "@typescript/typescript-darwin-arm64@7.2.0-dev.20261205.1"
+  - "@typescript/typescript-darwin-x64@7.2.0-dev.20261205.1"
+  - "@typescript/typescript-linux-arm64@7.2.0-dev.20261205.1"
+  - "@typescript/typescript-linux-arm@7.2.0-dev.20261205.1"
+  - "@typescript/typescript-linux-x64@7.2.0-dev.20261205.1"
+  - "@typescript/typescript-win32-arm64@7.2.0-dev.20261205.1"
+  - "@typescript/typescript-win32-x64@7.2.0-dev.20261205.1"
   - axe-core@4.14.1-canary.f0d05bb
   - framer-motion@15.0.1
   - lucide-react@1.88.0
@@ -169,7 +169,7 @@ minimumReleaseAgeExclude:
   - react@19.3.0-canary-1b7f0e29-20261204
   - scheduler@0.28.0-canary-1b7f0e29-20261204
   - turbo@2.11.14-canary.9
-  - typescript@7.2.0-dev.20261204.2
+  - typescript@7.2.0-dev.20261205.1
   - wrangler@4.171.0
 
 # Supply-chain trust check. With `trustPolicy: no-downgrade` pnpm compares the trust evidence of each
