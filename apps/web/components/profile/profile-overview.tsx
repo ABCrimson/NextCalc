@@ -459,14 +459,14 @@ function EditProfileDialog({
   const [bio, setBio] = useState(initialBio ?? '');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  // The draft belongs to one opening: whenever `open` turns false (its Cancel, Escape or close
-  // button, the close after a save, or the owner closing it when Activity hides the page) the
-  // fields start again from the saved profile. Adjusted during render (react.dev, "You Might Not
-  // Need an Effect", "Adjusting some state when a prop changes").
+  // The draft belongs to one opening: whenever `open` turns true the fields start again from the
+  // saved profile as it stands then, so a save that settles after the dialog closed (Activity
+  // hiding the page mid-save) is never overwritten by an older draft. Adjusted during render
+  // (react.dev, "You Might Not Need an Effect").
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) {
+    if (open) {
       setName(initialName ?? '');
       setBio(initialBio ?? '');
       setSaveError(null);
@@ -650,12 +650,13 @@ function AvatarIconPickerDialog({
   const t = useTranslations('profile');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  // A failed pick belongs to one opening: the error goes whenever `open` turns false, also when
-  // the owner closes the dialog because Activity hides the page.
+  // A failed pick belongs to one opening: the error clears whenever `open` turns true, so an
+  // error that lands after the dialog closed (Activity hiding the page mid-pick) never shows in
+  // the next opening.
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) setSaveError(null);
+    if (open) setSaveError(null);
   }
 
   const handleSelect = useCallback(
@@ -960,8 +961,8 @@ export function ProfileOverview({
   const [editOpen, setEditOpen] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   // Both dialogs belong to the visit that opened them: hiding the page (Activity) closes them
-  // (preserving-ui-state.md, "Dialog and initialization logic"), and each dialog drops its draft or
-  // error when its `open` turns false.
+  // (preserving-ui-state.md, "Dialog and initialization logic"), and each dialog starts its draft or
+  // error again when it next opens.
   useLayoutEffect(
     () => () => {
       setEditOpen(false);

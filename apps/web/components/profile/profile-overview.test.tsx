@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Activity, act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,17 +7,19 @@ import { ProfileOverview, type ProfileOverviewProps } from './profile-overview';
 
 // The overview's mutation, session, server-action and query imports need an Apollo
 // provider, a session and a database; this file renders the overview for its feed
-// and, under Activity, for its two dialogs.
+// and, under Activity, for its two dialogs. A case that saves sets what the profile mutation and
+// the avatar server action return.
+const save = vi.hoisted(() => ({ updateProfile: vi.fn(), setAvatarIcon: vi.fn() }));
 vi.mock('@apollo/client/react', () => ({
-  useMutation: () => [vi.fn(), { loading: false }],
+  useMutation: () => [save.updateProfile, { loading: false }],
 }));
 // Signed out unless a case sets the session user: the avatar dialog renders only for the profile's
-// own ADMIN (profile-overview.tsx:977-978).
+// own ADMIN (profile-overview.tsx:978-979).
 const session = vi.hoisted(() => ({
   user: null as { id: string; role: 'USER' | 'MODERATOR' | 'ADMIN' } | null,
 }));
 vi.mock('@/lib/auth/hooks', () => ({ useUser: () => session.user }));
-vi.mock('@/lib/actions/profile', () => ({ setAvatarIcon: vi.fn() }));
+vi.mock('@/lib/actions/profile', () => ({ setAvatarIcon: save.setAvatarIcon }));
 vi.mock('@/lib/graphql/operations', () => ({ UPDATE_PROFILE_MUTATION: 'update-profile' }));
 // The calendar builds its grid from its own clock read; the feed's time is the subject here.
 vi.mock('./activity-calendar', () => ({ ActivityCalendar: () => null }));
@@ -112,5 +114,57 @@ describe('ProfileOverview under Activity (spec 6.6 A4, E9 A4 row 10)', () => {
     expect(await screen.findByRole('dialog', { name: 'avatarIconTitle' })).toBeInTheDocument();
     await hideAndShow(rerender);
     expect(screen.queryByRole('dialog', { name: 'avatarIconTitle' })).not.toBeInTheDocument();
+  });
+
+  it('opens the edit dialog on the name a save settled while the page was hidden', async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<unknown>();
+    save.updateProfile.mockReturnValueOnce(pending.promise);
+    const { rerender } = render(<Route mode="visible" />);
+
+    await user.click(screen.getByRole('button', { name: 'edit' }));
+    const name = await screen.findByRole('textbox', { name: 'editName' });
+    await user.clear(name);
+    await user.type(name, 'Bea');
+    await user.click(screen.getByRole('button', { name: 'editSave' }));
+    await act(async () => {
+      rerender(<Route mode="hidden" />);
+    });
+    await act(async () => {
+      pending.resolve({ data: { updateProfile: { name: 'Bea', bio: null } } });
+    });
+    await act(async () => {
+      rerender(<Route mode="visible" />);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'edit' }));
+    expect(await screen.findByRole('textbox', { name: 'editName' })).toHaveValue('Bea');
+  });
+
+  it('opens the avatar dialog without the error of a pick that failed while the page was hidden', async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<unknown>();
+    save.setAvatarIcon.mockReturnValueOnce(pending.promise);
+    const { rerender } = render(<Route mode="visible" />);
+
+    await user.click(screen.getByRole('button', { name: 'avatarIconEdit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'avatarIconTitle' });
+    const [firstIcon] = within(within(dialog).getByRole('list')).getAllByRole('button');
+    if (firstIcon === undefined) throw new Error('the avatar dialog lists no icon');
+    await user.click(firstIcon);
+    expect(save.setAvatarIcon).toHaveBeenCalledOnce();
+    await act(async () => {
+      rerender(<Route mode="hidden" />);
+    });
+    await act(async () => {
+      pending.resolve({ success: false, error: 'boom' });
+    });
+    await act(async () => {
+      rerender(<Route mode="visible" />);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'avatarIconEdit' }));
+    await screen.findByRole('dialog', { name: 'avatarIconTitle' });
+    expect(screen.queryByText('boom')).not.toBeInTheDocument();
   });
 });
