@@ -3,7 +3,7 @@ import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames } from '@/test/activity-kit';
 
-// As the module's own test file does (page.test.tsx:5).
+// As the module's own test file does (page.test.tsx, its webgpu-heatmap mock).
 vi.mock('@/components/plots/webgpu-heatmap', () => ({ WebGPUHeatmap: () => null }));
 
 import PDESolverPage from './page';
@@ -49,7 +49,7 @@ describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
     const { rerender } = render(page('visible'));
     expect(FakeWorker.instances).toHaveLength(1);
 
-    // The answer ends the first solve; its handler terminates the worker once (page.tsx:163-166).
+    // The answer ends the first solve; its handler terminates the worker once (page.tsx, the worker's onmessage).
     act(() => {
       FakeWorker.instances[0]?.answer();
     });
@@ -61,8 +61,9 @@ describe('PDESolverPage under Activity (E9 A2 row 3)', () => {
       rerender(page('hidden'));
     });
 
-    // The effect's cleanup terminates the worker it started (page.tsx:173), and the loop's
-    // cleanup cancels the queued frame (page.tsx:205).
+    // The effect's cleanup terminates the worker it started (page.tsx, the solve effect's
+    // `return () => worker.terminate()`), and the loop's cleanup cancels the queued frame (page.tsx, the
+    // animation-loop effect's cancelAnimationFrame).
     expect(terminate).toHaveBeenCalledTimes(2);
     expect(frames.queued()).toBe(0);
   });

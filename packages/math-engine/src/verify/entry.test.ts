@@ -213,10 +213,10 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
     // The oracle is the installed parser itself: the same text read with floats (the engine's parse)
     // and with 80-digit BigNumbers (every typed digit kept), compared constant by constant. A float
     // holds the typed number when its shortest decimal is that number (ruling 112). A string constant
-    // reaches the kernels through Number (interp.ts:136), so it holds its number when Number reads the
+    // reaches the kernels through Number (interp.ts, constantValue), so it holds its number when Number reads the
     // string's own digits (a property name such as the `x` of `a.x` reads NaN and is no number). A
     // text the BigNumber reading rejects has no typed number.
-    // mathjs types `all` as possibly undefined (interp.test.ts:33-35): the guard narrows it, no `!`.
+    // mathjs types `all` as possibly undefined (interp.test.ts, its `all` guard): the guard narrows it, no `!`.
     if (all === undefined) throw new Error('mathjs exports no `all` factory map');
     const typedDigits = create(all, { number: 'BigNumber', precision: 80 });
     const constants = (node: MathNode): unknown[] => {

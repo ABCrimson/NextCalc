@@ -15,7 +15,7 @@ vi.mock('@/components/math/math', () => ({
   MathTex: ({ tex }: { tex: string }) => <span data-testid="tex">{tex}</span>,
   warmMathFont: vi.fn(),
 }));
-// No theme, so no plot: happy-dom resolves no token colour and has no canvas context (line.test.tsx:20-23).
+// No theme, so no plot: happy-dom resolves no token colour and has no canvas context (line.test.tsx, its plot-theme mock).
 vi.mock('@/lib/plot/plot-theme', () => ({ usePlotTheme: () => null }));
 
 afterEach(() => {

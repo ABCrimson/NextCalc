@@ -130,7 +130,7 @@ function exactDecimal(q: Rational): string | null {
 /**
  * The fraction and its decimal for a param or witness (ruling 120): `=` before the exact decimal
  * (`7/2 = 3.5`, `1/10000000000 = 0.0000000001`), `≈` before a float within 1 ulp of q
- * (`toNumber`, `verify/rational.ts:89`) when the decimal repeats or is longer than
+ * (`toNumber`, `verify/rational.ts`) when the decimal repeats or is longer than
  * MAX_EXACT_DECIMAL (`1/3 ≈ 0.3333333333333333`); an integer is written once (`1`).
  */
 function exactText(q: Rational): string {
@@ -478,7 +478,7 @@ export function verifyEvaluation(
  * fraction and its exact decimal (value.exactRational), or the closed form and the table value
  * (value.specialAngle). `rounded` is true when `plain` is not the exact value (ruling 117): a
  * repeating or over-long decimal shows a float within 1 ulp of q (`toNumber`,
- * `verify/rational.ts:89`), and an irrational table value its float.
+ * `verify/rational.ts`), and an irrational table value its float.
  * null when that check does not apply to `expression`, and when a literal of it is not exact
  * (`literalsAreExact`, rulings 110 a, 111 to 113 and 115). Not exported from the verify barrel:
  * only the value view of the intent layer reads it, after the receipt shows the check passed.

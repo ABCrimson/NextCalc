@@ -19,7 +19,7 @@ describe('VariableSliders under Activity (E9 A2 row 20)', () => {
     const { rerender } = render(sliders('visible'));
     expect(frames.queued('frame')).toBe(0);
 
-    // Playing the parameter's sweep starts the slider animation loop (variable-sliders.tsx:742-755).
+    // Playing the parameter's sweep starts the slider animation loop (variable-sliders.tsx, the hasAnims effect).
     fireEvent.click(screen.getByRole('button', { name: 'play:{"name":"a"}' }));
     expect(frames.queued('frame')).toBe(1);
 

@@ -59,7 +59,8 @@ const gpu = vi.hoisted(() => {
       apply: () => fake(),
     });
   };
-  // supportsWebGPU is read once at import time (page.tsx:38), so navigator.gpu must exist before the import.
+  // supportsWebGPU is read once at import time (page.tsx, the WEBGPU DETECTION constant), so navigator.gpu
+  // must exist before the import.
   Object.defineProperty(navigator, 'gpu', {
     configurable: true,
     value: { requestAdapter: async () => fake(), getPreferredCanvasFormat: () => 'bgra8unorm' },

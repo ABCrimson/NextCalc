@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { verifyGraphSamples } from '../verify';
 import { evaluate } from './evaluator';
 
-// mathjs types `all` as possibly undefined under noUncheckedIndexedAccess (interp.test.ts:33-35):
+// mathjs types `all` as possibly undefined under noUncheckedIndexedAccess (interp.test.ts, its `all` guard):
 // the guard narrows it, no `!`.
 if (all === undefined) throw new Error('mathjs exports no `all` factory map');
 const big = create(all, { number: 'BigNumber', precision: 64 });

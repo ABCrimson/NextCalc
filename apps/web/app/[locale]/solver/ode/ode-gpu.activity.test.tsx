@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
   // supportsWebGPU is read once at import time, so navigator.gpu must exist before the import
-  // (as ode-gpu.test.ts:4-7 does).
+  // (as ode-gpu.test.ts does in its vi.hoisted block).
   vi.stubGlobal('navigator', { gpu: {} });
 });
 

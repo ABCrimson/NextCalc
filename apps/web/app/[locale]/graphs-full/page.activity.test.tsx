@@ -26,7 +26,7 @@ describe('graphs-full page under Activity (E9 A2 row 1)', () => {
     );
     const { rerender } = render(page('visible'));
 
-    // The node context menu adds its document listeners while it is open (page.tsx:743-758).
+    // The node context menu adds its document listeners while it is open (page.tsx, ContextMenu's effect).
     fireEvent.contextMenu(screen.getByRole('button', { name: 'canvas.node:{"id":"A"}' }));
     expect(listeners.count('mousedown')).toBe(1);
     expect(listeners.count('keydown')).toBe(1);

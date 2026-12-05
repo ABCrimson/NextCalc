@@ -108,18 +108,18 @@ import {
 import { combineVerdict } from './verdict';
 
 export interface RootClaim {
-  /** Structurally compatible with `Solution` from solver/solve.ts:64 (its `Complex` class has real and imag). */
+  /** Structurally compatible with `Solution` from solver/solve.ts (its `Complex` class has real and imag). */
   readonly value: number | { readonly real: number; readonly imag: number };
   readonly multiplicity?: number;
 }
 
-/** Structurally the same union as `SolveResult` (solver/solve.ts:79), so a SolveResult is assignable to it. */
+/** Structurally the same union as `SolveResult` (solver/solve.ts), so a SolveResult is assignable to it. */
 export type RootsClaim =
   | { readonly kind: 'set'; readonly roots: readonly RootClaim[]; readonly complete: boolean }
   | { readonly kind: 'allReals' }
   | { readonly kind: 'none' };
 
-/** The only function that knows solve()'s output encoding (solver/solve.ts:64-82). */
+/** The only function that knows solve()'s output encoding (solver/solve.ts, Solution and SolveResult). */
 export function rootsClaimFromSolveResult(result: RootsClaim): RootsClaim {
   if (result.kind !== 'set') return { kind: result.kind };
   return {

@@ -23,7 +23,7 @@ export function compileFunction1D(
   } catch (error) {
     throw new Error(`compileFunction1D: cannot parse ${JSON.stringify(text)}`, { cause: error });
   }
-  // One bindings record, mutated per call (the compileRelationField pattern, parser/relation.ts:38).
+  // One bindings record, mutated per call (the compileRelationField pattern, parser/relation.ts).
   const variables: Record<string, number> = { [variable]: 0 };
   const context = { variables, angleMode: opts.angleMode } as const;
   return (x: number): number => {

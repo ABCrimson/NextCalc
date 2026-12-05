@@ -325,7 +325,7 @@ type ShownRoot = Extract<ViewDisplay, { readonly id: 'roots' }>['roots'][number]
 
 /**
  * What the roots view shows (spec:1165, 3.6.1): real roots in ascending order, each as its certified decimal
- * when the receipt has one (else the value as the receipt writes claims, roots.ts:131-137), with a
+ * when the receipt has one (else the value as the receipt writes claims, roots.ts, formatClaimValue), with a
  * multiplicity only when certified; then the non-real roots in claim order. `latex` is the plain decimal:
  * astToLatex of a parsed decimal would round it (engine-api hazard "astToLatex constant formatting").
  */

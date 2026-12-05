@@ -16,7 +16,7 @@ const messages = {
 };
 const render = (ui: ReactElement) => renderWithIntl(ui, { messages });
 
-// Motion stays on, so the component starts its flow loop (TransformerVisualizer.tsx:396).
+// Motion stays on, so the component starts its flow loop (TransformerVisualizer.tsx, the effect that calls requestAnimationFrame(tick)).
 vi.mock('motion/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('motion/react')>()),
   useReducedMotion: () => false,

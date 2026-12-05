@@ -29,7 +29,7 @@ describe('CommandPalette under Activity (E9 A2 row 31)', () => {
       </Activity>
     );
     const { rerender } = render(palette('visible'));
-    // The palette's own listener (command-palette.tsx:121) and modern-cmdk's KeyboardShortcutRegistry's, which
+    // The palette's own listener (command-palette.tsx, the keydown effect) and modern-cmdk's KeyboardShortcutRegistry's, which
     // the Command adds on mount and suspends on hide (modern-cmdk dist/core/index.mjs:631, :637-646).
     expect(listeners.count('keydown')).toBe(2);
 

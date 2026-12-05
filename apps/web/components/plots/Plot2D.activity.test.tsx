@@ -68,7 +68,7 @@ const config: Plot2DCartesianConfig = {
 
 /**
  * The MediaQueryList objects Plot2D asked for to follow the device pixel ratio
- * (Plot2D.tsx:615-629).
+ * (Plot2D.tsx, the effect with the `(resolution:` matchMedia listener).
  */
 function resolutionQueries(): MediaQueryList[] {
   const media = vi.mocked(window.matchMedia).mock;
@@ -89,7 +89,7 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
       </Activity>
     );
     const { rerender } = render(plot('visible'));
-    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx:495-504).
+    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx, the effect that adds handleCanvasAnnotationClick).
     await waitFor(() => expect(canvasListeners.count('click')).toBe(1));
     expect(windowListeners.count('keydown')).toBe(1);
     expect(resolutionQueries().length).toBeGreaterThan(0);

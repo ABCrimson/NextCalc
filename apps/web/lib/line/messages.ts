@@ -29,7 +29,7 @@ function isLineMessageKey(lineMessages: unknown, key: string): key is LineMessag
   return typeof node === 'string';
 }
 
-/** useTranslations('line') narrowed for runtime keys, the useWitnessTranslator pattern (use-witness-translator.ts:18-35). */
+/** useTranslations('line') narrowed for runtime keys, the useWitnessTranslator pattern (use-witness-translator.ts). */
 export function useLineTranslator(): LineTranslator {
   const t = useTranslations('line');
   const lineMessages = useMessages().line;

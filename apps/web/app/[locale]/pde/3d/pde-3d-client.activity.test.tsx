@@ -3,7 +3,8 @@ import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames } from '@/test/activity-kit';
 
-// As the module's own test file does (pde-3d-client.test.tsx:5): the three.js view loads through next/dynamic.
+// As the module's own test file does (pde-3d-client.test.tsx, its next/dynamic mock): the three.js view
+// loads through next/dynamic.
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 
 import { PDE3DClient } from './pde-3d-client';
@@ -23,7 +24,7 @@ describe('PDE3DClient under Activity (E9 A2 row 2)', () => {
     const { rerender } = render(client('visible'));
     expect(frames.queued()).toBe(0);
 
-    // Play starts the stepping loop (pde-3d-client.tsx:180-199).
+    // Play starts the stepping loop (pde-3d-client.tsx, the "Animation loop" effect).
     fireEvent.click(screen.getByRole('button', { name: 'play' }));
     expect(frames.queued()).toBe(1);
 

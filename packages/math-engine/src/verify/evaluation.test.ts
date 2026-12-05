@@ -490,7 +490,7 @@ describe('certifiedValue (the value view display, spec 3.9.3)', () => {
       rounded: false,
     });
     // A repeating decimal, or one longer than 40 characters, shows a float within 1 ulp of q
-    // (`toNumber`, `verify/rational.ts:89`), rounded.
+    // (`toNumber`, `verify/rational.ts`), rounded.
     expect(certifiedValue('1/3', 'rad', 'value.exactRational')).toStrictEqual({
       exact: '1/3',
       plain: '0.3333333333333333',
