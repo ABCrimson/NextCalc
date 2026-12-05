@@ -12,7 +12,7 @@
  * @module components/plots/regression/DataPointsOverlay
  */
 
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 export interface OverlayViewport {
   xMin: number;
@@ -71,15 +71,6 @@ export function DataPointsOverlay({
   // circle doesn't snap the point's center to the exact cursor position.
   // A ref because dragging must not re-render per move.
   const dragRef = useRef<{ row: number; offsetX: number; offsetY: number } | null>(null);
-
-  // A hide (Activity) takes the pointer capture with it, so the pointerup of a
-  // drag in progress never reaches the point: end the drag in a layout-effect
-  // cleanup, or moving over the point after a return would still drag it.
-  useLayoutEffect(() => {
-    return () => {
-      dragRef.current = null;
-    };
-  }, []);
 
   useEffect(() => {
     const svg = svgRef.current;

@@ -1,9 +1,9 @@
 /**
  * DataPointsOverlay under Activity: the overlay's ResizeObserver is released on hide and observes again once on
- * show, the points are still drawn after a return, and a drag the hide cut off does not move a point on return.
+ * show, and the points are still drawn after a return.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataPointsOverlay, type OverlayPoint } from './DataPointsOverlay';
@@ -70,18 +70,6 @@ describe('DataPointsOverlay under Activity', () => {
   beforeEach(() => {
     observers.length = 0;
     vi.stubGlobal('ResizeObserver', RecordedResizeObserver);
-    // toMath() reads the live rect; match the observer's 600x400 (cast: a DOMRect literal without its class).
-    vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 600,
-      height: 400,
-      top: 0,
-      left: 0,
-      right: 600,
-      bottom: 400,
-      x: 0,
-      y: 0,
-      toJSON: () => {},
-    } as DOMRect);
   });
 
   afterEach(() => {
@@ -104,27 +92,5 @@ describe('DataPointsOverlay under Activity', () => {
     });
     expect(liveObservers()).toBe(1);
     expect(screen.getAllByRole('button')).toHaveLength(2);
-  });
-
-  it('drops a drag the hide cut off, so moving over the point after a return does not move it', () => {
-    const onPointMove = vi.fn();
-    const { rerender } = render(overlay('visible', onPointMove));
-    const point = screen.getByRole('button', { name: 'Data point (1, 2)' });
-    fireEvent.pointerDown(point, { clientX: 330, clientY: 160, pointerId: 1 });
-
-    // The hide takes the pointer capture with it, so the pointerup lands elsewhere and never reaches the point.
-    act(() => {
-      rerender(overlay('hidden', onPointMove));
-    });
-    act(() => {
-      rerender(overlay('visible', onPointMove));
-    });
-
-    fireEvent.pointerMove(screen.getByRole('button', { name: 'Data point (1, 2)' }), {
-      clientX: 400,
-      clientY: 100,
-      pointerId: 1,
-    });
-    expect(onPointMove).not.toHaveBeenCalled();
   });
 });
