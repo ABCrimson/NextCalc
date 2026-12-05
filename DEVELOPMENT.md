@@ -109,7 +109,9 @@ export CI=1 \
   NEXT_PUBLIC_APP_URL=http://localhost:3005
 pnpm turbo run build --filter="@nextcalc/web..."
 pnpm --filter @nextcalc/web exec playwright install chromium
-pnpm --filter @nextcalc/web exec playwright test e2e/smoke.spec.ts e2e/csp.spec.ts e2e/request-time.spec.ts --project=chromium
+set -o pipefail
+pnpm --filter @nextcalc/web exec playwright test e2e/smoke.spec.ts e2e/csp.spec.ts e2e/request-time.spec.ts --project=chromium 2>&1 | tee e2e-output.log
+! grep -nE 'Next.js encountered|unstable value' e2e-output.log
 ```
 
 With `CI` set, `playwright.config.ts` serves the production build with `next start` on port 3005
