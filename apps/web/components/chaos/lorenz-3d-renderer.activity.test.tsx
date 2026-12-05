@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { Activity } from 'react';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
     dispose: ReturnType<typeof vi.fn>;
   },
   render: vi.fn(),
+  // The scene and camera of the latest setup, saved by the `pass` mock.
+  scene: null as null | import('three/webgpu').Scene,
+  camera: null as null | import('three/webgpu').PerspectiveCamera,
 }));
 
 vi.mock('@nextcalc/plot-engine', () => ({ createProceduralHDRCubeMap: () => ({ dispose() {} }) }));
@@ -33,7 +36,11 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
 vi.mock('three/examples/jsm/tsl/display/BloomNode.js', () => ({ bloom: () => ({}) }));
 vi.mock('three/tsl', async (importOriginal) => ({
   ...(await importOriginal<typeof import('three/tsl')>()),
-  pass: () => ({ getTextureNode: () => ({ add: () => ({}) }) }),
+  pass: (scene: import('three/webgpu').Scene, camera: import('three/webgpu').PerspectiveCamera) => {
+    h.scene = scene;
+    h.camera = camera;
+    return { getTextureNode: () => ({ add: () => ({}) }) };
+  },
 }));
 vi.mock('three/webgpu', async (importOriginal) => {
   const actual = await importOriginal<typeof import('three/webgpu')>();
@@ -96,5 +103,86 @@ describe('Lorenz3DRenderer under Activity (E9 A2 row 19)', () => {
     expect(h.renderer?.setAnimationLoop).toHaveBeenLastCalledWith(null);
     expect(controlsDispose).toHaveBeenCalledTimes(1);
     expect(h.renderer?.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Lorenz3DRenderer across a rebuild', () => {
+  const stubResizeObserver = () =>
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+  const view = (mode: 'visible' | 'hidden', data = DATA) => (
+    <Activity mode={mode}>
+      <Lorenz3DRenderer data={data} />
+    </Activity>
+  );
+  /** Waits until a renderer other than `previous` has started its animation loop. */
+  const waitForNewLoop = (previous: unknown) =>
+    waitFor(() => {
+      expect(h.renderer).not.toBe(previous);
+      expect(h.renderer?.setAnimationLoop).toHaveBeenCalled();
+    });
+
+  it('keeps the skybox on the scene a show rebuilds', async () => {
+    stubResizeObserver();
+    const { getByLabelText, rerender } = render(view('visible'));
+    await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
+    fireEvent.click(getByLabelText('spaceShow'));
+    const first = h.renderer;
+
+    act(() => {
+      rerender(view('hidden'));
+    });
+    act(() => {
+      rerender(view('visible'));
+    });
+    await waitForNewLoop(first);
+
+    expect(getByLabelText('spaceShow')).toHaveProperty('checked', true);
+    // The mocked cube map is an object with dispose; the plain background is a THREE.Color.
+    expect(h.scene?.background).toHaveProperty('dispose');
+  });
+
+  it('keeps the skybox on the scene a new trajectory rebuilds', async () => {
+    stubResizeObserver();
+    const { getByLabelText, rerender } = render(view('visible'));
+    await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
+    fireEvent.click(getByLabelText('spaceShow'));
+    const first = h.renderer;
+
+    act(() => {
+      rerender(
+        view(
+          'visible',
+          DATA.map((p) => ({ ...p, x: p.x + 1 })),
+        ),
+      );
+    });
+    await waitForNewLoop(first);
+
+    expect(h.scene?.background).toHaveProperty('dispose');
+  });
+
+  it('restores the camera view the user left when a show rebuilds the scene', async () => {
+    stubResizeObserver();
+    const { rerender } = render(view('visible'));
+    await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
+    const first = h.camera;
+    first?.position.set(10, 20, 30);
+
+    act(() => {
+      rerender(view('hidden'));
+    });
+    act(() => {
+      rerender(view('visible'));
+    });
+    await waitFor(() => expect(h.camera).not.toBe(first));
+
+    expect(h.camera?.position.toArray()).toEqual([10, 20, 30]);
   });
 });

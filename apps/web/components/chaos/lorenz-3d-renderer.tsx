@@ -126,6 +126,12 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
   } | null>(null);
   /** Ref holding the GPU particle reinitialisation function, set inside setup(). */
   const reinitGpuParticlesRef = useRef<((count: number) => void) | null>(null);
+  // The camera view of the last scene, kept across an Activity hide so that a show restores it.
+  const viewRef = useRef<{
+    data: Lorenz3DRendererProps['data'];
+    position: THREE.Vector3;
+    target: { x: number; y: number; z: number };
+  } | null>(null);
 
   const zoomPercent = format.number(zoomLevel / 100, { style: 'percent' });
 
@@ -215,7 +221,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
     reinit(particleCount);
   }, [particleCount, gpuAvailable]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: full Three.js/WebGPU scene init; `cageVisible` and `particleCount` are read once to seed the initial cage visibility and particle buffer size. Dedicated effects above sync both reactively (cageRef.visible and reinitGpuParticlesRef) — adding them here would tear down and rebuild the entire renderer on every toggle/slider change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: full Three.js/WebGPU scene init; `cageVisible`, `skyboxVisible` and `particleCount` are read once to seed the new scene's cage visibility, skybox and particle buffer size. Dedicated effects above sync all three reactively (cageRef.visible, sceneRef.background and reinitGpuParticlesRef) — adding them here would tear down and rebuild the entire renderer on every toggle/slider change.
   useEffect(() => {
     if (!containerRef.current || data.length === 0) return;
 
@@ -228,6 +234,12 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
     scene.background = new THREE.Color(0x050912);
     scene.fog = new THREE.FogExp2(0x050912, 0.006);
     sceneRef.current = scene;
+    if (skyboxVisible) {
+      skyboxRef.current ??= createProceduralHDRCubeMap('neutron-star-collision', 512);
+      scene.background = skyboxRef.current;
+      scene.backgroundIntensity = 0.18;
+      scene.fog = null;
+    }
 
     // --- Camera ---
     const camera = new THREE.PerspectiveCamera(48, containerWidth / containerHeight, 0.1, 1000);
@@ -295,6 +307,14 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       controls.maxDistance = 160;
       controls.target.set(0, 0, 0);
       controlsRef.current = controls;
+
+      // A show after an Activity hide rebuilds the scene: restore the view the user left.
+      const saved = viewRef.current;
+      if (saved?.data === data) {
+        camera.position.copy(saved.position);
+        controls.target.set(saved.target.x, saved.target.y, saved.target.z);
+        controls.update();
+      }
 
       controls.addEventListener('start', () => setIsInteracting(true));
       controls.addEventListener('end', () => {
@@ -643,6 +663,11 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
 
       // Store cleanup function on ref so the outer cleanup can use it
       cleanupRef.current = () => {
+        viewRef.current = {
+          data,
+          position: camera.position.clone(),
+          target: { x: controls.target.x, y: controls.target.y, z: controls.target.z },
+        };
         resizeObserver.disconnect();
         void renderer.setAnimationLoop(null);
         controls.dispose();
@@ -686,6 +711,9 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
     return () => {
       mounted = false;
       cleanupRef.current?.();
+      // On a show the skybox effect above runs first: with no scene on record it returns, and
+      // this effect seeds the skybox of the scene it builds.
+      sceneRef.current = null;
       // The next scene decides again whether the WebGPU backend is active.
       setGpuAvailable(false);
     };
