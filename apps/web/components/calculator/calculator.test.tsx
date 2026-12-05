@@ -4,8 +4,9 @@
  */
 
 import { type EvaluationContext, evaluate } from '@nextcalc/math-engine';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCalculatorStore, useCalculatorStore } from '@/lib/stores/calculator-store';
 import en from '@/messages/en.json';
@@ -339,6 +340,28 @@ describe('Calculator Component', () => {
 
       // sin(30 rad) = -0.98803162409...
       await waitFor(() => expect(shownResult()).toBeCloseTo(Math.sin(30), 10));
+    });
+
+    it('does not restore again when Activity shows the calculator after a hide', async () => {
+      const user = userEvent.setup();
+      searchParamsRef.current = new URLSearchParams({ expr: '2+3' });
+      const tree = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <Calculator />
+        </Activity>
+      );
+      const { rerender } = renderWithIntl(tree('visible'));
+
+      await waitFor(() => expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('2+3'));
+      await press(user, '5');
+      await waitFor(() =>
+        expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('2+35'),
+      );
+
+      act(() => rerender(tree('hidden')));
+      act(() => rerender(tree('visible')));
+
+      expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('2+35');
     });
   });
 

@@ -144,7 +144,8 @@ export async function generateViewport(): Promise<Viewport> {
 /**
  * Every locale, so each value of the [locale] root parameter is known at build
  * time: with Cache Components a root parameter without one fails the build
- * (installed next-root-params.md:42). Rendering stays per request (instant = false).
+ * (installed next-root-params.md:42). Rendering stays per request: this layout reads the nonce
+ * and the theme cookie (see the top of this file).
  */
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));

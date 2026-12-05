@@ -44,12 +44,14 @@ export function Calculator() {
   const hasRestoredRef = useRef(false);
 
   // React 19.3 Effect Event: the share-param restore reads `searchParams`,
-  // `dispatch` and `setExpression` non-reactively, so the mount Effect below
+  // `dispatch` and `setExpression` non-reactively, so the Effect below
   // keeps a genuinely empty dependency list with no suppression. Reading the
   // initial URL once is exactly an "effect event" — latest values, not a
   // reactive trigger.
   const restoreFromShareParams = useEffectEvent(() => {
-    // Only restore once per mount (guard against React 19 Strict Mode double-invoke)
+    // Restore once per instance: the Effect re-runs on every Activity show and on Strict Mode's
+    // extra setup, and the ref survives both, so later runs never overwrite what the visitor
+    // typed since.
     if (hasRestoredRef.current) return;
     hasRestoredRef.current = true;
 
@@ -95,7 +97,8 @@ export function Calculator() {
     }
   });
 
-  // Run only on mount — the restore itself reads the (then-current) initial URL.
+  // Runs on mount and again on every Activity show (preserving-ui-state.md, "Tracking whether an
+  // Effect has run before"); hasRestoredRef lets only the first run restore.
   useEffect(() => {
     restoreFromShareParams();
   }, []);

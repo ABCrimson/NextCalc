@@ -198,8 +198,10 @@ export function destroyODEGPU(resources: ODEGPUResources): void {
  *
  * A canvas keeps the first context type it hands out, so the canvas passed here
  * must never be asked for a '2d' context; every caller renders a separate 2D
- * canvas for the fallback path. Returns null until the device is ready and
- * again after it is lost or the component unmounts.
+ * canvas for the fallback path. Returns null until the device is ready, again
+ * after it is lost, and while Activity hides the component: the hide's cleanup
+ * destroys the device and the next show acquires a new one, so never keep the
+ * returned resources across a null.
  */
 export function useODEGPU(
   canvasRef: RefObject<HTMLCanvasElement | null>,

@@ -689,7 +689,8 @@ export function StatsPanel() {
     typeof import('@nextcalc/math-engine/stats') | null
   >(null);
 
-  // Load stats module on mount
+  // Load the stats module: on mount and on each show (Activity). A show finds the import cached
+  // and sets the same module.
   useEffect(() => {
     import('@nextcalc/math-engine/stats')
       .then((module) => setStatsModule(module))

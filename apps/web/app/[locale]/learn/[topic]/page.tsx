@@ -20,8 +20,8 @@ const DIFFICULTY_KEYS = ['beginner', 'intermediate', 'advanced', 'expert', 'rese
 
 /**
  * Every topic slug in the shared TOPICS table (the locale comes from the root layout's
- * generateStaticParams). The build lists each topic path, but each one renders per request
- * (instant = false).
+ * generateStaticParams). The build lists each topic path; each one still renders per request,
+ * because the root layout reads the CSP nonce and the theme cookie.
  */
 export function generateStaticParams() {
   return TOPICS.map(({ slug }) => ({ topic: slug }));
