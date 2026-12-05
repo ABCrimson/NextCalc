@@ -1,9 +1,10 @@
 import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
+import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
 import type { IRenderer } from '@nextcalc/plot-engine/types';
 import { act, render, waitFor } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { trackListeners } from '@/test/activity-kit';
+import { queueFrames, trackListeners } from '@/test/activity-kit';
 import { Plot2D } from './Plot2D';
 
 function fakeRenderer(canvas: HTMLCanvasElement): IRenderer {
@@ -41,6 +42,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The renderer the `n`th (0-based) call of the mocked createAndInitBest2DRenderer resolved to. */
+async function builtRenderer(n: number): Promise<IRenderer> {
+  const result = vi.mocked(createAndInitBest2DRenderer).mock.results[n];
+  if (result?.type !== 'return')
+    throw new Error(`createAndInitBest2DRenderer call ${n} did not return`);
+  return result.value;
+}
+
 const axis = {
   label: 'x',
   min: -10,
@@ -57,7 +66,7 @@ const config: Plot2DCartesianConfig = {
   yAxis: axis,
 };
 
-/** The MediaQueryList objects Plot2D asked for to follow the device pixel ratio (Plot2D.tsx:592-606). */
+/** The MediaQueryList objects Plot2D asked for to follow the device pixel ratio (Plot2D.tsx:601-615). */
 function resolutionQueries(): MediaQueryList[] {
   const media = vi.mocked(window.matchMedia).mock;
   return media.calls.flatMap(([query], i) =>
@@ -77,7 +86,7 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
       </Activity>
     );
     const { rerender } = render(plot('visible'));
-    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx:478-487).
+    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx:486-495).
     await waitFor(() => expect(canvasListeners.count('click')).toBe(1));
     expect(windowListeners.count('keydown')).toBe(1);
     expect(resolutionQueries().length).toBeGreaterThan(0);
@@ -92,5 +101,56 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
       'change',
       expect.any(Function),
     );
+  });
+
+  it('sizes and draws the renderer it builds on a return, without the Initializing overlay', async () => {
+    const frames = queueFrames();
+    const create = vi.mocked(createAndInitBest2DRenderer);
+    const plot = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Plot2D config={config} width={800} height={600} />
+      </Activity>
+    );
+    const { rerender, queryByText } = render(plot('visible'));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const first = await builtRenderer(0);
+    await waitFor(() => expect(first.resize).toHaveBeenCalledWith(800, 600, expect.any(Number)));
+    act(() => frames.step());
+    expect(first.render).toHaveBeenCalled();
+
+    // The renderer built on show initializes over more than one frame, as WebGPU does.
+    let resolveInit = () => {};
+    const initialized = new Promise<void>((resolve) => {
+      resolveInit = resolve;
+    });
+    create.mockImplementationOnce(async (canvas) => {
+      await initialized;
+      return fakeRenderer(canvas);
+    });
+
+    // The overlay's text is the key, as test/setup.ts's next-intl mock echoes it.
+    const initializing = () => queryByText('plot2d.initializing');
+    act(() => {
+      rerender(plot('hidden'));
+    });
+    expect(first.dispose).toHaveBeenCalled();
+    expect(initializing()).toBeNull();
+    act(() => {
+      rerender(plot('visible'));
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(initializing()).toBeNull();
+    act(() => frames.step());
+    expect(initializing()).toBeNull();
+    await act(async () => {
+      resolveInit();
+    });
+    expect(initializing()).toBeNull();
+    act(() => frames.step());
+
+    const second = await builtRenderer(1);
+    expect(second.resize).toHaveBeenCalledWith(800, 600, expect.any(Number));
+    expect(second.render).toHaveBeenCalled();
+    expect(initializing()).toBeNull();
   });
 });

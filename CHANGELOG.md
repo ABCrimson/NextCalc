@@ -94,6 +94,8 @@ All notable changes to NextCalc Pro are documented in this file.
 - The calculator's Export menu drops a failed export's "export failed" alert when the home page is hidden (Activity), so a return no longer shows it, or announces it again, for an export the visit never tried.
 - The matrix calculator (`/matrix`) drops the result's green "copied" check and a "Failed to copy to clipboard" banner when the page is hidden (Activity), so a return shows the copy icon and no stale banner; an operation's own error stays.
 - The matrix calculator's Preset and result menus and the calculator's Export menu close when the page is hidden (Activity), so a menu left open by browser Back is no longer open again, blocking the page, on return.
+- The 2D plot (`/plot`, and the Line's graph view) draws again after a return to the page (Activity): the renderer built on show is sized to the canvas and draws the curve, and pan, zoom and annotation clicks bind to the canvas it draws into, where the curve area used to stay empty until the user panned, zoomed or edited a function and a PNG export failed with "nothing rendered yet"; the "Initializing" overlay does not come back on a return. `Plot2D.activity.test.tsx` checks it under `<Activity>`.
+- The plot page's Export toolbar drops a failed export's message (such as "No data points to export") when the page is hidden (Activity), so a return no longer shows it, or announces it again, for an export the visit never tried.
 
 ### Removed
 - `.github/dependabot.yml` (Renovate is the one update bot).

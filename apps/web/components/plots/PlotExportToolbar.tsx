@@ -32,7 +32,7 @@ import type {
 } from '@nextcalc/plot-engine/types';
 import { ChevronDown, Download, FileCode, FileText, Image, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -339,6 +339,9 @@ export function PlotExportToolbar({
   const t = useTranslations('plots.exportMenu');
   const [isExporting, setIsExporting] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
+  // A failed export's message belongs to the visit that showed it: hiding the page (Activity)
+  // drops it (preserving-ui-state.md, "Resetting stale status messages").
+  useLayoutEffect(() => () => setLastError(null), []);
 
   const resolvedLabel = label ?? (plotConfig.title || plotConfig.type);
 

@@ -139,6 +139,10 @@ export function Plot2D({
   onViewportChangeRef.current = onViewportChange;
 
   const [isReady, setIsReady] = useState(false);
+  // Counts the renderers built. An Activity hide disposes the renderer and the show builds a new one
+  // while isReady stays true, so the effects that size, draw or listen on the live canvas re-run on
+  // this count; the 'Initializing' overlay does not come back on a return.
+  const [rendererEpoch, setRendererEpoch] = useState(0);
   // `detail` is the thrown Error's message; null when the thrown value was not
   // an Error, in which case the phase picks a translated fallback.
   const [error, setError] = useState<{ phase: 'init' | 'render'; detail: string | null } | null>(
@@ -255,7 +259,8 @@ export function Plot2D({
   // backend that took the canvas context before failing spends the canvas:
   // the next backend gets a clone inserted after it, and the spent one is
   // hidden. React keeps owning its element (it must still be there for React
-  // to remove on unmount), so cleanup removes the clones and unhides it.
+  // to remove on unmount), so cleanup (on unmount and on an Activity hide)
+  // removes the clones and unhides it.
   useEffect(() => {
     const canvas = elementRef.current;
     if (!canvas) return;
@@ -297,6 +302,7 @@ export function Plot2D({
         rendererRef.current = renderer;
         // Sizing, the pointer controller and annotations use the live canvas.
         canvasRef.current = renderer.canvas;
+        setRendererEpoch((n) => n + 1);
         setIsReady(true);
         setError(null);
         emitRendererReady(renderer);
@@ -367,6 +373,7 @@ export function Plot2D({
 
   // --- Polar wheel zoom ---
   // A wheel listener on the canvas scales rRange and re-renders.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendererEpoch` is a trigger; each renderer built (again on an Activity show) rebinds the listener to the live canvas, read through canvasRef.
   useEffect(() => {
     if (!isReady || !enableInteractions || config.type !== '2d-polar') return;
     const canvas = canvasRef.current;
@@ -387,7 +394,7 @@ export function Plot2D({
     return () => {
       canvas.removeEventListener('wheel', handlePolarWheel);
     };
-  }, [isReady, enableInteractions, config.type, renderNow]);
+  }, [isReady, rendererEpoch, enableInteractions, config.type, renderNow]);
 
   // --- Annotation click handler ---
   // Converts a canvas click to math-space coordinates and creates the
@@ -475,6 +482,7 @@ export function Plot2D({
   );
 
   // Attach / detach the annotation click listener on the canvas.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendererEpoch` is a trigger; each renderer built (again on an Activity show) rebinds the listener to the live canvas, read through canvasRef.
   useEffect(() => {
     if (!isReady || !enableAnnotations) return;
     const canvas = canvasRef.current;
@@ -484,7 +492,7 @@ export function Plot2D({
     return () => {
       canvas.removeEventListener('click', handleCanvasAnnotationClick);
     };
-  }, [isReady, enableAnnotations, handleCanvasAnnotationClick]);
+  }, [isReady, rendererEpoch, enableAnnotations, handleCanvasAnnotationClick]);
 
   // Delete the selected annotation when the Delete / Backspace key is pressed
   // and focus is not in an input, textarea, select or contenteditable element.
@@ -516,6 +524,7 @@ export function Plot2D({
   }, []);
 
   // Initialize Cartesian/Parametric interaction controller
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendererEpoch` is a trigger; each renderer built (again on an Activity show) rebinds the controller to the live canvas, read through canvasRef.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !isReady || !enableInteractions) return;
@@ -550,16 +559,16 @@ export function Plot2D({
       controller.disable();
       controllerRef.current = null;
     };
-    // The controller is created once per isReady/enableInteractions/type
+    // The controller is created once per isReady/rendererEpoch/enableInteractions/type
     // change; it seeds from and writes to the live viewport ref.
-  }, [isReady, enableInteractions, config.type, renderNow]);
+  }, [isReady, rendererEpoch, enableInteractions, config.type, renderNow]);
 
-  // Render when the renderer becomes ready or the config changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `config` and `plotTheme` are the triggers; the frame callback reads the latest of both through configRef and plotThemeRef.
+  // Render when a renderer becomes ready (the first, or one built on an Activity show) or the config changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendererEpoch`, `config` and `plotTheme` are the triggers; the frame callback reads the latest renderer, config and theme through rendererRef, configRef and plotThemeRef.
   useEffect(() => {
     if (!isReady) return;
     scheduleRender();
-  }, [isReady, config, plotTheme, scheduleRender]);
+  }, [isReady, rendererEpoch, config, plotTheme, scheduleRender]);
 
   // Track the container size with a ResizeObserver.
   useEffect(() => {
@@ -607,7 +616,9 @@ export function Plot2D({
 
   // Size the canvas's CSS box and hand the renderer CSS pixels plus the device
   // pixel ratio whenever one of them changes, then render; the renderer sets
-  // the backing store. Config changes are handled by the effect above.
+  // the backing store. Config changes are handled by the effect above. A renderer
+  // built on an Activity show is sized here too: the hide cleared appliedSizeRef.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendererEpoch` is a trigger; each renderer built (again on an Activity show) is sized and drawn here, read through rendererRef and canvasRef.
   useEffect(() => {
     const canvas = canvasRef.current;
     const renderer = rendererRef.current;
@@ -629,7 +640,7 @@ export function Plot2D({
     canvas.style.height = `${canvasSize.height}px`;
     renderer.resize(canvasSize.width, canvasSize.height, dpr);
     scheduleRender();
-  }, [canvasSize.width, canvasSize.height, dpr, isReady, scheduleRender]);
+  }, [canvasSize.width, canvasSize.height, dpr, isReady, rendererEpoch, scheduleRender]);
 
   // Derive the canvas cursor style based on annotation mode.
   const canvasCursor =
@@ -640,11 +651,12 @@ export function Plot2D({
         : undefined;
 
   // React styles only its own element; a fallback canvas takes the cursor here.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendererEpoch` is a trigger; a renderer built again on an Activity show may draw into a new fallback canvas, read through canvasRef.
   useEffect(() => {
     const live = canvasRef.current;
     if (!isReady || !live || live === elementRef.current) return;
     live.style.cursor = canvasCursor ?? '';
-  }, [isReady, canvasCursor]);
+  }, [isReady, rendererEpoch, canvasCursor]);
 
   // The annotation overlay needs the live Cartesian/Parametric viewport.
   // For polar plots annotations use the frame the renderers draw: the ±rMax

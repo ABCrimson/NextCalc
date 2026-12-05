@@ -14,8 +14,9 @@ import type {
   Plot2DCartesianConfig,
   Plot2DRelationConfig,
 } from '@nextcalc/plot-engine/types';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { PlotExportToolbar } from './PlotExportToolbar';
@@ -234,6 +235,28 @@ describe('PlotExportToolbar', () => {
     for (const p of points) {
       expect(Math.hypot(p.x, p.y)).toBeCloseTo(2, 1);
     }
+  });
+
+  it('drops a failed export message when hidden under Activity', async () => {
+    // No functions, so the CSV export fails with errorNoData.
+    const empty: Plot2DCartesianConfig = { ...cartesian, functions: [] };
+    const toolbar = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <PlotExportToolbar renderer={null} plotConfig={empty} viewport={live} />
+      </Activity>
+    );
+    const { rerender } = render(toolbar('visible'));
+    await chooseExport('CSV');
+    expect(screen.getByRole('alert')).toHaveTextContent('No data points to export');
+
+    act(() => {
+      rerender(toolbar('hidden'));
+    });
+    act(() => {
+      rerender(toolbar('visible'));
+    });
+
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('exports a relation with a pole as finite SVG points', async () => {
