@@ -115,7 +115,10 @@ function LanguageSwitcher() {
   const handleLocaleChange = (newLocale: Locale) => {
     // The locale is the root parameter that owns <html>. A soft switch remounts
     // that element under Activity and drops the theme attribute, so the switch
-    // is a document load. It keeps the query string and the hash.
+    // is a document load. It keeps the query string and the hash. Choosing the
+    // active locale does nothing, because a document load would throw away page
+    // state for no change.
+    if (newLocale === locale) return;
     const target = getPathname({ href: pathname, locale: newLocale });
     window.location.assign(`${target}${window.location.search}${window.location.hash}`);
   };

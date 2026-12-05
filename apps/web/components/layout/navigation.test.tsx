@@ -143,4 +143,18 @@ describe('Navigation', () => {
     assign.mockRestore();
     window.history.replaceState(null, '', '/');
   });
+
+  it('does nothing when the language that is already active is chosen', () => {
+    window.history.replaceState(null, '', '/en/plot');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    render(<Navigation />);
+    const item = screen
+      .getAllByText('English')
+      .map((el) => el.parentElement as HTMLElement)
+      .find((el) => within(el).queryByRole('button', { name: 'select' })) as HTMLElement;
+    fireEvent.click(within(item).getByRole('button', { name: 'select' }));
+    expect(assign).not.toHaveBeenCalled();
+    assign.mockRestore();
+    window.history.replaceState(null, '', '/');
+  });
 });
