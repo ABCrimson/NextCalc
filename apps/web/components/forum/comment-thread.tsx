@@ -53,7 +53,7 @@ function SingleComment({
   const [actionError, setActionError] = useState<'reply' | 'delete' | null>(null);
   // A failed reply's or delete's message and the inline delete confirmation belong to the
   // visit that showed them: hiding the page (Activity) drops both, and a typed reply survives
-  // (preserving-ui-state.md, "Resetting stale status messages").
+  // (preserving-ui-state.md, "Resetting stale status messages" and "Expandable UI").
   useLayoutEffect(
     () => () => {
       setActionError(null);

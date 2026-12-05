@@ -6,7 +6,7 @@
  * Form for creating new forum posts.
  * Uses an Apollo Client mutation (typed by the generated document) that
  * evicts every cached forumPosts list variant, so any list refetches on its
- * next mount, and redirects on success. GraphQL
+ * next mount, and clears the form and redirects on success. GraphQL
  * errors from the server are shown verbatim; transport failures (server error
  * response, unreachable API) show the demo-mode notice.
  */
@@ -16,7 +16,7 @@ import { useMutation } from '@apollo/client/react';
 import { AlertCircle, Hash, Loader2, Send } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { getTagStyle, TAGS } from '@/components/forum/forum-shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,8 +44,12 @@ export function PostForm() {
       cache.gc();
     },
     onCompleted(data) {
-      const postId = data.createForumPost.id;
-      router.push(`/forum/${postId}`);
+      // Activity keeps this page mounted, so Back would offer the published post again: start the next one empty.
+      setTitle('');
+      setContent('');
+      setSelectedTags([]);
+      setValidationError(null);
+      router.push(`/forum/${data.createForumPost.id}`);
     },
     onError(error) {
       // Server-side GraphQL errors carry a user-facing message; anything else
@@ -59,6 +63,9 @@ export function PostForm() {
       prev.includes(tagName) ? prev.filter((t) => t !== tagName) : [...prev, tagName],
     );
   }, []);
+
+  // Activity hides this page instead of unmounting it: clear the error so it is not shown again on return. The draft stays.
+  useLayoutEffect(() => () => setValidationError(null), []);
 
   const handleSubmit = useCallback(() => {
     setValidationError(null);
