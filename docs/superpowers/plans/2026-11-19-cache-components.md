@@ -32,7 +32,7 @@ the wrap-up with the sweep and the closing measurements, and the controller's ex
 
 **Tech Stack (exact pins read on 2026-12-01 at `c1603db` from the root `package.json`, the `pnpm-workspace.yaml`
 catalog, `apps/web/package.json` and `.nvmrc`; they are re-read where they live at execution, never from this
-line; pnpm, turbo, @biomejs/biome, next-intl, @sentry/nextjs, @testing-library/user-event, react and react-dom those of 2026-12-04, @playwright/test, axe-core, next and typescript those of 2026-12-05):** Node 26.14.0 (`.nvmrc`); pnpm 12.26.0 (`packageManager`); turbo 2.11.14-canary.9; @biomejs/biome 2.6.10;
+line; pnpm, turbo, @biomejs/biome, next-intl, @sentry/nextjs, @testing-library/user-event, react and react-dom those of 2026-12-04, @playwright/test, axe-core, next and typescript those of 2026-12-05):** Node 26.14.0 (`.nvmrc`); pnpm 12.27.0 (`packageManager`); turbo 2.11.14-canary.9; @biomejs/biome 2.6.10;
 TypeScript 7.2.0-dev.20261205.1 (catalog); react and react-dom 19.3.0-canary-1b7f0e29-20261204 (catalog); vitest
 and @vitest/coverage-v8 5.2.0-beta.1; happy-dom 21.0.4 (catalog); next 16.6.0-canary.4; next-intl 4.16.3 (it links
 use-intl 4.15.1); next-auth 5.0.0-beta.32; @sentry/nextjs 11.23.0; @serwist/next 10.0.0-preview.14; nosecone and
@@ -277,7 +277,7 @@ scripts or its committed evidence holds the local user name or an absolute path 
   tag or worktree change, `git add -A`, `git add .`, `git commit -a`, `git apply`. A mistake is fixed with the Edit
   tool and a new commit. Never run the repository's `clean` script.
 - Shell: Git Bash. Every command runs from the repository root with repo-relative paths, and every Bash block starts
-  with `source .claude/run/2026-11-16/bin/env.sh` (prunes PATH, puts the pinned pnpm 12.26.0 first, `cd`s to the repo
+  with `source .claude/run/2026-11-16/bin/env.sh` (prunes PATH, puts the pinned pnpm 12.27.0 first, `cd`s to the repo
   root; host facts `user-path-length`, `pnpm-self-switch`; ruling 197). A script that needs the absolute root derives
   it at run time (`git rev-parse --show-toplevel`); no plan text, script or committed file holds an absolute path or
   the local user name. An evidence directory is checked with two commands, each expected to print nothing:
@@ -1694,7 +1694,7 @@ Conventions every new script follows (read in the existing kit on 2026-11-19):
 - A Bash script starts `#!/usr/bin/env bash`, a comment with its usage line, `set -u`, then
   `RUN="$(git rev-parse --show-toplevel)/.claude/run/2026-11-16"` under a comment that names ruling 197 (the root is
   derived at run time, so no script carries an absolute path), and `source "$RUN/bin/env.sh"` (which prunes PATH,
-  puts pnpm 12.26.0 first and `cd`s to the repository root). A missing argument prints the usage line and exits 2:
+  puts pnpm 12.27.0 first and `cd`s to the repository root). A missing argument prints the usage line and exits 2:
   `[ $# -ge 1 ] || { echo "usage: <name>.sh <label>"; exit 2; }`. The two Node scripts that need the root
   (`dev-page-check.mjs`; Task 1's scratch helper `gate-lines.mjs`) derive it with
   `execFileSync('git', ['rev-parse', '--show-toplevel'])`; `route-table.mjs` reads only the path it is given.
