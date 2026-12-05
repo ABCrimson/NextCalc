@@ -3,7 +3,9 @@ import type { ReactElement } from 'react';
 import { Activity, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/graphql/sse-client', () => ({ getSseClient: () => null }));
+// No SSE client by default; a case that counts the SSE subscriptions sets a fake one.
+const sse = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock('@/lib/graphql/sse-client', () => ({ getSseClient: () => sse.client }));
 
 import { useCollabStore } from '@/lib/stores/collab-store';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
@@ -63,6 +65,24 @@ function trackHeartbeats() {
   return () => live.size;
 }
 
+/**
+ * Installs a fake SSE client whose subscriptions are counted: each `subscribe` adds one live subscription and
+ * the dispose it returns removes it (once, however often it is called).
+ */
+function countSseSubscriptions() {
+  const live = new Set<object>();
+  sse.client = {
+    subscribe: () => {
+      const subscription = {};
+      live.add(subscription);
+      return () => {
+        live.delete(subscription);
+      };
+    },
+  };
+  return () => live.size;
+}
+
 /** An edit of the first cell: a new updatedAt the patch subscription broadcasts. */
 function editFirstCell() {
   const cellId = useWorksheetStore.getState().worksheet.cells[0]?.id;
@@ -107,6 +127,7 @@ afterEach(() => {
   });
   for (const channel of listeners.splice(0)) channel.close();
   for (const channel of [...openChannels]) channel.close();
+  sse.client = null;
   vi.unstubAllGlobals();
 });
 
@@ -175,7 +196,7 @@ describe('CollabBar collaboration transport (G2)', () => {
     await waitFor(() => expect(peer.of('welcome')).toHaveLength(1));
   });
 
-  it('marks the join of a host bar rendered fresh mid-session as a rejoin, so peers send the edits it missed', async () => {
+  it('marks the join of a host bar rendered fresh mid-session as a rejoin', async () => {
     const first = render(<CollabBar />);
     const sessionId = startAsHost();
     closePanel();
@@ -305,6 +326,39 @@ describe('CollabBar collaboration transport under Activity (backlog item 8, cens
     expect(useCollabStore.getState().session).toBeNull();
     expect(openChannels.size).toBe(0);
     expect(heartbeats()).toBe(0);
+  });
+
+  it('keeps one SSE subscription per shown visit, and none after a session ended while hidden', () => {
+    const subscriptions = countSseSubscriptions();
+    // The transport subscribes only for a worksheet saved under a database id.
+    useWorksheetStore.getState().markClean(1, 'worksheet-db-1');
+    const { rerender } = render(bar('visible'));
+    startAsHost();
+    closePanel();
+    expect(subscriptions()).toBe(1);
+
+    for (const step of [1, 2]) {
+      act(() => {
+        rerender(bar('hidden'));
+      });
+      expect(subscriptions(), `hide ${step}`).toBe(0);
+      act(() => {
+        rerender(bar('visible'));
+      });
+      expect(subscriptions(), `show ${step}`).toBe(1);
+    }
+
+    act(() => {
+      rerender(bar('hidden'));
+    });
+    act(() => {
+      useCollabStore.getState().endSession();
+    });
+    act(() => {
+      rerender(bar('visible'));
+    });
+    expect(useCollabStore.getState().session).toBeNull();
+    expect(subscriptions()).toBe(0);
   });
 });
 

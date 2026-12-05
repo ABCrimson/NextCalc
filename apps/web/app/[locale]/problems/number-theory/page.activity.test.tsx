@@ -266,6 +266,7 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
     });
     // Read after the hide, which stops the elapsed clock, so a tick between the read and the hide cannot move it.
     const elapsedAtHide = elapsedStat().textContent;
+    expect(elapsedAtHide).not.toBe('0ms'); // the hide keeps the time the clock reached
     act(() => {
       rerender(inActivity('visible'));
     });
@@ -336,6 +337,39 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
     });
     expect(gpu.state.maps).toBe(before + 2);
     expect(stepTimers(timers)).toHaveLength(2);
+    timers.mockRestore();
+    unmount();
+  });
+
+  it('starts one CPU step and schedules one next step per Play under Strict Mode', async () => {
+    // GPUBufferUsage stays undefined, so the sieve's compute setup throws, returns null and the CPU steps. The
+    // canvas has no WebGPU context, so the grid renderer stops before its own GPUBufferUsage read (an unguarded
+    // rejection otherwise).
+    const usage = new Proxy({}, { get: () => 1 });
+    vi.stubGlobal('GPUMapMode', usage);
+    vi.stubGlobal('GPUTextureUsage', usage);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const { unmount } = render(inActivity('visible'), { reactStrictMode: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const before = gpu.state.maps;
+    fireEvent.click(screen.getByRole('button', { name: 'Play sieve animation' }));
+    await screen.findByText('1 / 6');
+    // Well inside the 500 ms step delay: the first step has landed and its successor waits.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    expect(stepTimers(timers)).toHaveLength(1);
+    // Past the delay: the timer's step runs once and schedules one successor, in Strict Mode as outside it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(screen.getByText('2 / 6')).toBeVisible();
+    expect(stepTimers(timers)).toHaveLength(2);
+    expect(gpu.state.maps).toBe(before); // no step went through the GPU
+    expect(screen.queryByText('GPU Compute')).toBeNull();
     timers.mockRestore();
     unmount();
   });
