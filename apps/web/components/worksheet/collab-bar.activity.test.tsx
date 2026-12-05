@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { Activity } from 'react';
+import { Activity, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/graphql/sse-client', () => ({ getSseClient: () => null }));
@@ -174,6 +174,63 @@ describe('CollabBar collaboration transport (G2)', () => {
 
     await waitFor(() => expect(peer.of('welcome')).toHaveLength(1));
   });
+
+  it('marks the join of a host bar rendered fresh mid-session as a rejoin, so peers send the edits it missed', async () => {
+    const first = render(<CollabBar />);
+    const sessionId = startAsHost();
+    closePanel();
+    const peer = listen(sessionId);
+    first.unmount();
+    render(<CollabBar />);
+
+    await waitFor(() => expect(peer.of('join').length).toBeGreaterThan(0));
+    expect(peer.of('join').at(-1)?.['rejoin']).toBe(true);
+  });
+
+  it('marks the join of a guest bar rendered fresh mid-session as a rejoin', async () => {
+    window.history.replaceState(null, '', '/en/worksheet?collab=s1');
+    const peer = listen('s1');
+    const first = render(<CollabBar />);
+    expect(useCollabStore.getState().session?.worksheetSessionId).toBe('s1');
+    await waitFor(() => expect(peer.of('join')).toHaveLength(1));
+    expect(peer.of('join')[0]?.['rejoin']).toBeUndefined();
+    first.unmount();
+    render(<CollabBar />);
+
+    await waitFor(() => expect(peer.of('join')).toHaveLength(2));
+    expect(peer.of('join')[1]?.['rejoin']).toBe(true);
+    expect(useCollabStore.getState().session?.worksheetSessionId).toBe('s1');
+  });
+
+  it('adopts a newer cell a peer sends in its welcome after the bar is rendered fresh', async () => {
+    const first = render(<CollabBar />);
+    const sessionId = startAsHost();
+    closePanel();
+    const guest = new NativeChannel(`nextcalc-collab-${sessionId}`);
+    listeners.push(guest);
+    // The guest follows the protocol: it answers only a rejoin, as a guest does.
+    guest.onmessage = (event: MessageEvent<Record<string, unknown>>) => {
+      if (event.data['type'] !== 'join' || event.data['rejoin'] !== true) return;
+      const worksheet = structuredClone(useWorksheetStore.getState().worksheet);
+      const updatedAt = worksheet.updatedAt + 1_000;
+      const [cell] = worksheet.cells;
+      if (cell?.kind !== 'math') throw new Error('worksheet has no math cell');
+      worksheet.cells[0] = { ...cell, input: 'edited while evicted', updatedAt };
+      guest.postMessage({
+        type: 'welcome',
+        peer: { id: 'guest-peer', name: 'Guest', color: 'blue' },
+        worksheetSessionId: sessionId,
+        worksheet: { ...worksheet, updatedAt },
+      });
+    };
+    first.unmount();
+    render(<CollabBar />);
+
+    await waitFor(() => {
+      const cell = useWorksheetStore.getState().worksheet.cells[0];
+      expect(cell?.kind === 'math' ? cell.input : undefined).toBe('edited while evicted');
+    });
+  });
 });
 
 describe('CollabBar collaboration transport under Activity (backlog item 8, census S1)', () => {
@@ -248,5 +305,38 @@ describe('CollabBar collaboration transport under Activity (backlog item 8, cens
     expect(useCollabStore.getState().session).toBeNull();
     expect(openChannels.size).toBe(0);
     expect(heartbeats()).toBe(0);
+  });
+});
+
+describe('CollabBar collaboration transport under Strict Mode (development)', () => {
+  it('sends a plain join on a first start, and only rejoins from a bar rendered fresh mid-session', async () => {
+    const sessionId = useWorksheetStore.getState().worksheet.id;
+    const peer = listen(sessionId);
+    const first = render(
+      <StrictMode>
+        <CollabBar />
+      </StrictMode>,
+    );
+    expect(startAsHost()).toBe(sessionId);
+    closePanel();
+    await waitFor(() => expect(peer.of('join')).toHaveLength(1));
+    expect(peer.of('join')[0]?.['rejoin']).toBeUndefined();
+
+    first.unmount();
+    render(
+      <StrictMode>
+        <CollabBar />
+      </StrictMode>,
+    );
+
+    // Strict Mode's extra setup on mount sends a second join; both ask for a rejoin.
+    await waitFor(() => expect(peer.of('join')).toHaveLength(3));
+    expect(
+      peer
+        .of('join')
+        .slice(1)
+        .map((join) => join['rejoin']),
+    ).toEqual([true, true]);
+    expect(openChannels.size).toBe(1);
   });
 });

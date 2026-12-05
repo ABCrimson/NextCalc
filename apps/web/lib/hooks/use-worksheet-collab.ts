@@ -17,9 +17,14 @@
  *   { type: 'welcome',    peer, worksheetSessionId, worksheet }   -- host → joiner; any peer → rejoiner
  *
  * A host answers every join with 'welcome'. A join with `rejoin: true` comes
- * from a tab whose page was hidden and is shown again: its channel was closed
- * meanwhile, so it missed the patches sent in between, and every peer answers
- * it with 'welcome'.
+ * from a tab whose page was hidden and is shown again, or whose collab bar is
+ * rendered fresh while the store still holds its session (an evicted route):
+ * its channel was closed meanwhile, so it missed the patches sent in between,
+ * and every peer answers it with 'welcome'. A first start or join sends a
+ * plain join. In development, Strict Mode's extra setup on mount
+ * (preserving-ui-state.md, "Tracking whether an Effect has run before") makes
+ * a bar rendered fresh mid-session send its rejoin twice and draw two rounds
+ * of welcomes; a first start or join opens after the mount, so it stays plain.
  *
  * Conflict resolution: last-write-wins per cell, governed by cell.updatedAt.
  * The `patch` message carries only changed cells; receivers apply them only if
@@ -76,7 +81,10 @@ type CollabMessage =
       worksheetSessionId: string;
       /** Full worksheet snapshot for late joiners. */
       worksheet: unknown;
-      /** Set when a shown page re-opens its transport; every peer answers with 'welcome'. */
+      /**
+       * Set when a shown page re-opens its transport or a fresh mount re-attaches
+       * to a live session; every peer answers with 'welcome'.
+       */
       rejoin?: boolean;
     }
   | {
@@ -240,9 +248,17 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
     return { sessionId: id, host: id !== null && id === hostedSessionId };
   });
 
-  // The attachment the transport effect last opened. A setup that finds the
-  // same attachment is a show after a hide, and its join asks for a rejoin.
-  const openedAttachmentRef = useRef<typeof attachment | null>(null);
+  // The attachment the transport effect last opened; a mount that finds a
+  // session in the store starts with it. A setup that finds the same
+  // attachment is a show after a hide or such a mount, and its join asks for a
+  // rejoin. In development, Strict Mode runs an extra setup on mount
+  // (preserving-ui-state.md, "Tracking whether an Effect has run before"): a
+  // mount that finds the session then sends two rejoins and draws two rounds
+  // of welcomes. A start or join opens the transport in a later commit, not on
+  // mount, so its first join stays plain under Strict Mode too.
+  const openedAttachmentRef = useRef<typeof attachment | null>(
+    attachment.sessionId === null ? null : attachment,
+  );
 
   // The session the transport serves: the caller's session id while the collab
   // store and this tab's attachment hold that same session, else null. The
@@ -692,7 +708,9 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   // fallback), the heartbeat and the pruning, and announces itself again with a
   // 'join' marked as a rejoin: peers that pruned it see it again, and every peer
   // answers with a 'welcome' that carries the patches it missed while hidden. A
-  // session ended while hidden leaves liveSessionId null, and nothing opens.
+  // component rendered fresh while the store holds its session (an evicted
+  // route) sends its first join as a rejoin too. A session ended while hidden
+  // leaves liveSessionId null, and nothing opens.
 
   useEffect(() => {
     if (!liveSessionId) return;
@@ -714,7 +732,8 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
     }
 
     // Announce our presence; the host answers a join with 'welcome', and every
-    // peer answers a rejoin (the same attachment opened again after a hide).
+    // peer answers a rejoin (the same attachment opened again after a hide, or
+    // first opened by a mount that found the session in the store).
     const rejoin = openedAttachmentRef.current === attachment;
     openedAttachmentRef.current = attachment;
     const joinMsg: CollabMessage = {
