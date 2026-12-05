@@ -16,6 +16,9 @@ export type OpenStateProps = {
  *
  * - Uncontrolled (no `open`): the wrapper holds the state, starting from `defaultOpen`, forwards every change to
  *   `onOpenChange`, and the cleanup closes it. The cleanup sets the state only and calls no `onOpenChange`.
+ *   Under React StrictMode in development (reactStrictMode in next.config.ts) the simulated
+ *   unmount runs this cleanup once after mount, so a `defaultOpen` root shows closed in
+ *   development.
  * - Controlled (`open` given; Radix also reads `open !== undefined` as controlled): `open` and `onOpenChange` pass
  *   through unchanged and the hide resets nothing, because the caller owns the state and its reset.
  *

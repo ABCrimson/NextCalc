@@ -46,6 +46,7 @@ describe('DropdownMenu under Activity (preserving-ui-state.md, "Expandable UI")'
 
     await hideAndShow(rerender, { onOpenChange });
     expect(screen.queryByRole('menu')).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
   it('opens from defaultOpen and closes it on hide', async () => {

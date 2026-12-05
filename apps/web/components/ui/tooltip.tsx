@@ -15,7 +15,8 @@ function TooltipProvider({
 
 /**
  * Without `open` the tooltip holds its own open state and closes when Activity hides the page;
- * with `open` the caller owns it (useTransientOpen).
+ * with `open` the caller owns it (useTransientOpen). A hide that closes the tooltip skips Radix's
+ * provider bookkeeping, so the first hover after a return opens without the delay.
  */
 function Tooltip({
   open,
