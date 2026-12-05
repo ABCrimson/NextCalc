@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Activity, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,30 @@ function Route({ mode }: { mode: 'visible' | 'hidden' }) {
 function renderRoute() {
   return renderWithIntl(<Route mode="visible" />, {
     messages: { matrixPanel: matrixPanelMessages },
+  });
+}
+
+function resize(matrix: 'A' | 'B', rows: number, cols: number) {
+  fireEvent.change(screen.getByLabelText(`Number of rows in matrix ${matrix}`), {
+    target: { value: String(rows) },
+  });
+  fireEvent.change(screen.getByLabelText(`Number of columns in matrix ${matrix}`), {
+    target: { value: String(cols) },
+  });
+}
+
+function setCell(matrix: 'A' | 'B', row: number, col: number, value: number) {
+  fireEvent.change(screen.getByLabelText(`${matrix} row ${row} column ${col}`), {
+    target: { value: String(value) },
+  });
+}
+
+function fillMatrix(label: 'A' | 'B', data: number[][]) {
+  resize(label, data.length, data[0]?.length ?? 1);
+  data.forEach((row, i) => {
+    row.forEach((v, j) => {
+      setCell(label, i + 1, j + 1, v);
+    });
   });
 }
 
@@ -58,6 +82,22 @@ describe('MatrixPanel under Activity (preserving-ui-state.md, transient UI reset
 
     await hideAndShow(rerender);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps an operation error when hidden', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderRoute();
+
+    // A singular A: its inverse fails with the operation's own error.
+    fillMatrix('A', [
+      [1, 2],
+      [2, 4],
+    ]);
+    await user.click(screen.getByRole('button', { name: /calculate inverse of a/i }));
+    const text = (await screen.findByRole('alert')).textContent;
+
+    await hideAndShow(rerender);
+    expect(screen.getByRole('alert').textContent).toBe(text);
   });
 
   it('closes an open preset menu when hidden', async () => {
