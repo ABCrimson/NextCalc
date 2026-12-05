@@ -134,6 +134,8 @@ export function ZKPComputeVisualizer({
   /** Bumped by every rebuild, run, hide and unmount; async work from an older run stops. */
   const runIdRef = useRef(0);
   const timersRef = useRef(new Set<number>());
+  /** Verdicts of the reveal in progress; a hide finishes the reveal from them. */
+  const pendingVerdictsRef = useRef<readonly boolean[] | null>(null);
 
   const schedule = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -170,6 +172,7 @@ export function ZKPComputeVisualizer({
   // ── Build rounds + initial cells ───────────────────────────────────────────
   const buildRounds = useCallback(() => {
     cancelPending();
+    pendingVerdictsRef.current = null;
     const rounds: SchnorrRound[] = [];
     for (let i = 0; i < roundCount; i++) {
       // Inject ~15% failures when enabled
@@ -208,9 +211,22 @@ export function ZKPComputeVisualizer({
     buildRounds();
   }, []);
 
-  // Activity hide: the cancelPending cleanup stops a run or the generating timer, so settle phase and unrevealed cells; a finished run stays.
+  // Activity hide: the cancelPending cleanup stops a run or the generating timer. A reveal whose verdicts exist is finished; a run cut off before them settles to idle; a finished run stays.
   useLayoutEffect(
     () => () => {
+      const verdicts = pendingVerdictsRef.current;
+      pendingVerdictsRef.current = null;
+      if (verdicts) {
+        setCells((prev) =>
+          prev.map((c, i) => {
+            if (c.state !== 'verifying') return c;
+            const ok = verdicts[i] ?? false;
+            return { ...c, state: ok ? 'verified' : 'failed', isValid: ok };
+          }),
+        );
+        setPhase('done');
+        return;
+      }
       setPhase((p) => (p === 'done' ? 'done' : 'idle'));
       setCells((prev) =>
         prev.some((c) => c.state === 'verifying')
@@ -226,6 +242,7 @@ export function ZKPComputeVisualizer({
     const rounds = roundsRef.current;
     if (rounds.length === 0 || phase === 'gpu' || phase === 'cpu' || phase === 'revealing') return;
     cancelPending();
+    pendingVerdictsRef.current = null;
     const runId = runIdRef.current;
 
     // Reset cell states to "verifying"
@@ -269,6 +286,7 @@ export function ZKPComputeVisualizer({
     }
 
     // Reveal the GPU-batch verdicts in small waves; 'done' follows the last one.
+    pendingVerdictsRef.current = verdicts;
     setPhase('revealing');
     const WAVE_SIZE = 8;
     const WAVE_DELAY_MS = 45;
@@ -279,6 +297,7 @@ export function ZKPComputeVisualizer({
       if (end < rounds.length) {
         schedule(() => animateWave(end), WAVE_DELAY_MS);
       } else {
+        pendingVerdictsRef.current = null;
         setPhase('done');
       }
     };

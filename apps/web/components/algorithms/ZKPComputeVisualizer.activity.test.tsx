@@ -1,6 +1,7 @@
 /**
  * ZKPComputeVisualizer under Activity: a show keeps the rounds and verdicts the
- * hide kept, and a run the hide cut off leaves the controls usable on return.
+ * hide kept, a run the hide cut off leaves the controls usable on return, and a
+ * reveal the hide cut off is finished from the verdicts it already has.
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -104,5 +105,36 @@ describe('ZKPComputeVisualizer under Activity', () => {
 
     expect(run().disabled).toBe(false);
     expect(cellStates().includes('verifying')).toBe(false);
+  });
+
+  it('finishes a reveal that a hide cut off, from the verdicts it already has', async () => {
+    gpuAnswers(true);
+    // 64 rounds give 8 reveal waves of 45 ms, long enough to hide in the middle.
+    const revealing = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <ZKPComputeVisualizer roundCount={64} injectFailures={false} />
+      </Activity>
+    );
+    const { rerender } = render(revealing('visible'));
+    await screen.findAllByRole('gridcell');
+    // Let the 300 ms 'generating' step settle so the run starts from 'idle'.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+
+    const run = () =>
+      screen.getByRole('button', { name: 'Run batch verification' }) as HTMLButtonElement;
+    fireEvent.click(run());
+    await waitFor(() => expect(cellStates()).toContain('verified'));
+    // The hide must land inside the reveal, while some cells still wait for their verdict.
+    expect(cellStates()).toContain('verifying');
+
+    act(() => {
+      rerender(revealing('hidden'));
+    });
+    act(() => {
+      rerender(revealing('visible'));
+    });
+
+    expect(cellStates().every((s) => s === 'verified')).toBe(true);
+    expect(run().disabled).toBe(false);
   });
 });
