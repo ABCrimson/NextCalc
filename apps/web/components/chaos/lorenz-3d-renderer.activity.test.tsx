@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   // The orbit controls of the latest setup, saved by the OrbitControls mock.
   controls: null as null | {
     target: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
+    listeners: Map<string, () => void>;
   },
 }));
 
@@ -41,10 +42,14 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
         this.z = z;
       },
     };
+    // One listener per event type is enough here: the component adds one each.
+    listeners = new Map<string, () => void>();
     constructor() {
       h.controls = this;
     }
-    addEventListener() {}
+    addEventListener(type: string, listener: () => void) {
+      this.listeners.set(type, listener);
+    }
     update() {}
     dispose() {}
   },
@@ -211,5 +216,28 @@ describe('Lorenz3DRenderer across a rebuild', () => {
 
     expect(h.camera?.position.toArray()).toEqual([10, 20, 30]);
     expect([h.controls?.target.x, h.controls?.target.y, h.controls?.target.z]).toEqual([1, 2, 3]);
+  });
+
+  it('clears the interacting hint when a hide cuts a drag short', async () => {
+    stubResizeObserver();
+    const { getByText, queryByText, rerender } = render(view('visible'));
+    await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
+    const first = h.renderer;
+    // OrbitControls sends 'start' on pointer down; the hide's dispose drops the listener that would send 'end'.
+    act(() => {
+      h.controls?.listeners.get('start')?.();
+    });
+    expect(getByText('hintInteracting')).toBeTruthy();
+
+    act(() => {
+      rerender(view('hidden'));
+    });
+    act(() => {
+      rerender(view('visible'));
+    });
+    await waitForNewLoop(first);
+
+    expect(queryByText('hintInteracting')).toBeNull();
+    expect(getByText('hintIdle')).toBeTruthy();
   });
 });

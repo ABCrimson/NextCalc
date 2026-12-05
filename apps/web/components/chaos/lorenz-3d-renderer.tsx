@@ -716,6 +716,8 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       sceneRef.current = null;
       // The next scene decides again whether the WebGPU backend is active.
       setGpuAvailable(false);
+      // A drag cut short by a hide never fires 'end' (controls.dispose() dropped its listeners): clear the hint.
+      setIsInteracting(false);
     };
   }, [data, syncZoomDisplay]);
 
