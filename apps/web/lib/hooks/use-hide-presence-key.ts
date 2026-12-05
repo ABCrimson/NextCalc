@@ -10,7 +10,8 @@ import { useLayoutEffect, useState } from 'react';
  * keeps the closed child mounted through the hidden render and plays its exit when the page is shown again. This
  * hook's own `useLayoutEffect` cleanup bumps the key on the same hide, so the keyed `AnimatePresence` remounts in
  * the hidden render and the closed child is gone, not fading out, on show. The component still resets its gate
- * state in its own cleanup; the key only drops the exit.
+ * state in its own cleanup, a layout-effect or a passive one (both run on the same hide, ahead of the hidden
+ * render); the key only drops the exit.
  */
 export function useHidePresenceKey(): number {
   const [key, setKey] = useState(0);

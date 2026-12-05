@@ -45,6 +45,7 @@ describe('BifurcationDiagramRenderer under Activity with real motion', () => {
     act(() => {
       rerender(diagram('hidden'));
     });
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
     act(() => {
       rerender(diagram('visible'));
     });
@@ -75,6 +76,7 @@ describe('BifurcationDiagramRenderer under Activity with real motion', () => {
     act(() => {
       rerender(diagram('hidden'));
     });
+    expect(screen.queryByText(/^tooltip\.r/)).toBeNull();
     act(() => {
       rerender(diagram('visible'));
     });

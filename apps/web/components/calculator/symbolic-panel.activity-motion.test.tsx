@@ -26,7 +26,7 @@ vi.mock('@/components/ui/math-renderer', () => ({
 }));
 
 // On a manual clock Motion runs every animation in JS and advances it only when a test drives a frame with
-// processFrame (motion-dom 15.0.1 frameloop/process-frame.mjs:5-25), so no exit can finish on its own here.
+// processFrame (motion-dom 15.0.1 frameloop/process-frame.mjs:6-39), so no exit can finish on its own here.
 beforeEach(() => {
   MotionGlobalConfig.useManualTiming = true;
 });
@@ -74,6 +74,8 @@ describe('SymbolicPanel copy feedback under Activity with real motion', () => {
     await act(async () => {
       rerender(<Route mode="hidden" />);
     });
+    // getByRole skips the display:none subtree of the hidden render, so this reads the button the test held.
+    expect(copy.querySelector('.text-green-500')).toBeNull();
     await act(async () => {
       rerender(<Route mode="visible" />);
     });

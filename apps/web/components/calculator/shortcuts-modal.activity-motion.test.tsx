@@ -44,6 +44,7 @@ describe('ShortcutsModal onboarding tip under Activity with real motion', () => 
     act(() => {
       rerender(modal('hidden'));
     });
+    expect(document.querySelector('[aria-label="tipLabel"]')).toBeNull();
     act(() => {
       rerender(modal('visible'));
     });

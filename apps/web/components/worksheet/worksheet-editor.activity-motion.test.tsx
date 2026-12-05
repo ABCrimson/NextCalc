@@ -50,6 +50,7 @@ describe('WorksheetEditor add-cell menu under Activity with real motion', () => 
     act(() => {
       rerender(editor('hidden'));
     });
+    expect(document.querySelector('[aria-label="Add Math"]')).toBeNull();
     act(() => {
       rerender(editor('visible'));
     });

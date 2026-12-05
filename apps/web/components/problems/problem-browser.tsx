@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { getAllTopics, type MathTopic, TopicTag, TopicTagGroup } from '@/components/ui/topic-tag';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import { cn, fuzzyMatch } from '@/lib/utils';
 import type { Problem, ProblemSortBy, SortDirection } from '@/types/problems';
 
@@ -135,6 +136,9 @@ export function ProblemBrowser({
     },
     [cancelPendingSearch],
   );
+  // The same hide remounts the list's AnimatePresence, so a page the applied query replaces does not fade
+  // out on show.
+  const listPresenceKey = useHidePresenceKey();
 
   // Filter and sort problems
   const filteredProblems = useMemo(() => {
@@ -371,7 +375,7 @@ export function ProblemBrowser({
       </div>
 
       {/* Problem Grid/List */}
-      <AnimatePresence mode="wait">
+      <AnimatePresence key={listPresenceKey} mode="wait">
         {paginatedProblems.length === 0 ? (
           <m.div
             key="no-results"

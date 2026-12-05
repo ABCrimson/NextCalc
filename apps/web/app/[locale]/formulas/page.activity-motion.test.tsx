@@ -48,6 +48,7 @@ describe('FormulasPage under Activity with real motion', () => {
     await act(async () => {
       rerender(<Route mode="hidden" />);
     });
+    expect(screen.queryByText('Copied!')).toBeNull();
     await act(async () => {
       rerender(<Route mode="visible" />);
     });
