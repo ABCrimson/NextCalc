@@ -109,7 +109,7 @@ describe('SurfaceEditor3D under Activity', () => {
     expect(hdr).toHaveAttribute('aria-pressed', 'true');
     expect(ssao).toHaveAttribute('aria-pressed', 'true');
     // The theme and cubemap size change after both toggles, so a re-apply that reads them
-    // from a stale closure (or sends the defaults) sends the defaults.
+    // from a stale closure, or hard-codes them, sends the defaults and fails below.
     await user.click(
       screen.getByRole('button', { name: /surfaceEditor\.spaceThemes\.neutron-star-collision/ }),
     );

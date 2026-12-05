@@ -9,7 +9,7 @@ import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ZKPDemo } from './ZKPDemo';
 
-// The global setup mocks motion without SVG elements; the demo draws with m.circle and m.path.
+// The demo's m.path and m.text come from the real motion so a test can read their variants and animate props.
 // The m.path wrapper records its variants so a test can read the transition durations.
 type PathVariants = {
   visible: { transition: { pathLength?: { duration: number }; opacity?: { duration: number } } };

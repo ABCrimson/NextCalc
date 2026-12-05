@@ -91,10 +91,11 @@ describe('WebGLHeatmap under Activity (E9 A2 row 28)', () => {
 
   it('forgets the GPU objects it freed, so a failed rebuild on show frees none twice', () => {
     queueFrames();
-    const first = fakeGl();
-    const getContext = vi
-      .spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockImplementation(() => first.gl as never);
+    // A canvas keeps one context for its life, so the failed rebuild runs on the same
+    // context as the first build: only the second vertex array fails.
+    let vaos = 0;
+    const { gl, deletes } = fakeGl({ createVertexArray: () => (++vaos === 1 ? {} : null) });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => gl as never);
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const heatmap = (mode: 'visible' | 'hidden') => (
       <Activity mode={mode}>
@@ -108,8 +109,6 @@ describe('WebGLHeatmap under Activity (E9 A2 row 28)', () => {
 
     // The show's rebuild links a program, then fails at the vertex array: no VAO, buffer
     // or texture.
-    const second = fakeGl({ createVertexArray: () => null });
-    getContext.mockImplementation(() => second.gl as never);
     act(() => {
       rerender(heatmap('visible'));
     });
@@ -118,13 +117,10 @@ describe('WebGLHeatmap under Activity (E9 A2 row 28)', () => {
     });
 
     expect(consoleError).toHaveBeenCalledWith('WebGL initialization failed:', expect.any(Error));
-    expect(first.deletes.deleteVertexArray).toHaveBeenCalledTimes(1);
-    expect(first.deletes.deleteTexture).toHaveBeenCalledTimes(1);
-    expect(first.deletes.deleteBuffer).toHaveBeenCalledTimes(1);
-    // The second hide frees only the program the failed rebuild made, on the context it made it in.
-    expect(second.deletes.deleteProgram).toHaveBeenCalledTimes(1);
-    expect(second.deletes.deleteVertexArray).not.toHaveBeenCalled();
-    expect(second.deletes.deleteTexture).not.toHaveBeenCalled();
-    expect(second.deletes.deleteBuffer).not.toHaveBeenCalled();
+    expect(deletes.deleteVertexArray).toHaveBeenCalledTimes(1);
+    expect(deletes.deleteTexture).toHaveBeenCalledTimes(1);
+    expect(deletes.deleteBuffer).toHaveBeenCalledTimes(1);
+    // The second hide frees only the program the failed rebuild made.
+    expect(deletes.deleteProgram).toHaveBeenCalledTimes(2);
   });
 });

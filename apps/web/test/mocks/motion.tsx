@@ -34,6 +34,5 @@ const tags = new Proxy({}, { get: (_target, tag: string) => motionTag(tag) });
 export const motionMock = {
   AnimatePresence: ({ children }: { children: ReactNode }) => <>{children}</>,
   m: tags,
-  motion: tags,
   useReducedMotion: () => true,
 };
