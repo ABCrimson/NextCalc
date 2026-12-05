@@ -76,4 +76,19 @@ describe('TaylorSeriesVisualizer under Activity', () => {
     await waitFor(() => expect(screen.queryByText('Computing...')).toBeNull());
     expect(screen.getByText('3 / 5')).toBeInTheDocument();
   });
+
+  it('lets a running playback continue from its term across a hide and a show', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(page('visible'));
+    await screen.findByText('1 / 5');
+
+    await user.click(screen.getByRole('button', { name: 'Play animation' }));
+    await screen.findByText('2 / 5');
+
+    await act(async () => rerender(page('hidden')));
+    await act(async () => rerender(page('visible')));
+
+    expect(screen.queryByText('1 / 5')).toBeNull();
+    await screen.findByText('5 / 5', undefined, { timeout: 4000 });
+  });
 });

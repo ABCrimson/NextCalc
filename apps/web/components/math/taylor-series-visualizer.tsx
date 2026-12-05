@@ -1322,7 +1322,7 @@ export function TaylorSeriesVisualizer() {
   const [trueExprEval, setTrueExprEval] = useState<((x: number) => number) | null>(null);
   const [computeError, setComputeError] = useState<string | null>(null);
   const [isComputing, setIsComputing] = useState<boolean>(false);
-  // Inputs of the last completed computation. Activity re-runs the effect below on every show; this ref
+  // Inputs of the completed computation on screen, cleared when a new run starts. Activity re-runs the effect below on every show; this ref
   // (kept across hide and show) makes that re-run a no-op, so the step the user chose survives.
   const computedKeyRef = useRef<string | null>(null);
 
@@ -1341,6 +1341,7 @@ export function TaylorSeriesVisualizer() {
     const key = `${selectedPresetId}|${center}|${numTerms}`;
     // Activity shows re-run this effect with unchanged inputs: keep the terms and the chosen step.
     if (computedKeyRef.current === key) return;
+    computedKeyRef.current = null;
     let superseded = false;
 
     const compute = async () => {
