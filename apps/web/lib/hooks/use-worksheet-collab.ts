@@ -20,8 +20,17 @@
  * The `patch` message carries only changed cells; receivers apply them only if
  * the incoming updatedAt is newer than the local version.
  *
- * Usage:
- *   const { startCollab, stopCollab } = useWorksheetCollab(worksheetSessionId);
+ * Usage (CollabBar holds the one instance of a worksheet page):
+ *   const { startCollab, stopCollab, joinSession } = useWorksheetCollab(
+ *     session?.worksheetSessionId ?? null,
+ *   );
+ *
+ * The transport's lifetime is an effect of the session it serves: it is open
+ * while the collab store holds that session and the component is shown, and
+ * its cleanup closes it. Under Activity a hidden page runs the cleanup and a
+ * shown page opens the transport again for a session that is still in the
+ * store. startCollab and joinSession only record the session and this tab's
+ * role; the effect opens the channel.
  *
  * The hook is intentionally side-effect-only; all state mutations go through
  * useCollabStore and useWorksheetStore.
@@ -31,7 +40,7 @@
 
 import { parseStoredWorksheetCells, type WorksheetCell } from '@nextcalc/contracts';
 import { print } from 'graphql';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { WORKSHEET_SYNC_QUERY, WORKSHEET_UPDATED_SUBSCRIPTION } from '@/lib/graphql/operations';
 import { getSseClient } from '@/lib/graphql/sse-client';
 import {
@@ -189,9 +198,11 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   // Stale peer pruning timer
   const pruneTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Keep a stable reference to the current localPeer without causing re-renders
+  // Keep a stable reference to the current localPeer without causing re-renders.
+  // The setup re-reads it, so a show picks up a name set while hidden.
   const localPeerRef = useRef(useCollabStore.getState().localPeer);
   useEffect(() => {
+    localPeerRef.current = useCollabStore.getState().localPeer;
     return useCollabStore.subscribe((s) => {
       localPeerRef.current = s.localPeer;
     });
@@ -199,6 +210,30 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
 
   // Track whether this tab was the session host (sent 'join' first)
   const isHostRef = useRef(false);
+
+  // The session and role of this tab's latest start or join. Each start or join
+  // stores a new object, so the transport effect opens a fresh transport even
+  // when the session id is unchanged. A mount that finds a session already in
+  // the store (a page rendered fresh mid-session) attaches to it as a guest.
+  const [attachment, setAttachment] = useState<{
+    readonly sessionId: string | null;
+    readonly host: boolean;
+  }>(() => ({
+    sessionId: useCollabStore.getState().session?.worksheetSessionId ?? null,
+    host: false,
+  }));
+
+  // The session the transport serves: the caller's session id while the collab
+  // store and this tab's attachment hold that same session, else null. The
+  // store and the attachment can commit in separate renders, and neither half
+  // alone opens a transport.
+  const storeSessionId = useCollabStore((s) => s.session?.worksheetSessionId ?? null);
+  const liveSessionId =
+    worksheetSessionId !== null &&
+    worksheetSessionId === storeSessionId &&
+    worksheetSessionId === attachment.sessionId
+      ? worksheetSessionId
+      : null;
 
   // ---------------------------------------------------------------------------
   // Message dispatch
@@ -563,7 +598,8 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   /**
    * Releases every transport and timer this hook owns: the BroadcastChannel,
    * the SSE subscription, the polling interval and the heartbeat/prune
-   * intervals. Idempotent; start, join, stop and unmount all route through it,
+   * intervals. Idempotent; the transport effect's cleanup (a new start or
+   * join, a hide, an ended session, unmount) and stopCollab route through it,
    * so re-entry never stacks a second channel or interval.
    */
   const teardown = useCallback(() => {
@@ -579,58 +615,13 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
     stopPolling();
   }, [stopPolling]);
 
+  /** Starts a session as its host; the transport effect opens the transport. */
   const startCollab = useCallback(
     (sessionId: string) => {
-      teardown();
-      isHostRef.current = true;
       actions.startSession(sessionId, 'broadcastchannel');
-
-      const hasBc = openBroadcastChannel(sessionId);
-      openPollingFallback(sessionId);
-
-      // Connect SSE for cross-device data sync (if we have a worksheet DB ID)
-      const worksheetId = useWorksheetStore.getState().worksheetId;
-      if (worksheetId) {
-        connectSSE(worksheetId);
-      }
-
-      if (hasBc) {
-        // Immediately mark as live for BC (no handshake needed within same origin)
-        actions.markLive();
-      }
-
-      // Announce our presence
-      const peer = localPeerRef.current;
-      const worksheet = useWorksheetStore.getState().worksheet;
-      const joinMsg: CollabMessage = {
-        type: 'join',
-        peer,
-        worksheetSessionId: sessionId,
-        worksheet,
-      };
-      dispatch(joinMsg);
-
-      // Heartbeat loop
-      heartbeatTimerRef.current = setInterval(
-        () => sendHeartbeat(sessionId),
-        HEARTBEAT_INTERVAL_MS,
-      );
-
-      // Stale peer pruning
-      pruneTimerRef.current = setInterval(
-        () => actions.pruneStale(STALE_PEER_TIMEOUT_MS),
-        PRUNE_INTERVAL_MS,
-      );
+      setAttachment({ sessionId, host: true });
     },
-    [
-      actions,
-      teardown,
-      openBroadcastChannel,
-      connectSSE,
-      openPollingFallback,
-      dispatch,
-      sendHeartbeat,
-    ],
+    [actions],
   );
 
   const stopCollab = useCallback(
@@ -657,62 +648,74 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   // Auto-join from URL param (when a user follows a share link)
   // ---------------------------------------------------------------------------
 
+  /** Joins a session as a guest; the transport effect opens the transport. */
   const joinSession = useCallback(
     (sessionId: string) => {
-      teardown();
-      isHostRef.current = false;
       actions.startSession(sessionId, 'broadcastchannel');
-
-      const hasBc = openBroadcastChannel(sessionId);
-      openPollingFallback(sessionId);
-
-      // Connect SSE for cross-device data sync (if we have a worksheet DB ID)
-      const worksheetId = useWorksheetStore.getState().worksheetId;
-      if (worksheetId) {
-        connectSSE(worksheetId);
-      }
-
-      if (hasBc) {
-        actions.markLive();
-      }
-
-      // Send join — host tab(s) will respond with 'welcome'
-      const peer = localPeerRef.current;
-      const worksheet = useWorksheetStore.getState().worksheet;
-      const joinMsg: CollabMessage = {
-        type: 'join',
-        peer,
-        worksheetSessionId: sessionId,
-        worksheet,
-      };
-      dispatch(joinMsg);
-
-      heartbeatTimerRef.current = setInterval(
-        () => sendHeartbeat(sessionId),
-        HEARTBEAT_INTERVAL_MS,
-      );
-
-      pruneTimerRef.current = setInterval(
-        () => actions.pruneStale(STALE_PEER_TIMEOUT_MS),
-        PRUNE_INTERVAL_MS,
-      );
+      setAttachment({ sessionId, host: false });
     },
-    [
-      actions,
-      teardown,
-      openBroadcastChannel,
-      connectSSE,
-      openPollingFallback,
-      dispatch,
-      sendHeartbeat,
-    ],
+    [actions],
   );
 
   // ---------------------------------------------------------------------------
-  // Auto-cleanup on unmount
+  // Transport lifetime: open while the session is live and the page is shown
   // ---------------------------------------------------------------------------
+  // React runs this cleanup when Activity hides the page and the setup again
+  // when it shows it (preserving-ui-state.md, "Effect and media cleanup"), so a
+  // shown page re-opens the channel, the SSE subscription (or the polling
+  // fallback), the heartbeat and the pruning, and announces itself again with
+  // 'join' to peers that pruned it. A session ended while hidden leaves
+  // liveSessionId null, and nothing opens.
 
-  useEffect(() => teardown, [teardown]);
+  useEffect(() => {
+    if (!liveSessionId) return;
+    const sessionId = liveSessionId;
+    isHostRef.current = attachment.host;
+
+    const hasBc = openBroadcastChannel(sessionId);
+    openPollingFallback(sessionId);
+
+    // Connect SSE for cross-device data sync (if we have a worksheet DB ID)
+    const worksheetId = useWorksheetStore.getState().worksheetId;
+    if (worksheetId) {
+      connectSSE(worksheetId);
+    }
+
+    if (hasBc) {
+      // Immediately mark as live for BC (no handshake needed within same origin)
+      actions.markLive();
+    }
+
+    // Announce our presence; host tab(s) answer a guest's join with 'welcome'
+    const joinMsg: CollabMessage = {
+      type: 'join',
+      peer: localPeerRef.current,
+      worksheetSessionId: sessionId,
+      worksheet: useWorksheetStore.getState().worksheet,
+    };
+    dispatch(joinMsg);
+
+    // Heartbeat loop
+    heartbeatTimerRef.current = setInterval(() => sendHeartbeat(sessionId), HEARTBEAT_INTERVAL_MS);
+
+    // Stale peer pruning
+    pruneTimerRef.current = setInterval(
+      () => actions.pruneStale(STALE_PEER_TIMEOUT_MS),
+      PRUNE_INTERVAL_MS,
+    );
+
+    return teardown;
+  }, [
+    liveSessionId,
+    attachment,
+    actions,
+    teardown,
+    openBroadcastChannel,
+    connectSSE,
+    openPollingFallback,
+    dispatch,
+    sendHeartbeat,
+  ]);
 
   // ---------------------------------------------------------------------------
   // Subscribe to worksheet store changes and broadcast patches

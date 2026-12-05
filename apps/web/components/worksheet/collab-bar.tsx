@@ -141,8 +141,7 @@ function AvatarStack({ maxVisible = 4 }: AvatarStackProps) {
 // Auto-join from URL param
 // ---------------------------------------------------------------------------
 
-function AutoJoinEffect() {
-  const { joinSession } = useWorksheetCollab(null);
+function AutoJoinEffect({ joinSession }: { joinSession: (id: string) => void }) {
   const session = useCollabSession();
   // The ?collab= param stays in the URL after Disconnect, so auto-join runs at
   // most once per page load.
@@ -190,6 +189,10 @@ export function CollabBar() {
   useLayoutEffect(() => () => setDialogOpen(false), []);
   const status = useCollabStatus();
   const session = useCollabSession();
+  // The one transport of this page: it outlives the share dialog and follows the session.
+  const { startCollab, stopCollab, joinSession } = useWorksheetCollab(
+    session?.worksheetSessionId ?? null,
+  );
   const remotePeers = useRemotePeers();
 
   const isLive = status === 'live';
@@ -204,7 +207,7 @@ export function CollabBar() {
   return (
     <>
       {/* Auto-join from URL collab param */}
-      <AutoJoinEffect />
+      <AutoJoinEffect joinSession={joinSession} />
 
       {/* Collab section in toolbar */}
       <div className="flex items-center gap-2" role="toolbar" aria-label="Collaboration controls">
@@ -268,7 +271,12 @@ export function CollabBar() {
       </div>
 
       {/* Share dialog */}
-      <ShareDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      <ShareDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        startCollab={startCollab}
+        stopCollab={stopCollab}
+      />
     </>
   );
 }

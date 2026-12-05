@@ -35,6 +35,8 @@ describe('useWorksheetCollab echo suppression (web-lib-config-08)', () => {
     FakeChannel.instances = [];
     vi.stubGlobal('BroadcastChannel', FakeChannel);
     useWorksheetStore.getState().resetWorksheet();
+    // A hook that mounts while the store holds a session attaches to it, so each case starts solo.
+    useCollabStore.setState({ session: null });
   });
   afterEach(() => {
     vi.restoreAllMocks();

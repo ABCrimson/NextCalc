@@ -4,7 +4,9 @@
  * ShareDialog — "Share & Collaborate" modal for the worksheet editor.
  *
  * Responsibilities:
- *   - Generate a unique worksheet session ID and shareable URL
+ *   - Start a session keyed by the worksheet's own ID and show its shareable URL
+ *     (the caller's useWorksheetCollab owns the transport, so closing the
+ *     dialog leaves the session running)
  *   - Display copy-to-clipboard UI for the share URL
  *   - Show transport status (BroadcastChannel / WebSocket)
  *   - Allow user to set their display name
@@ -41,7 +43,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useWorksheetCollab } from '@/lib/hooks/use-worksheet-collab';
 import {
   type CollabStatus,
   useCollabActions,
@@ -235,9 +236,11 @@ function CollaboratorAvatarRow({ peers, localName, localColor }: CollaboratorAva
 
 interface ShareDialogContentProps {
   onClose: () => void;
+  startCollab: (id: string) => void;
+  stopCollab: (id: string) => void;
 }
 
-function ShareDialogContent({ onClose }: ShareDialogContentProps) {
+function ShareDialogContent({ onClose, startCollab, stopCollab }: ShareDialogContentProps) {
   const session = useCollabSession();
   const status = useCollabStatus();
   const localPeer = useLocalPeer();
@@ -251,8 +254,6 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
   // Derive a stable session ID for this worksheet — use the worksheet's own ID
   // so re-opening the dialog rejoins the same session.
   const [sessionId] = useState(() => session?.worksheetSessionId ?? worksheetId);
-
-  const { startCollab, stopCollab } = useWorksheetCollab(session ? sessionId : null);
 
   const [localName, setLocalNameLocal] = useState(
     localPeer.name && localPeer.name !== 'You' ? localPeer.name : '',
@@ -455,9 +456,13 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
 export interface ShareDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Starts a session as host; the caller's useWorksheetCollab owns the transport. */
+  startCollab: (id: string) => void;
+  /** Leaves the session and closes the caller's transport. */
+  stopCollab: (id: string) => void;
 }
 
-export function ShareDialog({ open, onOpenChange }: ShareDialogProps) {
+export function ShareDialog({ open, onOpenChange, startCollab, stopCollab }: ShareDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md" aria-label="Share and collaborate on this worksheet">
@@ -471,7 +476,11 @@ export function ShareDialog({ open, onOpenChange }: ShareDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <ShareDialogContent onClose={() => onOpenChange(false)} />
+        <ShareDialogContent
+          onClose={() => onOpenChange(false)}
+          startCollab={startCollab}
+          stopCollab={stopCollab}
+        />
       </DialogContent>
     </Dialog>
   );

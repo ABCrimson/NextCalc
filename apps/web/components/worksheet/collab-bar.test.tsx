@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const joinSession = vi.fn();
 vi.mock('@/lib/hooks/use-worksheet-collab', () => ({
-  useWorksheetCollab: () => ({ joinSession }),
+  useWorksheetCollab: () => ({ startCollab: vi.fn(), stopCollab: vi.fn(), joinSession }),
 }));
 vi.mock('./share-dialog', () => ({ ShareDialog: () => null }));
 

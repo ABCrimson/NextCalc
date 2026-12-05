@@ -5,9 +5,6 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'de',
   useTranslations: () => (key: string) => (key === 'you' ? 'Du' : key),
 }));
-vi.mock('@/lib/hooks/use-worksheet-collab', () => ({
-  useWorksheetCollab: () => ({ startCollab: vi.fn(), stopCollab: vi.fn() }),
-}));
 
 import {
   type CollabSession,
@@ -37,7 +34,7 @@ beforeEach(() => {
 describe('ShareDialog share URL', () => {
   it('shows the session URL with the active locale path', () => {
     goLive();
-    render(<ShareDialog open onOpenChange={() => {}} />);
+    render(<ShareDialog open onOpenChange={() => {}} startCollab={vi.fn()} stopCollab={vi.fn()} />);
     const input = screen.getByLabelText(/Shareable collaboration URL/);
     if (!(input instanceof HTMLInputElement)) throw new Error('url input missing');
     expect(new URL(input.value).pathname).toBe('/de/worksheet');
@@ -57,7 +54,7 @@ describe('ShareDialog local peer label', () => {
         lastSeenAt: 0,
       },
     });
-    render(<ShareDialog open onOpenChange={() => {}} />);
+    render(<ShareDialog open onOpenChange={() => {}} startCollab={vi.fn()} stopCollab={vi.fn()} />);
     expect(screen.getByRole('img', { name: 'Du' })).toBeInTheDocument();
   });
 });
