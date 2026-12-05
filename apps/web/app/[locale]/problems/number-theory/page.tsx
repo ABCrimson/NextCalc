@@ -345,12 +345,17 @@ async function initGPUWithShader(
   format: GPUTextureFormat;
 } | null> {
   if (!supportsWebGPU) return null;
+  // A setup that fails after the device exists destroys it: nothing else holds it.
+  let device: GPUDevice | null = null;
   try {
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
-    const device = await adapter.requestDevice();
+    device = await adapter.requestDevice();
     const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-    if (!context) return null;
+    if (!context) {
+      device.destroy();
+      return null;
+    }
 
     const format = navigator.gpu.getPreferredCanvasFormat();
     context.configure({ device, format, alphaMode: 'premultiplied' });
@@ -378,6 +383,7 @@ async function initGPUWithShader(
 
     return { device, context, pipeline, format };
   } catch {
+    device?.destroy();
     return null;
   }
 }
@@ -413,17 +419,24 @@ async function initSieveGPU(
   );
   if (!base) return null;
   const { device, context, pipeline } = base;
-  // Uniform: cols(u32), rows(u32), cellPx(f32), canvasW(f32), canvasH(f32), _p0,_p1,_p2 = 32 bytes
-  const uniformBuffer = device.createBuffer({
-    size: 32,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
-  // Each cell: col(u32), row(u32), state(u32), _pad(u32) = 16 bytes
-  const cellBuffer = device.createBuffer({
-    size: maxCells * 16,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-  });
-  return { device, context, pipeline, uniformBuffer, cellBuffer, maxCells };
+  // A buffer that cannot be created resolves null, as a failed shader setup does, so the grid stays on
+  // Canvas 2D; destroying the device frees the buffer created before it.
+  try {
+    // Uniform: cols(u32), rows(u32), cellPx(f32), canvasW(f32), canvasH(f32), _p0,_p1,_p2 = 32 bytes
+    const uniformBuffer = device.createBuffer({
+      size: 32,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    // Each cell: col(u32), row(u32), state(u32), _pad(u32) = 16 bytes
+    const cellBuffer = device.createBuffer({
+      size: maxCells * 16,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    return { device, context, pipeline, uniformBuffer, cellBuffer, maxCells };
+  } catch {
+    device.destroy();
+    return null;
+  }
 }
 
 async function initBarGPU(
@@ -545,10 +558,13 @@ interface SieveComputeGPUResources {
 
 async function initSieveComputeGPU(sieveSize: number): Promise<SieveComputeGPUResources | null> {
   if (!supportsWebGPU) return null;
+  // A setup that fails after the device exists destroys it (and with it any buffer already created), so the
+  // sieve steps on the CPU and holds no device.
+  let device: GPUDevice | null = null;
   try {
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
-    const device = await adapter.requestDevice();
+    device = await adapter.requestDevice();
 
     const shader = device.createShaderModule({ code: SIEVE_COMPUTE_SHADER });
     const bgl = device.createBindGroupLayout(SIEVE_COMPUTE_BGL);
@@ -580,6 +596,7 @@ async function initSieveComputeGPU(sieveSize: number): Promise<SieveComputeGPURe
 
     return { device, computePipeline, computeUniformBuffer, sieveBuffer, stagingBuffer, sieveSize };
   } catch {
+    device?.destroy();
     return null;
   }
 }

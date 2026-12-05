@@ -6,10 +6,17 @@ const gpu = vi.hoisted(() => {
   const devices: Array<{ destroyed: boolean }> = [];
   // Every `mapAsync` (a GPU readback) is counted; while `hold` is set it stays pending until `release` rejects
   // it, as a readback does when its device is destroyed.
-  const state: { maps: number; hold: boolean; release: (() => void) | null } = {
+  // `failBuffer`, when set, makes the first `createBuffer` call whose descriptor it accepts throw, then clears.
+  const state: {
+    maps: number;
+    hold: boolean;
+    release: (() => void) | null;
+    failBuffer: ((descriptor: { size: number }) => boolean) | null;
+  } = {
     maps: 0,
     hold: false,
     release: null,
+    failBuffer: null,
   };
   // Any GPU object: every property is a callable fake that returns another fake, so the page's pipeline,
   // buffer, bind-group, encoder and queue calls all succeed; `then` is absent, so an awaited fake resolves to
@@ -38,6 +45,15 @@ const gpu = vi.hoisted(() => {
           };
         }
         if (key === 'getMappedRange') return () => new ArrayBuffer(1 << 20);
+        if (key === 'createBuffer') {
+          return (descriptor: { size: number }) => {
+            if (state.failBuffer?.(descriptor)) {
+              state.failBuffer = null;
+              throw new Error('createBuffer failed');
+            }
+            return fake();
+          };
+        }
         return fake();
       },
       apply: () => fake(),
@@ -153,7 +169,7 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
       await new Promise((resolve) => setTimeout(resolve, 1700));
     });
 
-    expect(timers.mock.calls.filter(([, ms]) => ms === 500)).toHaveLength(0); // the default step speed (page.tsx:2034): the stale step scheduled no next step
+    expect(timers.mock.calls.filter(([, ms]) => ms === 500)).toHaveLength(0); // the default step speed (page.tsx, SievePanel's useState(500)): the stale step scheduled no next step
     timers.mockRestore();
     expect(gpu.state.maps).toBe(before + 1);
     unmount();
@@ -342,12 +358,9 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
   });
 
   it('starts one CPU step and schedules one next step per Play under Strict Mode', async () => {
-    // GPUBufferUsage stays undefined, so the sieve's compute setup throws, returns null and the CPU steps. The
-    // canvas has no WebGPU context, so the grid renderer stops before its own GPUBufferUsage read (an unguarded
-    // rejection otherwise).
-    const usage = new Proxy({}, { get: () => 1 });
-    vi.stubGlobal('GPUMapMode', usage);
-    vi.stubGlobal('GPUTextureUsage', usage);
+    // GPUBufferUsage stays undefined, so the sieve's compute setup throws, frees its device, returns null and
+    // the CPU steps. The canvas has no WebGPU context, so the grid renderer frees its device and stays on
+    // Canvas 2D before its own GPUBufferUsage read.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const { unmount } = render(inActivity('visible'), { reactStrictMode: true });
     fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
@@ -371,6 +384,71 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
     expect(gpu.state.maps).toBe(before); // no step went through the GPU
     expect(screen.queryByText('GPU Compute')).toBeNull();
     timers.mockRestore();
+    unmount();
+  });
+
+  // Records the rejections nobody handled while `run` runs; Vitest's own handler fails the file on one too.
+  async function unhandledDuring(run: () => Promise<void>): Promise<unknown[]> {
+    const rejections: unknown[] = [];
+    const record = (reason: unknown) => {
+      rejections.push(reason);
+    };
+    process.on('unhandledRejection', record);
+    try {
+      await run();
+      // A rejection is reported after the microtasks of its turn: let one macrotask pass.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    } finally {
+      process.off('unhandledRejection', record);
+    }
+    return rejections;
+  }
+
+  it('falls back to the Canvas 2D grid and frees its device when a grid buffer cannot be created', async () => {
+    stubGpuGlobals();
+    // The grid's uniform buffer is the only 32-byte buffer the Sieve tool creates (initSieveGPU).
+    gpu.state.failBuffer = ({ size }) => size === 32;
+    const from = gpu.devices.length;
+    let unmount = () => {};
+    const rejections = await unhandledDuring(async () => {
+      ({ unmount } = render(inActivity('visible')));
+      fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+      await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(2));
+      await screen.findByText('GPU Compute'); // the compute setup still succeeds
+    });
+
+    expect(gpu.state.failBuffer).toBeNull(); // the grid's buffer creation did throw
+    expect(rejections).toEqual([]);
+    expect(undestroyed(from)).toHaveLength(1); // the compute device only: the grid freed its own
+    expect(screen.getByText('Canvas 2D')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Step forward one prime' }));
+    expect(await screen.findByText('1 / 6')).toBeVisible();
+    unmount();
+  });
+
+  it('steps on the CPU and frees its device when a compute buffer cannot be created', async () => {
+    stubGpuGlobals();
+    // The compute uniform buffer is the only 8-byte buffer the Sieve tool creates (initSieveComputeGPU).
+    gpu.state.failBuffer = ({ size }) => size === 8;
+    const from = gpu.devices.length;
+    let unmount = () => {};
+    const rejections = await unhandledDuring(async () => {
+      ({ unmount } = render(inActivity('visible')));
+      fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+      await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(2));
+      await screen.findByText('WebGPU'); // the grid renderer still succeeds
+    });
+
+    expect(gpu.state.failBuffer).toBeNull(); // the compute buffer creation did throw
+    expect(rejections).toEqual([]);
+    expect(undestroyed(from)).toHaveLength(1); // the grid device only: the compute setup freed its own
+    const before = gpu.state.maps;
+    fireEvent.click(screen.getByRole('button', { name: 'Step forward one prime' }));
+    expect(await screen.findByText('1 / 6')).toBeVisible();
+    expect(gpu.state.maps).toBe(before); // no step went through the GPU
+    expect(screen.queryByText('GPU Compute')).toBeNull();
     unmount();
   });
 });
