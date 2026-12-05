@@ -1,5 +1,8 @@
+'use client';
+
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import type { ComponentPropsWithoutRef, ComponentRef, Ref } from 'react';
+import { useTransientOpen } from '@/lib/hooks/use-transient-open';
 import { cn } from '@/lib/utils';
 
 function TooltipProvider({
@@ -10,12 +13,20 @@ function TooltipProvider({
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" {...props} />;
 }
 
+/**
+ * Without `open` the tooltip holds its own open state and closes when Activity hides the page;
+ * with `open` the caller owns it (useTransientOpen).
+ */
 function Tooltip({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: ComponentPropsWithoutRef<typeof TooltipPrimitive.Root> & {
   ref?: Ref<ComponentRef<typeof TooltipPrimitive.Root>>;
 }) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
+  const openState = useTransientOpen({ open, defaultOpen, onOpenChange });
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} {...openState} />;
 }
 
 function TooltipTrigger({

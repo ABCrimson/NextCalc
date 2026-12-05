@@ -1,18 +1,27 @@
+'use client';
+
 import { Check, ChevronRight, Circle } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import type { ComponentPropsWithoutRef, ComponentRef, HTMLAttributes, Ref } from 'react';
+import { useTransientOpen } from '@/lib/hooks/use-transient-open';
 import { cn } from '@/lib/utils';
 
 /**
  * Root dropdown menu component
- * Provides context for all child dropdown menu components
+ * Provides context for all child dropdown menu components. Without `open` it holds its own
+ * state and closes when Activity hides the page; with `open` the caller owns the state
+ * (useTransientOpen).
  */
 function DropdownMenu({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Root> & {
   ref?: Ref<ComponentRef<typeof DropdownMenuPrimitive.Root>>;
 }) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+  const openState = useTransientOpen({ open, defaultOpen, onOpenChange });
+  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} {...openState} />;
 }
 
 /**

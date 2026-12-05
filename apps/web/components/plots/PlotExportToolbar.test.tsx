@@ -2,7 +2,8 @@
  * PlotExportToolbar tests: PNG export hands the renderer to the engine, exports
  * follow the live (panned/zoomed) viewport,
  * use the theme's background token as sRGB hex, defer object-URL revocation past the
- * click that starts the download, and cover relation plots. The toolbar
+ * click that starts the download, and cover relation plots; under Activity a hide closes
+ * the menu and drops a failed export's message. The toolbar
  * imports plot-engine only through its subpaths, so the 2D plot route never
  * pulls the root's three.js modules: the root is mocked to throw. Labels come
  * from the real next-intl provider with the test's own `plots.exportMenu`
@@ -257,6 +258,27 @@ describe('PlotExportToolbar', () => {
     });
 
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('closes an open export menu when hidden under Activity', async () => {
+    const toolbar = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <PlotExportToolbar renderer={null} plotConfig={cartesian} viewport={live} />
+      </Activity>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(toolbar('visible'));
+    await user.click(screen.getByRole('button', { name: 'Export plot' }));
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+
+    act(() => {
+      rerender(toolbar('hidden'));
+    });
+    act(() => {
+      rerender(toolbar('visible'));
+    });
+
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('exports a relation with a pole as finite SVG points', async () => {

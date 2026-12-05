@@ -4,14 +4,23 @@ import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import type { ComponentPropsWithoutRef, ComponentRef, HTMLAttributes, Ref } from 'react';
+import { useTransientOpen } from '@/lib/hooks/use-transient-open';
 import { cn } from '@/lib/utils';
 
+/**
+ * Without `open` the dialog holds its own open state and closes when Activity hides the page;
+ * with `open` the caller owns it and its reset (useTransientOpen).
+ */
 function Dialog({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: ComponentPropsWithoutRef<typeof DialogPrimitive.Root> & {
   ref?: Ref<ComponentRef<typeof DialogPrimitive.Root>>;
 }) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  const openState = useTransientOpen({ open, defaultOpen, onOpenChange });
+  return <DialogPrimitive.Root data-slot="dialog" {...props} {...openState} />;
 }
 
 function DialogTrigger({

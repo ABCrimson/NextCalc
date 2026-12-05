@@ -1,9 +1,10 @@
 /**
  * SurfaceEditor3D under Activity: the real Plot3D disposes its renderer on hide and builds a new one on show, and
- * the editor re-applies the HDR environment and SSAO toggles its buttons still show as On.
+ * the editor re-applies the HDR environment and SSAO toggles its buttons still show as On. A menu left open when the
+ * page is hidden is closed on show (the shared DropdownMenu wrapper's reset).
  */
 
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -117,5 +118,24 @@ describe('SurfaceEditor3D under Activity', () => {
       });
       expect(fakes.renderers[1]?.setSsaoEnabled).toHaveBeenCalledWith(true);
     });
+  });
+
+  it('closes an open Preset Shapes menu on hide', async () => {
+    queueFrames();
+    const user = userEvent.setup();
+    const { rerender } = render(editor('visible'));
+    await waitFor(() => expect(fakes.renderers).toHaveLength(1));
+
+    await user.click(screen.getByRole('button', { name: /surfaceEditor\.presets\.sinc\.name/ }));
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+
+    act(() => {
+      rerender(editor('hidden'));
+    });
+    act(() => {
+      rerender(editor('visible'));
+    });
+
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

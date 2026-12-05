@@ -1,14 +1,25 @@
+'use client';
+
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { Select as SelectPrimitive } from 'radix-ui';
 import type { ComponentPropsWithoutRef, ComponentRef, Ref } from 'react';
+import { useTransientOpen } from '@/lib/hooks/use-transient-open';
 import { cn } from '@/lib/utils';
 
+/**
+ * Without `open` the list holds its own open state and closes when Activity hides the page;
+ * with `open` the caller owns it (useTransientOpen). `value` is untouched either way.
+ */
 function Select({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: ComponentPropsWithoutRef<typeof SelectPrimitive.Root> & {
   ref?: Ref<ComponentRef<typeof SelectPrimitive.Root>>;
 }) {
-  return <SelectPrimitive.Root data-slot="select" {...props} />;
+  const openState = useTransientOpen({ open, defaultOpen, onOpenChange });
+  return <SelectPrimitive.Root data-slot="select" {...props} {...openState} />;
 }
 
 function SelectGroup({
