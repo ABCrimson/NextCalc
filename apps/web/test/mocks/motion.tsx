@@ -1,6 +1,15 @@
 import type { ComponentType, ReactNode } from 'react';
 
-const MOTION_PROPS = new Set(['initial', 'animate', 'exit', 'transition']);
+const MOTION_PROPS = new Set([
+  'initial',
+  'animate',
+  'exit',
+  'transition',
+  'variants',
+  'layout',
+  'whileInView',
+  'viewport',
+]);
 const cache = new Map<string, ComponentType<Record<string, unknown>>>();
 
 /** Stable per-tag stand-in for `m.<tag>` so re-renders do not remount the subtree. */
@@ -17,8 +26,11 @@ function motionTag(tag: string): ComponentType<Record<string, unknown>> {
   return component;
 }
 
+const tags = new Proxy({}, { get: (_target, tag: string) => motionTag(tag) });
+
 export const motionMock = {
   AnimatePresence: ({ children }: { children: ReactNode }) => <>{children}</>,
-  m: new Proxy({}, { get: (_target, tag: string) => motionTag(tag) }),
+  m: tags,
+  motion: tags,
   useReducedMotion: () => true,
 };

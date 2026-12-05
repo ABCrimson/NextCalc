@@ -16,30 +16,7 @@ import { renderWithIntl } from '@/test/renderWithIntl';
 import FormulasPage from './page';
 
 vi.unmock('next-intl');
-vi.mock('motion/react', () => {
-  const motionProps = new Set([
-    'initial',
-    'animate',
-    'exit',
-    'transition',
-    'whileInView',
-    'viewport',
-  ]);
-  const m = new Proxy(
-    {},
-    {
-      get:
-        (_target, tag: string) =>
-        ({ children, ...props }: Record<string, unknown>) =>
-          createElement(
-            tag,
-            Object.fromEntries(Object.entries(props).filter(([key]) => !motionProps.has(key))),
-            children as never,
-          ),
-    },
-  );
-  return { m, AnimatePresence: ({ children }: { children?: unknown }) => children };
-});
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 // Mirrors the real MathRenderer's focus behaviour: a display-mode equation is focusable.
 vi.mock('@/components/ui/math-renderer', () => ({
   MathRenderer: ({ expression, displayMode }: { expression: string; displayMode?: boolean }) =>

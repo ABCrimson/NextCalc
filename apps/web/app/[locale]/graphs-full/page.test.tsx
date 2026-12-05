@@ -1,31 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { createElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-// The shared motion mock lists only some tags; this page also renders m.header.
-// Any m.<tag> becomes the plain element without motion props.
-vi.mock('motion/react', () => {
-  const motionProps = new Set(['initial', 'animate', 'exit', 'transition', 'variants', 'layout']);
-  const tags = new Proxy(
-    {},
-    {
-      get:
-        (_target, tag: string) =>
-        ({ children, ...props }: { children?: ReactNode; [key: string]: unknown }) =>
-          createElement(
-            tag,
-            Object.fromEntries(Object.entries(props).filter(([k]) => !motionProps.has(k))),
-            children,
-          ),
-    },
-  );
-  return {
-    m: tags,
-    motion: tags,
-    AnimatePresence: ({ children }: { children?: ReactNode }) => children,
-    useReducedMotion: () => true,
-  };
-});
+// The shared motion mock: any m.<tag> is one stable plain element without motion props.
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 
 import GraphAlgorithmsPage from './page';
 

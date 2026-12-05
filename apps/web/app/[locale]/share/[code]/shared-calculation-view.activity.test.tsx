@@ -12,18 +12,7 @@ vi.mock('@/i18n/navigation', () => ({
 vi.mock('@/lib/graphql/generated', () => ({
   useFragment: (_doc: unknown, value: unknown) => value,
 }));
-vi.mock('motion/react', () => ({
-  m: new Proxy(
-    {},
-    {
-      get:
-        () =>
-        ({ children, className }: { children?: ReactNode; className?: string }) => (
-          <div className={className}>{children}</div>
-        ),
-    },
-  ),
-}));
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 
 import { SharedCalculationView } from './shared-calculation-view';
 

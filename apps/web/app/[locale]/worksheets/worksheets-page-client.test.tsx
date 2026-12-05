@@ -14,20 +14,7 @@ vi.mock('@/i18n/navigation', () => ({
     </a>
   ),
 }));
-vi.mock('motion/react', () => ({
-  AnimatePresence: ({ children }: { children: ReactNode }) => <>{children}</>,
-  m: new Proxy(
-    {},
-    {
-      get:
-        (_target, tag: string) =>
-        ({ children, className }: { children?: ReactNode; className?: string }) => {
-          const Tag = tag as 'div';
-          return <Tag className={className}>{children}</Tag>;
-        },
-    },
-  ),
-}));
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
   useFormatter: () => ({ relativeTime: () => 'REL', dateTime: () => 'date' }),

@@ -1,32 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { Activity, createElement, type ReactNode } from 'react';
+import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames, trackListeners } from '@/test/activity-kit';
 
-// The module's own test file mocks motion/react this way (page.test.tsx:7-28): any m.<tag> renders the plain
-// element without motion props.
-vi.mock('motion/react', () => {
-  const motionProps = new Set(['initial', 'animate', 'exit', 'transition', 'variants', 'layout']);
-  const tags = new Proxy(
-    {},
-    {
-      get:
-        (_target, tag: string) =>
-        ({ children, ...props }: { children?: ReactNode; [key: string]: unknown }) =>
-          createElement(
-            tag,
-            Object.fromEntries(Object.entries(props).filter(([k]) => !motionProps.has(k))),
-            children,
-          ),
-    },
-  );
-  return {
-    m: tags,
-    motion: tags,
-    AnimatePresence: ({ children }: { children?: ReactNode }) => children,
-    useReducedMotion: () => true,
-  };
-});
+// The shared motion mock: any m.<tag> is one stable plain element without motion props, so a re-render does not
+// remount the subtree under test.
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 
 import GraphAlgorithmsPage from './page';
 
