@@ -314,6 +314,10 @@ export const useStore = create<State>()(
 );
 ```
 
+### Client work and transitions
+
+With Cache Components on, a client navigation hides the page it leaves under React Activity, and Next sets the navigation's router state inside `startTransition` (`next/dist/client/components/app-router-instance.js:129-133`). An async function passed to `startTransition` makes an async action, and the installed React keeps one entangled transition lane until every pending action settles: `entangleAsyncAction` and its ping (`react-dom/cjs/react-dom-client.production.js:3371-3400`) hold the lane, and `requestTransitionLane` (`:13708-13719`) hands it to every transition started meanwhile. Measured on next 16.6.0-canary.3 with react and react-dom 19.3.0-canary-1b7f0e29-20261204 (the pins of `apps/web/package.json` and of the `pnpm-workspace.yaml` catalog): while the solver's engine chunk was held, a header link committed neither the URL nor the new page for the whole hold, and did within 29 ms of its release. The rule for new code: no client work of unbounded length (a dynamic import, an engine or worker computation, a fetch that is not a Server Action) is awaited inside a transition. It runs outside one with its own busy flag, `usePendingTask` (`apps/web/lib/hooks/use-pending-mutation.ts`), as the solver, eigen, matrix and check-work panels do. A Server Action dispatched through `useActionState` or a form action stays in its transition: that is the React and Next form idiom, and the wait is the action's own latency. `apps/web/e2e/activity.spec.ts`, block "a solve in flight holds neither the way out nor the way back", guards the solver: the way out and the way back take under 1 s while a solve is held, and the held solve shows its answer once.
+
 ## Prisma Migration Notes
 
 Key differences (introduced in Prisma 7, still current on the Prisma 8 dev line) from Prisma 6 that affect this codebase:

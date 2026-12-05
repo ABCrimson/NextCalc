@@ -2,7 +2,7 @@
 
 import { AlertCircle, Check, Copy, Info, MoreVertical, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MathRenderer } from '@/components/ui/math-renderer';
+import { usePendingTask } from '@/lib/hooks/use-pending-mutation';
 import { computeEigen, type Eigenvalue, formatEigenvalue } from './eigen-math';
 
 /**
@@ -39,7 +40,7 @@ import { computeEigen, type Eigenvalue, formatEigenvalue } from './eigen-math';
  *
  * Performance:
  * - The math engine loads through a dynamic import (code splitting)
- * - useTransition keeps the UI responsive while an operation runs
+ * - An operation runs outside any transition, so a client navigation does not wait for it to settle
  *
  * @example
  * <MatrixPanel />
@@ -247,7 +248,7 @@ export function MatrixPanel() {
   const [result, setResult] = useState<MatrixResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedResult, setCopiedResult] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, trackOperation] = usePendingTask();
   // Identifies the newest operation; a result from an older one or from before the matrices changed is dropped.
   const requestRef = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -378,11 +379,12 @@ export function MatrixPanel() {
   const performOperation = (operation: MatrixOperation) => {
     requestRef.current += 1;
     const requestId = requestRef.current;
-    startTransition(async () => {
-      setError(null);
-      copyErrorRef.current = false;
-      setResult(null);
-
+    setError(null);
+    copyErrorRef.current = false;
+    setResult(null);
+    // The operation awaits the engine chunk outside any transition, so a client navigation started
+    // meanwhile does not wait for it (usePendingTask).
+    void trackOperation(async () => {
       try {
         // Dynamic import for code splitting
         const { Matrix } = await import('@nextcalc/math-engine/matrix');

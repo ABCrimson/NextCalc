@@ -7,6 +7,7 @@ import type { KeyboardEvent } from 'react';
 import { useId, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { usePendingTask } from '@/lib/hooks/use-pending-mutation';
 import { cn } from '@/lib/utils';
 
 export interface CheckWorkPanelProps {
@@ -58,14 +59,18 @@ export function CheckWorkPanel({
   const t = useTranslations('checkWork');
   const [input, setInput] = useState('');
   const [result, setResult] = useState<EquivalenceResult | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, trackCheck] = usePendingTask();
+  const [, startTransition] = useTransition();
   const inputId = useId();
   const statusId = useId();
 
   const handleCheck = () => {
     const candidate = input.trim();
     if (candidate.length === 0) return;
-    startTransition(async () => {
+    // The check awaits the engine chunk outside any transition, so a client navigation started
+    // meanwhile does not wait for it (usePendingTask). A failure reaches the nearest error boundary
+    // through a transition that throws, as a rejected action's would.
+    trackCheck(async () => {
       // Dynamic import keeps the CAS out of the initial bundle
       const { checkEquivalence, normalizeAnswerExpression } = await import(
         '@nextcalc/math-engine/equivalence'
@@ -76,6 +81,10 @@ export function CheckWorkPanel({
           canonical,
         ),
       );
+    }).catch((error: unknown) => {
+      startTransition(() => {
+        throw error;
+      });
     });
   };
 

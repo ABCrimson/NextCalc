@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Activity, type ReactNode } from 'react';
+import { Activity, type ReactNode, useState, useTransition } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { MatrixPanel } from './matrix-panel';
@@ -16,6 +16,44 @@ function Route({ mode }: { mode: 'visible' | 'hidden' }) {
       <MatrixPanel />
     </Activity>
   );
+}
+
+/**
+ * A transition outside the panel, as the router's navigation is one: its button reads its count and
+ * is busy while the transition is pending.
+ */
+function Bystander() {
+  const [isPending, startTransition] = useTransition();
+  const [count, setCount] = useState(0);
+  return (
+    <button
+      type="button"
+      aria-busy={isPending}
+      onClick={() => startTransition(() => setCount((c) => c + 1))}
+    >
+      {`Bystander ${count}`}
+    </button>
+  );
+}
+
+/**
+ * Holds the next import of the matrix engine until `release` is called. The mock is armed after the
+ * panel has loaded, as the solver panel's Activity test does; `undo` lifts it at the end of a case.
+ */
+function holdEngineChunk(): { release: () => void; undo: () => void } {
+  const held = Promise.withResolvers<void>();
+  vi.resetModules();
+  vi.doMock('@nextcalc/math-engine/matrix', async (importOriginal) => {
+    await held.promise;
+    return importOriginal();
+  });
+  return {
+    release: () => held.resolve(),
+    undo: () => {
+      vi.doUnmock('@nextcalc/math-engine/matrix');
+      vi.resetModules();
+    },
+  };
 }
 
 function renderRoute() {
@@ -114,20 +152,17 @@ describe('MatrixPanel under Activity (preserving-ui-state.md, transient UI reset
   it('shows the result of an operation that a hide cut off once the page is shown again', async () => {
     const user = userEvent.setup();
     const { rerender } = renderRoute();
-    // Hold the engine chunk the operation imports. The mock is armed after the panel has loaded, as the
-    // solver panel's Activity test does, and undone at the end of this case.
-    const held = Promise.withResolvers<void>();
-    vi.resetModules();
-    vi.doMock('@nextcalc/math-engine/matrix', async (importOriginal) => {
-      await held.promise;
-      return importOriginal();
-    });
+    const engine = holdEngineChunk();
 
     try {
       await user.click(screen.getByRole('button', { name: /transpose matrix a/i }));
       await hideAndShow(rerender);
+      // The return shows the panel while the operation is still held, its buttons still disabled.
+      const transpose = screen.getByRole('button', { name: /transpose matrix a/i });
+      expect(transpose).toBeVisible();
+      expect(transpose).toBeDisabled();
       await act(async () => {
-        held.resolve();
+        engine.release();
         await new Promise((resolve) => setTimeout(resolve, 150));
       });
 
@@ -138,8 +173,44 @@ describe('MatrixPanel under Activity (preserving-ui-state.md, transient UI reset
         (screen.getByRole('button', { name: /transpose matrix a/i }) as HTMLButtonElement).disabled,
       ).toBe(false);
     } finally {
-      vi.doUnmock('@nextcalc/math-engine/matrix');
-      vi.resetModules();
+      engine.undo();
+    }
+  });
+
+  it('lets another transition commit while an operation is held, then shows the result once', async () => {
+    const user = userEvent.setup();
+    renderWithIntl(
+      <>
+        <Route mode="visible" />
+        <Bystander />
+      </>,
+      { messages: { matrixPanel: matrixPanelMessages } },
+    );
+    const engine = holdEngineChunk();
+
+    try {
+      await user.click(screen.getByRole('button', { name: /transpose matrix a/i }));
+      expect(screen.getByRole('button', { name: /transpose matrix a/i })).toBeDisabled();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Bystander 0' }));
+      });
+      expect(screen.getByRole('button', { name: 'Bystander 1' })).toHaveAttribute(
+        'aria-busy',
+        'false',
+      );
+
+      await act(async () => {
+        engine.release();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+
+      expect(
+        await screen.findAllByRole('group', { name: /result matrix/i }, { timeout: 5000 }),
+      ).toHaveLength(1);
+      expect(screen.getByRole('button', { name: /transpose matrix a/i })).toBeEnabled();
+    } finally {
+      engine.undo();
     }
   });
 

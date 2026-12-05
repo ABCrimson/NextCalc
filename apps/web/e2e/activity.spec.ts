@@ -519,3 +519,168 @@ test.describe('kept on return (F2)', () => {
     expect(problems.consoleErrors).toEqual([]);
   });
 });
+
+test.describe('a solve in flight holds neither the way out nor the way back (Z1)', () => {
+  // page.route does not see a request the service worker answers (playwright-core
+  // types/types.d.ts:4445-4449), and app/sw.ts claims its clients on install, so no page of this
+  // block registers the worker. Playwright's `serviceWorkers: 'block'` makes `register` resolve to
+  // undefined (playwright-core lib/coreBundle.js:54427), which @serwist/window reads as a
+  // registration and throws on (dist/index.js:95 and :104); here `register` stays pending
+  // instead, as a registration that has not finished.
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(() => {
+      ServiceWorkerContainer.prototype.register = () =>
+        new Promise<ServiceWorkerRegistration>(() => {});
+    });
+  });
+
+  /** Milliseconds from `start` until `check` passes; Infinity when it times out. */
+  async function elapsedSince(start: number, check: () => Promise<void>): Promise<number> {
+    try {
+      await check();
+      return Date.now() - start;
+    } catch {
+      return Number.POSITIVE_INFINITY;
+    }
+  }
+
+  test('/en/solver: a solve held in flight; leave, come back, then the solve settles', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await collectCspViolations(page);
+    const problems = collectPageProblems(page);
+    const solverHeading = (target: Page) =>
+      target.getByRole('heading', { level: 1, name: message('solver.title') });
+    const matrixHeading = (target: Page) =>
+      target.getByRole('heading', { level: 1, name: message('matrix.pageTitle') });
+    // The section's name is the component's own copy (solver-panel.tsx, "Final answer callout").
+    const finalAnswer = (target: Page) =>
+      target.getByRole('region', { name: 'Final answer', exact: true });
+    const solve = async (target: Page) => {
+      const panel = target.getByRole('tabpanel');
+      await panel.getByRole('textbox').fill('x^2 - 5*x + 6 = 0');
+      await panel.getByRole('button', { name: message('solver.showSteps'), exact: true }).click();
+    };
+    const isStaticAsset = (url: string) => new URL(url).pathname.startsWith('/_next/static/');
+
+    // The solve's request is the dynamic import of the math engine in SolverPanel's handleSolve.
+    // The reference page goes to /en/matrix and back first, so the set holds only the chunks the
+    // solve fetches and the round trip does not: holding them cannot hold the destination's own
+    // scripts.
+    const ref = await context.newPage();
+    await ref.goto('/en/solver');
+    await settle(ref);
+    await (await toolsMenuItem(ref, en.nav.matrix)).click();
+    await expect(matrixHeading(ref)).toBeVisible({ timeout: 15_000 });
+    await settle(ref);
+    await ref.goBack();
+    await ref.waitForURL(/[/]en[/]solver$/);
+    await settle(ref);
+    const solveChunks = new Set<string>();
+    ref.on('request', (request) => {
+      if (isStaticAsset(request.url())) solveChunks.add(request.url());
+    });
+    await solve(ref);
+    await expect(finalAnswer(ref)).toBeVisible({ timeout: 15_000 });
+    await ref.close();
+    expect(solveChunks.size, 'a solve fetches a chunk the round trip does not').toBeGreaterThan(0);
+
+    // Routing disables the HTTP cache (playwright-core types/types.d.ts:4497), so this page fetches
+    // every solve chunk again, and each one waits here until the test releases it.
+    const held: string[] = [];
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => solveChunks.has(url.href),
+      async (route) => {
+        held.push(route.request().url());
+        await released;
+        await route.continue();
+      },
+    );
+
+    await page.goto('/en/solver');
+    await settle(page);
+    await solve(page);
+    await expect
+      .poll(() => held.length, { message: 'the solve requested a held chunk' })
+      .toBeGreaterThan(0);
+
+    // (1) The way out: the destination's URL and heading within 1 s of the click, the solve still
+    // held. No settle() here: a held request keeps the network from going idle.
+    const item = await toolsMenuItem(page, en.nav.matrix);
+    const leftAt = Date.now();
+    await item.click();
+    const [outUrlMs, outMs] = await Promise.all([
+      elapsedSince(leftAt, () => page.waitForURL(/[/]en[/]matrix$/, { timeout: 5_000 })),
+      elapsedSince(leftAt, () => expect(matrixHeading(page)).toBeVisible({ timeout: 5_000 })),
+    ]);
+    if (!Number.isFinite(outUrlMs)) {
+      // The way out waits for the solve: release it and record when the navigation lands.
+      const releasedAt = Date.now();
+      release();
+      const [urlAfterReleaseMs, headingAfterReleaseMs] = await Promise.all([
+        elapsedSince(releasedAt, () => page.waitForURL(/[/]en[/]matrix$/, { timeout: 15_000 })),
+        elapsedSince(releasedAt, () =>
+          expect(matrixHeading(page)).toBeVisible({ timeout: 15_000 }),
+        ),
+      ]);
+      test.info().annotations.push({
+        type: 'timing',
+        description: JSON.stringify({
+          held: held.length,
+          outUrlMs,
+          outMs,
+          urlAfterReleaseMs,
+          headingAfterReleaseMs,
+        }),
+      });
+      expect(outUrlMs, 'ms from the menu click to the /en/matrix URL').toBeLessThan(1_000);
+    }
+
+    // (2) The way back: the solver's heading and its panel within 1 s, the solve still held and no
+    // answer.
+    const backAt = Date.now();
+    await page.evaluate(() => history.back());
+    const backMs = await elapsedSince(backAt, async () => {
+      await expect(solverHeading(page)).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByRole('tabpanel')).toBeVisible({ timeout: 5_000 });
+    });
+    const answersWhileHeld = await finalAnswer(page).count();
+
+    // (3) Release: the solve's answer appears, once.
+    const releasedAt = Date.now();
+    release();
+    const settleMs = await elapsedSince(releasedAt, () =>
+      expect(finalAnswer(page)).toBeVisible({ timeout: 15_000 }),
+    );
+    test.info().annotations.push({
+      type: 'timing',
+      description: JSON.stringify({
+        held: held.length,
+        outUrlMs,
+        outMs,
+        backMs,
+        answersWhileHeld,
+        settleMs,
+      }),
+    });
+
+    expect.soft(outUrlMs, 'ms from the menu click to the /en/matrix URL').toBeLessThan(1_000);
+    expect.soft(outMs, 'ms from the menu click to the /en/matrix heading').toBeLessThan(1_000);
+    expect.soft(backMs, 'ms from history.back() to the solver shown again').toBeLessThan(1_000);
+    expect.soft(answersWhileHeld, 'no answer while the solve is held').toBe(0);
+    expect(settleMs, 'ms from the release to the answer').toBeLessThan(15_000);
+    await expect(finalAnswer(page)).toHaveCount(1);
+    await expect(finalAnswer(page)).toContainText(/x\s*=\s*2(?:[.]0+)?(?![\d.])/);
+    await expect(finalAnswer(page)).toContainText(/x\s*=\s*3(?:[.]0+)?(?![\d.])/);
+    await expect(page).toHaveURL(/[/]en[/]solver$/);
+    expect(await cspViolations(page)).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+    expect(problems.consoleErrors).toEqual([]);
+  });
+});

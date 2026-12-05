@@ -29,13 +29,14 @@ import { AnimatePresence, m, type Variants } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { RadioGroup } from 'radix-ui';
 import type { KeyboardEvent, ReactElement } from 'react';
-import { useCallback, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { MathRenderer } from '@/components/ui/math-renderer';
+import { usePendingTask } from '@/lib/hooks/use-pending-mutation';
 import { cn } from '@/lib/utils';
 import {
   characteristicPolyLatex,
@@ -742,7 +743,7 @@ export function EigenPanel() {
   );
   const [result, setResult] = useState<EigenComputedResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, trackCompute] = usePendingTask();
   const [showDiag, setShowDiag] = useState(false);
   const [showCharPoly, setShowCharPoly] = useState(true);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -816,7 +817,9 @@ export function EigenPanel() {
     requestRef.current += 1;
     const requestId = requestRef.current;
 
-    startTransition(async () => {
+    // The compute awaits the engine chunk outside any transition, so a client navigation started
+    // meanwhile does not wait for it (usePendingTask).
+    void trackCompute(async () => {
       try {
         // Dynamic import to keep math-engine out of initial JS bundle
         const { Matrix } = await import('@nextcalc/math-engine/matrix');

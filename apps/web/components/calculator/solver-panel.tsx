@@ -28,7 +28,7 @@ import {
   useTranslations,
 } from 'next-intl';
 import type { KeyboardEvent } from 'react';
-import { useCallback, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CheckWorkPanel } from '@/components/math/check-work-panel';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -48,6 +48,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ReceiptView } from '@/components/witness/receipt';
 import { VerdictSeal } from '@/components/witness/verdict-seal';
 import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
+import { usePendingTask } from '@/lib/hooks/use-pending-mutation';
 import { cn } from '@/lib/utils';
 import { verdictLabel } from '@/lib/witness/messages';
 import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';
@@ -1184,7 +1185,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
  *
  * Performance:
  * - Dynamic import of math-engine to avoid bloating initial bundle
- * - useTransition for non-blocking computation
+ * - The solve runs outside any transition, so a client navigation does not wait for it to settle
  * - AnimatePresence for smooth step entry/exit
  * - Reduced motion: the app-wide MotionProvider (MotionConfig reducedMotion="user") skips transform animations
  *
@@ -1206,7 +1207,7 @@ export function SolverPanel() {
   const [limitDirection, setLimitDirection] = useState<LimitDirectionOption>('both');
   const [solution, setSolution] = useState<RenderedSolution | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, trackSolve] = usePendingTask();
   const [copied, setCopied] = useState(false);
 
   // Identifies the newest solve; a solve whose id is no longer current (superseded by a
@@ -1309,13 +1310,13 @@ export function SolverPanel() {
     const solveId = latestSolveId.current;
     const isCurrent = () => latestSolveId.current === solveId;
 
-    // State set after an `await` in this action is not marked as part of the transition, so every
-    // such setter runs inside startTransition again: the result then commits together with
-    // isPending turning false, never beside a busy "Computing…" button.
-    startTransition(async () => {
-      setError(null);
-      setSolution(null);
-
+    // The solve awaits the engine chunk and computes outside any transition: inside one it would
+    // make an async action, and every transition started meanwhile, a client navigation among
+    // them, would wait for it (usePendingTask). The result and the busy flag's end are plain
+    // updates of the same task, so they commit together.
+    setError(null);
+    setSolution(null);
+    void trackSolve(async () => {
       const startTime = performance.now();
 
       try {
@@ -1327,7 +1328,7 @@ export function SolverPanel() {
         if (mode === 'limit') {
           const point = parseLimitPoint(limitPoint);
           if (point === null) {
-            if (isCurrent()) startTransition(() => setError(t('limitTab.invalidPoint')));
+            if (isCurrent()) setError(t('limitTab.invalidPoint'));
             return;
           }
 
@@ -1345,14 +1346,12 @@ export function SolverPanel() {
 
           if (!isCurrent()) return;
 
-          startTransition(() => {
-            setSolution({
-              problem: validated,
-              mode,
-              steps: renderedSteps,
-              finalLatex,
-              timeMs: elapsed,
-            });
+          setSolution({
+            problem: validated,
+            mode,
+            steps: renderedSteps,
+            finalLatex,
+            timeMs: elapsed,
           });
           return;
         }
@@ -1404,15 +1403,13 @@ export function SolverPanel() {
 
           if (!isCurrent()) return;
 
-          startTransition(() => {
-            setSolution({
-              problem: validated,
-              mode,
-              steps,
-              finalLatex: `${resultLatex} + C`,
-              timeMs: elapsed,
-              finalRaw: resultStr,
-            });
+          setSolution({
+            problem: validated,
+            mode,
+            steps,
+            finalLatex: `${resultLatex} + C`,
+            timeMs: elapsed,
+            finalRaw: resultStr,
           });
           return;
         }
@@ -1488,24 +1485,22 @@ export function SolverPanel() {
 
         if (!isCurrent()) return;
 
-        startTransition(() => {
-          setSolution({
-            problem: validated,
-            mode,
-            steps: renderedSteps,
-            finalLatex,
-            timeMs: elapsed,
-            ...(finalRaw ? { finalRaw } : {}),
-            ...(receipt === undefined ? {} : { receipt }),
-            ...(claimKind === undefined ? {} : { claimKind }),
-          });
+        setSolution({
+          problem: validated,
+          mode,
+          steps: renderedSteps,
+          finalLatex,
+          timeMs: elapsed,
+          ...(finalRaw ? { finalRaw } : {}),
+          ...(receipt === undefined ? {} : { receipt }),
+          ...(claimKind === undefined ? {} : { claimKind }),
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'An unexpected error occurred.';
-        if (isCurrent()) startTransition(() => setError(sanitizeErrorMessage(msg)));
+        if (isCurrent()) setError(sanitizeErrorMessage(msg));
       }
     });
-  }, [input, mode, variable, limitPoint, limitDirection, t, solverMessages]);
+  }, [input, mode, variable, limitPoint, limitDirection, t, solverMessages, trackSolve]);
 
   // Handle Enter key in input
   const handleKeyDown = useCallback(
