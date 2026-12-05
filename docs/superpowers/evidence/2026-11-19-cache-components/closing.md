@@ -63,6 +63,8 @@ chromium expected 556 unexpected 0 flaky 0 skipped 2 duration 124s
 mobile expected 6 unexpected 0 flaky 0 skipped 0 duration 1s
 ```
 
+Spec section 10 item 3, the whole-run clause, is measured by `cc-t30-e2e`: every spec file takes `test` from `apps/web/e2e/test.ts`, whose auto fixture fails a case on any `securitypolicyviolation` event, so chromium expected 556 with unexpected 0 means no `securitypolicyviolation` in the whole chromium run; the one expected-fail case of `csp-guard.spec.ts` proves that the fixture bites (ruling 580 (b)).
+
 ## Line in three engines
 
 ```
