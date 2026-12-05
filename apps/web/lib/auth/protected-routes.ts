@@ -30,14 +30,19 @@ export function splitLocale(pathname: string): { locale: string; path: string } 
 /**
  * Where the sign-in page's "continue without signing in" link goes.
  *
+ * The base below only lets `URL` parse a relative value; the result never
+ * carries a host, so an absolute or protocol-relative callback yields a path
+ * of this app, never a link to another origin.
+ *
  * @param callbackUrl - A same-origin path, already passed through `safeCallbackUrl`.
  * @param locale - The sign-in page's locale.
  * @returns The localized home (`/<locale>`) when the callback is `/` or a
  *   protected route, which would only send a guest back to sign-in; otherwise
- *   the callback itself.
+ *   the callback's path, search and hash under the sign-in page's own locale,
+ *   so the link never crosses the `[locale]` root param (spec 6.4, ruling 167).
  */
 export function guestHref(callbackUrl: string, locale: string): string {
-  const { pathname } = new URL(callbackUrl, 'https://app.invalid');
+  const { pathname, search, hash } = new URL(callbackUrl, 'https://app.invalid');
   const path = splitLocale(pathname)?.path ?? pathname;
-  return path === '/' || isProtectedPath(path) ? `/${locale}` : callbackUrl;
+  return path === '/' || isProtectedPath(path) ? `/${locale}` : `/${locale}${path}${search}${hash}`;
 }

@@ -62,6 +62,7 @@ All notable changes to NextCalc Pro are documented in this file.
 - The solver panel no longer shows a solution beside a disabled "Computing…" button: each state update after an `await` in `handleSolve` runs in `startTransition`, so the result commits with `isPending` false.
 - Four more dialogs and messages reset when a page is hidden (Activity) and the visitor comes back: the worksheets list closes its delete confirmation and drops a failed delete's message, the calculator's share popover closes and drops its copy status, a forum post drops a failed comment's message while the typed comment survives, and the settings page closes its clear-history confirmation (now a controlled dialog). Each owner resets the state in a `useLayoutEffect` cleanup, and each has a `*.activity.test.tsx` case under `<Activity>`.
 - Problem templates no longer fail for some seeds: after 100 random draws, a constrained integer parameter scans its whole range from a seeded offset (seed `#6{d^,tn%?` of `polynomial-factorization` now generates).
+- The sign-in page's "continue without signing in" link stays in the page's own locale: `guestHref` swaps a locale prefix that the callback carries for the page's locale (a `/de/forum/123` callback on `/fr/auth/signin` links to `/fr/forum/123`, with its query and hash), so the link no longer soft-navigates across the `[locale]` root param (spec 6.4, ruling 167). It returns a path only, whatever origin the callback names.
 
 ### Removed
 - `.github/dependabot.yml` (Renovate is the one update bot).

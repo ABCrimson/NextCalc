@@ -40,9 +40,21 @@ describe('guestHref', () => {
     expect(guestHref('/profile', 'uk')).toBe('/uk');
   });
 
-  it('keeps a public callback as it is', () => {
+  it('keeps a public callback’s path, search and hash under the page’s own locale', () => {
     expect(guestHref('/en/calculator?x=1', 'en')).toBe('/en/calculator?x=1');
     expect(guestHref('/es/forum', 'es')).toBe('/es/forum');
+    expect(guestHref('/forum?x=1#c', 'en')).toBe('/en/forum?x=1#c');
+  });
+
+  it('swaps a foreign locale prefix for the page’s locale, so the link never crosses the [locale] param', () => {
+    expect(guestHref('/de/forum/123', 'fr')).toBe('/fr/forum/123');
+    expect(guestHref('/de/forum?x=1#c', 'fr')).toBe('/fr/forum?x=1#c');
+  });
+
+  it('never returns another origin: an absolute or protocol-relative callback becomes a path of this locale', () => {
+    expect(guestHref('https://evil.example/forum?x=1', 'en')).toBe('/en/forum?x=1');
+    expect(guestHref('//evil.example/forum', 'en')).toBe('/en/forum');
+    expect(guestHref('https://evil.example/', 'en')).toBe('/en');
   });
 
   it('sends the bare "/" fallback to the localized home', () => {

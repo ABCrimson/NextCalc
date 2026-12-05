@@ -56,10 +56,10 @@ function guestLinkHref(): string | null {
 }
 
 describe('sign-in page callbackUrl handling', () => {
-  it('keeps a same-origin public callback path on the guest link and the provider sign-in', () => {
+  it('keeps a public callback path on the guest link under the page locale and on the provider sign-in', () => {
     search.value = 'callbackUrl=%2Fde%2Fforum';
     render(<SignInPage />);
-    expect(guestLinkHref()).toBe('/de/forum');
+    expect(guestLinkHref()).toBe('/en/forum');
     fireEvent.click(screen.getByRole('button', { name: 'continueWithGithub' }));
     expect(signIn).toHaveBeenCalledWith('github', { redirectTo: '/de/forum' });
   });

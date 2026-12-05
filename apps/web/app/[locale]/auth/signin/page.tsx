@@ -256,7 +256,7 @@ function SignInContent() {
           </div>
         </div>
 
-        {/* Guest option — safeCallbackUrl guarantees only a same-origin path, and guestHref sends a guest to the localized home (/en) when that path is / or a protected route, which would only lead back here. Senders pass a locale-prefixed path (/en/forum; signIn in lib/auth/hooks prefixes an unprefixed one), so the plain next/link keeps it as is, where the locale-aware Link would prefix again (/en/en/forum). A hand-typed unprefixed path is redirected to its locale by the proxy's i18n routing. */}
+        {/* Guest option — safeCallbackUrl guarantees only a same-origin path. guestHref swaps any locale prefix on it for this page's own locale (and sends a guest to the localized home when the path is / or a protected route, which would only lead back here), so the plain next/link never soft-navigates across the [locale] root param; the locale-aware Link would prefix the path again (/en/en/forum). */}
         <div className="text-center">
           <NextLink
             href={guestHref(callbackUrl, locale)}
