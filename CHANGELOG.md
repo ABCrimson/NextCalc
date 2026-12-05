@@ -55,6 +55,7 @@ All notable changes to NextCalc Pro are documented in this file.
 
 ### Fixed
 - The number theory page's Sieve of Eratosthenes (`/problems/number-theory`) stops stepping when the page is hidden (Activity) during Play: a GPU step still reading back at that moment is dropped and schedules no next step, so the sieve no longer runs on a released GPU device while hidden or advances on its own after a return.
+- The problem browser (`/problems`) applies a search typed within 300 ms of a navigation or other hide: the list and the Clear all control match the search box on return, where the pending debounce was dropped before.
 - The sign-in page (`/auth/signin`) drops the "redirect timed out" and "redirect failed" alert and the provider spinner when the page is hidden (Activity), and ignores the failure of a sign-in attempt that a hide abandoned, so a later visit starts without a stale alert or disabled buttons.
 - The formulas page (`/formulas`) drops a card's "Copied" overlay when the page is hidden (Activity) within 2 s of a copy, so a return shows the formula instead of an overlay that never clears.
 - The problem page's share button (`/problems/[id]`) drops its "link copied" and "link could not be copied" status when the page is hidden (Activity), so a return shows no result from an earlier visit.

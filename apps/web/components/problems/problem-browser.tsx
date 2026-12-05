@@ -98,20 +98,24 @@ export function ProblemBrowser({
   // Debounced search: `searchInput` mirrors the field, `searchQuery` is the applied filter
   const [searchInput, setSearchInput] = useState('');
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingQuery = useRef<string | null>(null);
 
   const cancelPendingSearch = useCallback(() => {
     if (searchTimer.current !== null) {
       clearTimeout(searchTimer.current);
       searchTimer.current = null;
     }
+    pendingQuery.current = null;
   }, []);
 
   const handleSearch = useCallback(
     (query: string) => {
       setSearchInput(query);
       cancelPendingSearch();
+      pendingQuery.current = query;
       searchTimer.current = setTimeout(() => {
         searchTimer.current = null;
+        pendingQuery.current = null;
         setSearchQuery(query);
         setCurrentPage(1); // Reset to first page on search
       }, 300);
@@ -119,7 +123,18 @@ export function ProblemBrowser({
     [cancelPendingSearch],
   );
 
-  useEffect(() => cancelPendingSearch, [cancelPendingSearch]);
+  // A hide runs this cleanup and clears the timer: apply the typed query now so the list matches the box on return
+  useEffect(
+    () => () => {
+      const pending = pendingQuery.current;
+      cancelPendingSearch();
+      if (pending !== null) {
+        setSearchQuery(pending);
+        setCurrentPage(1);
+      }
+    },
+    [cancelPendingSearch],
+  );
 
   // Filter and sort problems
   const filteredProblems = useMemo(() => {
