@@ -2044,7 +2044,7 @@ function SievePanel() {
   const animRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startTimeRef = useRef<number>(0);
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // Bumped by the hide/unmount cleanup: a GPU step started before the bump is stale.
+  // Bumped by stopTimers and the hide/unmount cleanup: a GPU step started before the bump is stale.
   const stepRunRef = useRef(0);
 
   const safeLimit = Math.min(Math.max(limitInput, 4), SIEVE_DISPLAY_MAX);
@@ -2101,6 +2101,7 @@ function SievePanel() {
   }, []);
 
   const stopTimers = useCallback(() => {
+    stepRunRef.current += 1;
     if (animRef.current) {
       clearTimeout(animRef.current);
       animRef.current = null;
@@ -2201,7 +2202,8 @@ function SievePanel() {
 
   // Step forward callback (used by both Play and Step button). It runs outside any state updater, which React
   // may call twice. The next step's timer starts from the state this step produced: Pause, Step, Reset, a
-  // limit change and a hide all clear that timer, so it never runs after another change to the sieve state.
+  // limit change and a hide all clear that timer and drop a GPU step still in flight, so neither runs after
+  // another change to the sieve state.
   const stepForward = useCallback(
     (currentSieveState: SieveState, scheduleNext: boolean) => {
       const gpuRes = gpuComputeRef.current;
@@ -2211,7 +2213,7 @@ function SievePanel() {
         // Async GPU step
         const run = stepRunRef.current;
         performGpuStep(currentSieveState, gpuRes).then((nextState) => {
-          if (run !== stepRunRef.current) return; // hidden or unmounted since this step started: drop it, schedule nothing
+          if (run !== stepRunRef.current) return; // paused, reset, restarted, hidden or unmounted since this step started: drop it, schedule nothing
           if (nextState === null) {
             // Already done
             const finalState: SieveState = { ...currentSieveState };

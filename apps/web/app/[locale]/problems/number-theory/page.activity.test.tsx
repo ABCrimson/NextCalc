@@ -78,6 +78,10 @@ const undestroyed = (from: number) => gpu.devices.slice(from).filter((device) =>
 const stepTimers = (timers: { mock: { calls: unknown[][] } }) =>
   timers.mock.calls.filter(([, ms]) => ms === 500);
 
+// The value of the Elapsed stat (page.tsx, the element after the "Elapsed" label in SievePanel's stats).
+const elapsedStat = () =>
+  screen.getByText((_, element) => element?.previousElementSibling?.textContent === 'Elapsed');
+
 const TABS_WITH_GPU = [
   { label: 'Sieve', compute: false, devices: 2 },
   { label: 'Fibonacci', compute: true, devices: 1 },
@@ -189,6 +193,62 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
     unmount();
   });
 
+  it('drops a sieve step still on the GPU when Pause is pressed and schedules no next step', async () => {
+    stubGpuGlobals();
+    const from = gpu.devices.length;
+    const { unmount } = render(inActivity('visible'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+    await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(2));
+    await screen.findByText('GPU Compute');
+
+    gpu.state.hold = true;
+    const before = gpu.state.maps;
+    fireEvent.click(screen.getByRole('button', { name: 'Play sieve animation' }));
+    await waitFor(() => expect(gpu.state.maps).toBe(before + 1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause sieve animation' }));
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    gpu.state.hold = false;
+    await act(async () => {
+      gpu.state.release?.();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+
+    expect(stepTimers(timers)).toHaveLength(0);
+    timers.mockRestore();
+    expect(screen.getByText('0 / 6')).toBeVisible();
+    unmount();
+  });
+
+  it('drops a sieve step still on the GPU when Reset is pressed and schedules no next step', async () => {
+    stubGpuGlobals();
+    const from = gpu.devices.length;
+    const { unmount } = render(inActivity('visible'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sieve tool' }));
+    await waitFor(() => expect(gpu.devices.slice(from)).toHaveLength(2));
+    await screen.findByText('GPU Compute');
+
+    gpu.state.hold = true;
+    const before = gpu.state.maps;
+    fireEvent.click(screen.getByRole('button', { name: 'Play sieve animation' }));
+    await waitFor(() => expect(gpu.state.maps).toBe(before + 1));
+
+    // Reset reads the GPU buffer back too (gpuSieveInit), which would take over `release`: keep the step's own.
+    const releaseStep = gpu.state.release;
+    gpu.state.hold = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Reset sieve' }));
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    await act(async () => {
+      releaseStep?.();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+
+    expect(stepTimers(timers)).toHaveLength(0);
+    timers.mockRestore();
+    expect(screen.getByText('0 / 6')).toBeVisible();
+    unmount();
+  });
+
   it('keeps the sieve progress across a hide and show and shows it paused with no step scheduled', async () => {
     stubGpuGlobals();
     const from = gpu.devices.length;
@@ -199,15 +259,20 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Play sieve animation' }));
     await screen.findByText('1 / 6'); // the Step stat: one of the six factors up to 200 is done
+    await waitFor(() => expect(elapsedStat().textContent).not.toBe('0ms'));
 
     act(() => {
       rerender(inActivity('hidden'));
     });
+    // Read after the hide, which stops the elapsed clock, so a tick between the read and the hide cannot move it.
+    const elapsedAtHide = elapsedStat().textContent;
     act(() => {
       rerender(inActivity('visible'));
     });
     await waitFor(() => expect(undestroyed(from)).toHaveLength(2));
 
+    expect(elapsedStat()).toBeVisible();
+    expect(elapsedStat().textContent).toBe(elapsedAtHide);
     expect(screen.getByText('1 / 6')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Play sieve animation' })).toHaveTextContent(
       'Resume',
@@ -219,6 +284,7 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
     expect(stepTimers(timers)).toHaveLength(0);
     timers.mockRestore();
     expect(screen.getByText('1 / 6')).toBeVisible();
+    expect(elapsedStat().textContent).toBe(elapsedAtHide);
     unmount();
   });
 
@@ -264,6 +330,12 @@ describe('number-theory page under Activity (E9 A2 row 4)', () => {
 
     expect(gpu.state.maps).toBe(before + 1);
     expect(stepTimers(timers)).toHaveLength(1);
+    // Past the delay: the timer's step runs once and schedules one successor, in Strict Mode as outside it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(gpu.state.maps).toBe(before + 2);
+    expect(stepTimers(timers)).toHaveLength(2);
     timers.mockRestore();
     unmount();
   });
