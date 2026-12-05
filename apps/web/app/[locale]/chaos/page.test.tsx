@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { logisticCtor } = vi.hoisted(() => ({ logisticCtor: vi.fn() }));
@@ -101,6 +102,50 @@ describe('chaos page', () => {
     // At most the column already in flight finishes; the other r-values never run.
     expect(logisticCtor.mock.calls.length).toBeLessThanOrEqual(callsAtUnmount + 1);
     expect(logisticCtor.mock.calls.length).toBeLessThan(500);
+  });
+
+  it('lets Regenerate start a sweep again after a hide stopped one mid-run', async () => {
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      clock += 20;
+      return clock;
+    });
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <ChaosTheoryPage />
+      </Activity>
+    );
+    const { rerender } = render(page('visible'));
+    await userEvent.click(screen.getByRole('tab', { name: 'bifurcation' }));
+    await waitFor(() => expect(logisticCtor.mock.calls.length).toBeGreaterThan(3));
+
+    await act(async () => {
+      rerender(page('hidden'));
+    });
+    await act(async () => {
+      rerender(page('visible'));
+    });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'regenerate' })).toBeEnabled());
+  });
+
+  it('runs the mount simulations once, not again on every show', async () => {
+    const page = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <ChaosTheoryPage />
+      </Activity>
+    );
+    const { rerender } = render(page('visible'));
+    await waitFor(() => expect(logisticCtor).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      rerender(page('hidden'));
+    });
+    await act(async () => {
+      rerender(page('visible'));
+    });
+
+    expect(logisticCtor).toHaveBeenCalledTimes(1);
   });
 
   it('renders the about cards with theme tokens, not dark-only hues', () => {

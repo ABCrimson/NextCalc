@@ -487,17 +487,33 @@ export function BifurcationDiagramRenderer({
     screenY: number;
   } | null>(null);
 
+  // Activity hides the page instead of unmounting it: close the preset list, drop the hover tooltip and end any drag on hide.
+  useLayoutEffect(() => {
+    return () => {
+      setShowPresets(false);
+      setHoveredPoint(null);
+      setIsPanning(false);
+    };
+  }, []);
+
   const lastPinchDistRef = useRef<number | null>(null);
 
   const rSteps = gpuParams?.rSteps ?? BIFURCATION_DEFAULTS.rSteps;
   const warmup = gpuParams?.warmup ?? BIFURCATION_DEFAULTS.warmup;
   const plotPoints = gpuParams?.plotPoints ?? BIFURCATION_DEFAULTS.plotPoints;
+  // Inputs of the last finished sweep; null while one runs or a hide cut it off.
+  const doneKeyRef = useRef<string | null>(null);
 
   // ── Compute trigger — re-runs when map params change ────────────────────────
+  // Activity re-runs this on every show: skip a sweep already finished for these inputs.
   useEffect(() => {
+    const key = JSON.stringify([enableGPU, mapType, rMin, rMax, x0, rSteps, warmup, plotPoints]);
+    if (doneKeyRef.current === key) return;
+    doneKeyRef.current = null;
     if (!enableGPU) {
       // Pure CPU path — run synchronously and update data
       setComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
+      doneKeyRef.current = key;
       return;
     }
 
@@ -507,6 +523,7 @@ export function BifurcationDiagramRenderer({
     const runCPU = () => {
       setGpuStatus('unavailable');
       setComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
+      doneKeyRef.current = key;
     };
 
     (async () => {
@@ -531,6 +548,7 @@ export function BifurcationDiagramRenderer({
         setGpuMs(result.gpuMs);
         setComputed(result.points);
         setGpuStatus('done');
+        doneKeyRef.current = key;
       } catch (_err) {
         if (!cancelled) runCPU();
       }

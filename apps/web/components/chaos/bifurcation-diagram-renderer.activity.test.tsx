@@ -1,11 +1,22 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames, trackListeners } from '@/test/activity-kit';
 import { BifurcationDiagramRenderer } from './bifurcation-diagram-renderer';
+import { computeBifurcationGPU } from './webgpu-bifurcation';
+
+vi.mock('./webgpu-bifurcation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./webgpu-bifurcation')>()),
+  computeBifurcationGPU: vi.fn(async () => ({
+    points: new Float32Array([3, 0.5]),
+    gpuMs: 5,
+    usedGPU: true,
+  })),
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.mocked(computeBifurcationGPU).mockClear();
 });
 
 const SEED = [{ r: 3, x: 0.5 }];
@@ -31,5 +42,51 @@ describe('BifurcationDiagramRenderer under Activity (E9 A2 row 17)', () => {
 
     expect(CANVAS_EVENTS.map((type) => listeners.count(type))).toEqual([0, 0, 0, 0, 0]);
     expect(frames.queued()).toBe(0);
+  });
+
+  it('keeps the finished sweep on show instead of running it again', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const diagram = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <BifurcationDiagramRenderer data={SEED} />
+      </Activity>
+    );
+    const { rerender } = render(diagram('visible'));
+    await waitFor(() => expect(computeBifurcationGPU).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+
+    await act(async () => {
+      rerender(diagram('hidden'));
+    });
+    await act(async () => {
+      rerender(diagram('visible'));
+    });
+    await act(async () => {});
+
+    expect(computeBifurcationGPU).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the preset list when hidden under Activity', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const diagram = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <BifurcationDiagramRenderer data={SEED} enableGPU={false} />
+      </Activity>
+    );
+    const { rerender } = render(diagram('visible'));
+    const presets = screen.getByRole('button', { name: 'presets.selectLabel' });
+    act(() => {
+      fireEvent.click(presets);
+    });
+    expect(presets.getAttribute('aria-expanded')).toBe('true');
+
+    act(() => {
+      rerender(diagram('hidden'));
+    });
+    act(() => {
+      rerender(diagram('visible'));
+    });
+
+    expect(presets.getAttribute('aria-expanded')).toBe('false');
   });
 });

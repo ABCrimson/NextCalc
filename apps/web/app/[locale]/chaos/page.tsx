@@ -135,9 +135,10 @@ export default function ChaosTheoryPage() {
   // A ref (not state) so two tab-change events in one batch cannot both start the sweep.
   const bifurcationRequested = useRef(false);
   const sweepController = useRef<AbortController | null>(null);
+  const simulatedOnce = useRef(false);
   const [bifurcationProgress, setBifurcationProgress] = useState(0);
 
-  // Unmounting cancels a sweep still in flight.
+  // Hiding (Activity) or unmounting cancels a sweep still in flight.
   useEffect(() => () => sweepController.current?.abort(), []);
 
   const lorenzRange = useMemo(() => lorenzRanges(lorenzData), [lorenzData]);
@@ -201,14 +202,24 @@ export default function ChaosTheoryPage() {
       columns++;
       if (!controller.signal.aborted) setBifurcationProgress(columns / BIFURCATION_R_STEPS);
     }
-    // A newer run or an unmount aborted this sweep: the newer run owns the state.
-    if (controller.signal.aborted) return;
+    // Aborted: a newer run owns the state; otherwise a hide or unmount stopped
+    // this run, so reset it to idle.
+    if (controller.signal.aborted) {
+      if (sweepController.current === controller) {
+        sweepController.current = null;
+        bifurcationRequested.current = false;
+        setIsBifurcating(false);
+        setBifurcationProgress(0);
+      }
+      return;
+    }
     setBifurcationData(points);
     setIsBifurcating(false);
   };
 
   // The diagram is expensive (75,000 points), so it is computed the first time
-  // its tab is opened rather than on mount.
+  // its tab is opened rather than on mount. A show never restarts a sweep that a
+  // hide stopped: Regenerate, or opening the tab again, starts it.
   const handleTabChange = (value: string) => {
     setActiveTab(value);
     if (value === 'bifurcation' && !bifurcationRequested.current) {
@@ -217,8 +228,10 @@ export default function ChaosTheoryPage() {
     }
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Run once on mount
+  // biome-ignore lint/correctness/useExhaustiveDependencies: first mount only; Activity re-runs effects on every show
   useEffect(() => {
+    if (simulatedOnce.current) return;
+    simulatedOnce.current = true;
     simulateLorenz();
     simulateLogistic();
   }, []);
