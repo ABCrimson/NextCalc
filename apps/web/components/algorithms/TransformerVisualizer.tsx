@@ -226,6 +226,8 @@ export function TransformerVisualizer({
     const canvas = flowCanvasRef.current;
     const { head, tokens: toks, seqLen } = flowDataRef.current;
     if (!canvas || !head) return;
+    // A hidden page (display: none) has no layout box: skip the frame instead of sizing the canvas from a fallback.
+    if (canvas.clientWidth === 0 && canvas.getClientRects().length === 0) return;
 
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
@@ -234,14 +236,13 @@ export function TransformerVisualizer({
     const displayW = canvas.clientWidth || 600;
     const displayH = canvas.clientHeight || 320;
 
+    // The canvas classes set its CSS box; only the bitmap follows clientWidth, so a resize can follow the container.
     if (
       canvas.width !== Math.round(displayW * dpr) ||
       canvas.height !== Math.round(displayH * dpr)
     ) {
       canvas.width = Math.round(displayW * dpr);
       canvas.height = Math.round(displayH * dpr);
-      canvas.style.width = `${displayW}px`;
-      canvas.style.height = `${displayH}px`;
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

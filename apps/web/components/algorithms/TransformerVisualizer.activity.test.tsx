@@ -82,4 +82,80 @@ describe('TransformerVisualizer under Activity (E9 A2 row 12)', () => {
     expect(intersections.filter((observer) => !observer.disconnected)).toHaveLength(0);
     expect(resizes.filter((observer) => !observer.disconnected)).toHaveLength(0);
   });
+
+  describe('flow canvas size', () => {
+    // happy-dom lays nothing out: the canvas reports the box the test gives it, from its inline size when one is
+    // set (as a browser does), and no box at all while `boxed` is false (display: none before the hide's cleanup).
+    const layout = { boxed: true, w: 360, h: 224 };
+    const sizeFrom = (inline: string, fallback: number) => Number.parseFloat(inline) || fallback;
+
+    afterEach(() => {
+      layout.boxed = true;
+      // Removing the own properties uncovers the Element.prototype ones again.
+      for (const key of ['clientWidth', 'clientHeight', 'getClientRects']) {
+        Reflect.deleteProperty(HTMLCanvasElement.prototype, key);
+      }
+    });
+
+    it('keeps following its container after a frame drawn while the hidden page has no box', () => {
+      Object.defineProperties(HTMLCanvasElement.prototype, {
+        clientWidth: {
+          configurable: true,
+          get(this: HTMLCanvasElement) {
+            return layout.boxed ? sizeFrom(this.style.width, layout.w) : 0;
+          },
+        },
+        clientHeight: {
+          configurable: true,
+          get(this: HTMLCanvasElement) {
+            return layout.boxed ? sizeFrom(this.style.height, layout.h) : 0;
+          },
+        },
+        getClientRects: {
+          configurable: true,
+          value(this: HTMLCanvasElement) {
+            return layout.boxed ? [new DOMRect(0, 0, this.clientWidth, this.clientHeight)] : [];
+          },
+        },
+      });
+      // A 2d context whose every method is a no-op that returns the context (so a gradient takes color stops).
+      const context: object = new Proxy({}, { get: () => () => context, set: () => true });
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+        // `never`: the spy types the return from the last getContext overload (a GPU context); the Proxy stands in
+        // for the 2d context the draw asks for.
+        context as never,
+      );
+      const frames = queueFrames();
+      const visualizer = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <TransformerVisualizer />
+        </Activity>
+      );
+      const { container, rerender } = render(visualizer('visible'));
+      // The flow canvas, not the hidden export canvas beside it.
+      const canvas = container.querySelector<HTMLCanvasElement>('canvas.w-full');
+      expect(canvas).not.toBeNull();
+
+      // A frame lands after the hide commit set display: none and before the passive cleanup ran.
+      layout.boxed = false;
+      act(() => {
+        frames.step();
+      });
+      act(() => {
+        rerender(visualizer('hidden'));
+      });
+      layout.boxed = true;
+      act(() => {
+        rerender(visualizer('visible'));
+      });
+      act(() => {
+        frames.step();
+      });
+
+      expect(canvas?.style.width).not.toBe('600px');
+      expect(canvas?.width).toBe(
+        Math.round(layout.w * Math.min(window.devicePixelRatio || 1, 2.5)),
+      );
+    });
+  });
 });
