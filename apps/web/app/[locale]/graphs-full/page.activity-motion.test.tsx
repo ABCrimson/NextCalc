@@ -48,5 +48,11 @@ describe('graphs-full page under Activity with real motion', () => {
     // A hidden Activity runs no layout effects, so an exit animation cannot start (or finish) while hidden; the
     // menu must already be gone from the DOM.
     expect(document.querySelector('[role="menu"]')).toBeNull();
+
+    act(() => {
+      rerender(page('visible'));
+    });
+    // Shown again: nothing to replay, the menu stays closed.
+    expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 });

@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import { cn } from '@/lib/utils';
 
 // ============================================================================
@@ -285,6 +286,9 @@ function StepsPanel({ steps, finalLatex, timeMs, copiedSteps, onCopyFinal }: Ste
   const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<number>>(
     new Set(lastStep ? [lastStep.stepNumber] : []),
   );
+  // The hide that drops `copiedSteps` (SymbolicPanel's cleanup) remounts the copy icon's AnimatePresence, so the
+  // check does not fade out on show.
+  const copyIconPresenceKey = useHidePresenceKey();
 
   const toggleStep = useCallback((stepNumber: number) => {
     setExpandedSteps((prev) => {
@@ -414,7 +418,7 @@ function StepsPanel({ steps, finalLatex, timeMs, copiedSteps, onCopyFinal }: Ste
             aria-label={t('copyFinalAnswer')}
             className="flex-none size-8 text-muted-foreground hover:text-foreground"
           >
-            <AnimatePresence mode="wait" initial={false}>
+            <AnimatePresence key={copyIconPresenceKey} mode="wait" initial={false}>
               {copiedSteps ? (
                 <m.span
                   key="check"

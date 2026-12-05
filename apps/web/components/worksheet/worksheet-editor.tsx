@@ -57,6 +57,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ActionResult } from '@/lib/actions/types';
 import { type SetWorksheetVisibilityResult, setWorksheetVisibility } from '@/lib/actions/worksheet';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import {
   type CellKind,
   useWorksheetActions,
@@ -637,8 +638,10 @@ export function WorksheetEditor() {
 // ---------------------------------------------------------------------------
 function AddCellFAB({ onAdd }: { onAdd: AddCellHandler }) {
   const [open, setOpen] = useState(false);
-  // A hide closes the menu so a return does not find it open (preserving-ui-state.md, Expandable UI).
+  // A hide closes the menu so a return does not find it open (preserving-ui-state.md, Expandable UI), and
+  // remounts the pills' AnimatePresence so none fades out on show.
   useLayoutEffect(() => () => setOpen(false), []);
+  const pillsPresenceKey = useHidePresenceKey();
 
   const items: Array<{ kind: CellKind; icon: ReactNode; label: string; color: string }> = [
     {
@@ -673,7 +676,7 @@ function AddCellFAB({ onAdd }: { onAdd: AddCellHandler }) {
       role="toolbar"
       aria-label="Add cell"
     >
-      <AnimatePresence>
+      <AnimatePresence key={pillsPresenceKey}>
         {open &&
           items.map(({ kind, icon, label, color }, i) => (
             <m.div

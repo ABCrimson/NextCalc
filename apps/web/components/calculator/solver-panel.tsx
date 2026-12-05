@@ -47,6 +47,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ReceiptView } from '@/components/witness/receipt';
 import { VerdictSeal } from '@/components/witness/verdict-seal';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import { cn } from '@/lib/utils';
 import { verdictLabel } from '@/lib/witness/messages';
 import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';
@@ -940,6 +941,9 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
   // value appears only struck through inside the receipt.
   const shownSteps = refuted ? [] : solution.steps;
   const label = receipt === undefined ? null : verdictLabel(receipt, tw);
+  // The hide that drops `copied` (SolverPanel's cleanup) remounts the copy icon's AnimatePresence, so the check
+  // does not fade out on show.
+  const copyIconPresenceKey = useHidePresenceKey();
 
   const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<number>>(
     new Set([shownSteps.length]), // final step open by default
@@ -1101,7 +1105,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
               aria-label="Copy final answer to clipboard"
               className="flex-none size-8 text-muted-foreground hover:text-foreground"
             >
-              <AnimatePresence mode="wait" initial={false}>
+              <AnimatePresence key={copyIconPresenceKey} mode="wait" initial={false}>
                 {copied ? (
                   <m.span
                     key="check"

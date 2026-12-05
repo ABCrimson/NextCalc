@@ -19,6 +19,7 @@ import { type Messages, useTranslations } from 'next-intl';
 import type { ComponentType } from 'react';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MathRenderer } from '@/components/ui/math-renderer';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
@@ -662,6 +663,8 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
     },
     [],
   );
+  // The same hide remounts the overlay's AnimatePresence, so the dropped overlay does not fade out on show.
+  const overlayPresenceKey = useHidePresenceKey();
 
   return (
     <m.article
@@ -748,7 +751,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
       </p>
 
       {/* Copied feedback overlay */}
-      <AnimatePresence>
+      <AnimatePresence key={overlayPresenceKey}>
         {copied && (
           <m.div
             key="copied-overlay"

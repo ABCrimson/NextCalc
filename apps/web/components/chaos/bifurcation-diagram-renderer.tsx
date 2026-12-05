@@ -14,6 +14,7 @@ import {
   useState,
 } from 'react';
 import { useCanvasSize } from '@/components/plots/use-canvas-size';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import { plexMono, plexSans } from '@/styles/fonts';
 import {
   BIFURCATION_DEFAULTS,
@@ -506,6 +507,8 @@ export function BifurcationDiagramRenderer({
       setIsPanning(false);
     };
   }, []);
+  // The same hide remounts the preset list's and the tooltip's AnimatePresence, so neither fades out on show.
+  const overlayPresenceKey = useHidePresenceKey();
 
   const lastPinchDistRef = useRef<number | null>(null);
 
@@ -1196,7 +1199,7 @@ export function BifurcationDiagramRenderer({
           />
         </button>
 
-        <AnimatePresence>
+        <AnimatePresence key={overlayPresenceKey}>
           {showPresets && (
             <m.div
               initial={{ opacity: 0, y: 8, scale: 0.97 }}
@@ -1499,7 +1502,7 @@ export function BifurcationDiagramRenderer({
       </fieldset>
 
       {/* Hover tooltip */}
-      <AnimatePresence>
+      <AnimatePresence key={overlayPresenceKey}>
         {hoveredPoint && (
           <m.div
             initial={{ opacity: 0, scale: 0.85, y: 8 }}

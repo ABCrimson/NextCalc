@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import { cn } from '@/lib/utils';
 import { isOutsideKeypadScope, KeypadScopeContext } from './keypad-scope';
 
@@ -236,9 +237,12 @@ interface OnboardingTooltipProps {
 function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
   const t = useTranslations('calc.shortcuts');
   const prefersReduced = useReducedMotion();
+  // The hide that closes the tip (ShortcutsModal's cleanup) remounts this AnimatePresence, so the tip does not
+  // fade out on show.
+  const presenceKey = useHidePresenceKey();
 
   return (
-    <AnimatePresence>
+    <AnimatePresence key={presenceKey}>
       {visible && (
         <m.div
           role="status"

@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useHidePresenceKey } from '@/lib/hooks/use-hide-presence-key';
 import {
   type AlgorithmId,
   astar,
@@ -838,14 +839,8 @@ export default function GraphAlgorithmsPage() {
   const [contextMenu, setContextMenu] = useState<ContextMenuTarget>(null);
   // Activity keeps this state while the route is hidden; a hide closes the transient context menu and remounts
   // its AnimatePresence, so no exit replays on show (next/dist/docs/app/guides/preserving-ui-state.md:33-67).
-  const [menuEpoch, setMenuEpoch] = useState(0);
-  useLayoutEffect(
-    () => () => {
-      setContextMenu(null);
-      setMenuEpoch((n) => n + 1);
-    },
-    [],
-  );
+  useLayoutEffect(() => () => setContextMenu(null), []);
+  const menuPresenceKey = useHidePresenceKey();
   // The add-edge weight field keeps its raw text so 0, negatives and a
   // half-typed "-" stay visible; parseEdgeWeight yields null until it is a number.
   const [newEdgeWeightText, setNewEdgeWeightText] = useState('5');
@@ -2192,7 +2187,7 @@ export default function GraphAlgorithmsPage() {
                     style={{ mixBlendMode: 'screen' }}
                   />
 
-                  <AnimatePresence key={menuEpoch}>
+                  <AnimatePresence key={menuPresenceKey}>
                     {contextMenu && (
                       <ContextMenu
                         target={contextMenu}
