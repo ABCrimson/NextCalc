@@ -624,7 +624,10 @@ export function Plot2D({
       setDpr(next);
       arm(next);
     }
-    arm(window.devicePixelRatio || 1);
+    // An Activity show re-runs this setup: take up a ratio that changed while the listener was gone.
+    const now = window.devicePixelRatio || 1;
+    setDpr(now);
+    arm(now);
     return () => media?.removeEventListener('change', onChange);
   }, []);
 

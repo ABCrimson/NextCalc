@@ -307,4 +307,31 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
     fireEvent.keyDown(canvas, { key: 'r' });
     expect(onViewportChange).toHaveBeenLastCalledWith(config.viewport);
   });
+
+  it('sizes the renderer built on a return at the device pixel ratio the page has now', async () => {
+    queueFrames();
+    const create = vi.mocked(createAndInitBest2DRenderer);
+    const plot = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Plot2D config={config} width={800} height={600} />
+      </Activity>
+    );
+    const callsBefore = create.mock.calls.length;
+    const { rerender } = render(plot('visible'));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(callsBefore + 1));
+    const first = await builtRenderer(callsBefore);
+    await waitFor(() => expect(first.resize).toHaveBeenCalledWith(800, 600, 1));
+
+    act(() => {
+      rerender(plot('hidden'));
+    });
+    // Browser zoom or another monitor changes the ratio while no listener is armed.
+    vi.stubGlobal('devicePixelRatio', 2);
+    act(() => {
+      rerender(plot('visible'));
+    });
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(callsBefore + 2));
+    const second = await builtRenderer(callsBefore + 1);
+    await waitFor(() => expect(second.resize).toHaveBeenCalledWith(800, 600, 2));
+  });
 });
