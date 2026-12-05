@@ -208,6 +208,10 @@ export function Plot2D({
     viewport: isViewportConfig ? config.viewport : null,
     rRange: config.type === '2d-polar' ? config.rRange : null,
   });
+  // The seed the first controller was built with: R resets to it. A ref, so it is
+  // kept across an Activity hide while the seed above follows a parent that feeds
+  // each pan back into config.viewport.
+  const resetViewportRef = useRef<Viewport | null>(null);
 
   useEffect(() => {
     const seed = seedRef.current;
@@ -536,12 +540,10 @@ export function Plot2D({
     // Polar mode uses its own wheel handler above; no controller needed
     if (config.type === '2d-polar') return;
 
-    // R resets to the config's seed, not to the pose kept across an Activity hide; the kept
-    // pose is restored before any listener is attached.
-    const controller = new Plot2DController(
-      canvas,
-      seedRef.current.viewport ?? liveViewportRef.current,
-    );
+    // R resets to the view the plot opened with, not to the pose kept across an Activity
+    // hide; the kept pose is restored before any listener is attached.
+    resetViewportRef.current ??= seedRef.current.viewport ?? liveViewportRef.current;
+    const controller = new Plot2DController(canvas, resetViewportRef.current);
     controller.setViewport(liveViewportRef.current);
     controller.enable();
 
@@ -571,8 +573,8 @@ export function Plot2D({
       controllerRef.current = null;
     };
     // The controller is created once per isReady/rendererEpoch/enableInteractions/type
-    // change (every Activity show included); it resets to the config seed and starts
-    // from, and writes to, the live viewport ref.
+    // change (every Activity show included); it resets to the view the plot opened with
+    // and starts from, and writes to, the live viewport ref.
   }, [isReady, rendererEpoch, enableInteractions, config.type, renderNow]);
 
   // Render when a renderer becomes ready (the first, or one built on an Activity show) or the config changes.

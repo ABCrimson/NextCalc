@@ -2,7 +2,7 @@ import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
 import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
 import type { IRenderer } from '@nextcalc/plot-engine/types';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
-import { Activity } from 'react';
+import { Activity, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames, trackListeners } from '@/test/activity-kit';
 import { Plot2D } from './Plot2D';
@@ -68,7 +68,7 @@ const config: Plot2DCartesianConfig = {
 
 /**
  * The MediaQueryList objects Plot2D asked for to follow the device pixel ratio
- * (Plot2D.tsx:608-626).
+ * (Plot2D.tsx:615-629).
  */
 function resolutionQueries(): MediaQueryList[] {
   const media = vi.mocked(window.matchMedia).mock;
@@ -89,7 +89,7 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
       </Activity>
     );
     const { rerender } = render(plot('visible'));
-    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx:491-500).
+    // The annotation click listener exists only once the renderer is ready (Plot2D.tsx:495-504).
     await waitFor(() => expect(canvasListeners.count('click')).toBe(1));
     expect(windowListeners.count('keydown')).toBe(1);
     expect(resolutionQueries().length).toBeGreaterThan(0);
@@ -260,6 +260,49 @@ describe('Plot2D under Activity (E9 A2 row 23)', () => {
     // The controller built on show starts from the kept pan.
     fireEvent.keyDown(canvas, { key: 'ArrowDown' });
     expect(onViewportChange).toHaveBeenLastCalledWith({ xMin: -10, xMax: 10, yMin: -14, yMax: 6 });
+
+    fireEvent.keyDown(canvas, { key: 'r' });
+    expect(onViewportChange).toHaveBeenLastCalledWith(config.viewport);
+  });
+
+  it('resets on R to the view it opened with when the parent feeds each pan back into config.viewport', async () => {
+    const onViewportChange = vi.fn<(viewport: Plot2DCartesianConfig['viewport']) => void>();
+    // As the Data & Regression tab and a worksheet plot cell do: the parent keeps the viewport in
+    // its own state, writes it from onViewportChange and passes it back in config.viewport.
+    function Parent() {
+      const [viewport, setViewport] = useState(config.viewport);
+      return (
+        <Plot2D
+          config={{ ...config, viewport }}
+          width={800}
+          height={600}
+          onViewportChange={(next) => {
+            onViewportChange(next);
+            setViewport(next);
+          }}
+        />
+      );
+    }
+    const plot = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Parent />
+      </Activity>
+    );
+    const { rerender, getByRole } = render(plot('visible'));
+    const canvas = getByRole('img', { name: 'plot2d.canvasLabel' });
+    await waitFor(() => expect(canvas.getAttribute('tabindex')).toBe('0'));
+
+    fireEvent.keyDown(canvas, { key: 'ArrowDown' });
+    expect(onViewportChange).toHaveBeenLastCalledWith({ xMin: -10, xMax: 10, yMin: -12, yMax: 8 });
+
+    act(() => {
+      rerender(plot('hidden'));
+    });
+    act(() => {
+      rerender(plot('visible'));
+    });
+    await act(async () => {});
+    await waitFor(() => expect(canvas.getAttribute('tabindex')).toBe('0'));
 
     fireEvent.keyDown(canvas, { key: 'r' });
     expect(onViewportChange).toHaveBeenLastCalledWith(config.viewport);
