@@ -1882,7 +1882,7 @@ function SieveCanvas({ cells, limit, currentPrime }: SieveCanvasProps) {
     return Math.max(Math.min(Math.floor(containerW / cols), 28), 4);
   }
 
-  // WebGPU render init — done once, or when limit changes.
+  // WebGPU render init: on mount, on each show (Activity) and when the limit changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: cols/rows are derived purely from `limit`, and getCellSize reads the live container width (canvas.parentElement.clientWidth) each call — re-running this effect on their identity would needlessly destroy and recreate GPU resources on every render. limit is the sole intentional trigger.
   useEffect(() => {
     if (!supportsWebGPU) return;
