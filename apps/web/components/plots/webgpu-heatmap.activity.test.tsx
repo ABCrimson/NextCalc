@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queueFrames } from '@/test/activity-kit';
@@ -36,6 +36,8 @@ const gpu = vi.hoisted(() => {
   return { devices, fake };
 });
 
+vi.mock('./webgl-heatmap', () => ({ WebGLHeatmap: () => <div data-testid="webgl-fallback" /> }));
+
 import { WebGPUHeatmap } from './webgpu-heatmap';
 
 afterEach(() => {
@@ -70,5 +72,29 @@ describe('WebGPUHeatmap under Activity (E9 A2 row 29)', () => {
 
     expect(frames.queued('tick')).toBe(0);
     expect(gpu.devices.filter((device) => !device.destroyed)).toHaveLength(0);
+  });
+
+  it('keeps the WebGL fallback across a hide and show instead of probing WebGPU again', async () => {
+    const requestAdapter = vi.spyOn(navigator.gpu, 'requestAdapter').mockResolvedValue(null);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const heatmap = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <WebGPUHeatmap data={grid} />
+      </Activity>
+    );
+    const { rerender } = render(heatmap('visible'));
+    await screen.findByTestId('webgl-fallback');
+
+    act(() => {
+      rerender(heatmap('hidden'));
+    });
+    act(() => {
+      rerender(heatmap('visible'));
+    });
+    await act(async () => {});
+
+    expect(requestAdapter).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('webgl-fallback')).toBeTruthy();
   });
 });

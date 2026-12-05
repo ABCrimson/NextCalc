@@ -183,6 +183,7 @@ export function WebGLHeatmap({
   const programRef = useRef<WebGLProgram | null>(null);
   const textureRef = useRef<WebGLTexture | null>(null);
   const vaoRef = useRef<WebGLVertexArrayObject | null>(null);
+  const bufferRef = useRef<WebGLBuffer | null>(null);
   const canFilterFloatRef = useRef(false);
   const animationFrameRef = useRef<number>(0);
   const isInitializedRef = useRef(false);
@@ -201,9 +202,9 @@ export function WebGLHeatmap({
   }>({ minValue: null, maxValue: null, colorMode: null });
 
   /**
-   * Initializes WebGL context and resources (ONE-TIME SETUP)
+   * Sets up the WebGL context and GPU resources on mount and again on every Activity show; the cleanup releases them on hide and on unmount
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: One-time WebGL initialization on mount only
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sets up on mount and on every Activity show (the cleanup frees the GPU objects on hide), not on prop changes
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || isInitializedRef.current) return;
@@ -304,6 +305,7 @@ export function WebGLHeatmap({
       gl.bindVertexArray(vao);
 
       const buffer = gl.createBuffer();
+      bufferRef.current = buffer;
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
 
@@ -341,7 +343,7 @@ export function WebGLHeatmap({
       isInitializedRef.current = false;
     }
 
-    // Cleanup on unmount
+    // Release GPU objects on hide (Activity) and on unmount; the next show rebuilds them
     return () => {
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
@@ -352,11 +354,16 @@ export function WebGLHeatmap({
         if (textureRef.current) gl.deleteTexture(textureRef.current);
         if (vaoRef.current) gl.deleteVertexArray(vaoRef.current);
         if (programRef.current) gl.deleteProgram(programRef.current);
+        if (bufferRef.current) gl.deleteBuffer(bufferRef.current);
       }
+      textureRef.current = null;
+      vaoRef.current = null;
+      programRef.current = null;
+      bufferRef.current = null;
 
       isInitializedRef.current = false;
     };
-  }, []); // ONE-TIME INITIALIZATION
+  }, []); // mount + every Activity show
 
   /**
    * Update canvas size when dimensions change

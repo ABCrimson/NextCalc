@@ -536,8 +536,13 @@ export function WebGPUHeatmap({
   const paintRequestRef = useRef(0);
   /** Cell under the pointer while the solver runs (its value comes from the GPU). */
   const hoveredCellRef = useRef<{ x: number; y: number; index: number } | null>(null);
+  /** True once WebGPU support was probed; Activity re-runs effects on show (preserving-ui-state.md:601). */
+  const probedRef = useRef(false);
 
   useEffect(() => {
+    // Probe once per instance: a re-probe on show would undo a WebGL fallback chosen after a failed start or an exhausted recovery.
+    if (probedRef.current) return;
+    probedRef.current = true;
     setGpuAvailable(isWebGPUAvailable());
   }, []);
 
@@ -546,7 +551,7 @@ export function WebGPUHeatmap({
 
   // -------------------------------------------------------------------------
   // WebGPU initialization. On mount gpuAvailable is false (SSR-safe); the
-  // detection effect flips it, and a recovered device loss bumps deviceEpoch.
+  // detection effect flips it once per instance, and a recovered device loss bumps deviceEpoch.
   // -------------------------------------------------------------------------
   // biome-ignore lint/correctness/useExhaustiveDependencies: a bumped deviceEpoch re-creates a lost device
   useEffect(() => {

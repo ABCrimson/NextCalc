@@ -13,6 +13,7 @@ function fakeGl() {
     deleteTexture: vi.fn(),
     deleteVertexArray: vi.fn(),
     deleteProgram: vi.fn(),
+    deleteBuffer: vi.fn(),
   };
   const known: Record<string, unknown> = {
     ...deletes,
@@ -59,5 +60,31 @@ describe('WebGLHeatmap under Activity (E9 A2 row 28)', () => {
     expect(deletes.deleteTexture).toHaveBeenCalledTimes(1);
     expect(deletes.deleteVertexArray).toHaveBeenCalledTimes(1);
     expect(deletes.deleteProgram).toHaveBeenCalledTimes(1);
+  });
+
+  it('rebuilds its GPU objects on each show and frees them, vertex buffer included, on each hide', () => {
+    queueFrames();
+    const { gl, deletes } = fakeGl();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => gl as never);
+    const heatmap = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <WebGLHeatmap data={data} />
+      </Activity>
+    );
+    const { rerender } = render(heatmap('visible'));
+
+    act(() => {
+      rerender(heatmap('hidden'));
+    });
+    expect(deletes.deleteBuffer).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      rerender(heatmap('visible'));
+    });
+    act(() => {
+      rerender(heatmap('hidden'));
+    });
+    expect(deletes.deleteBuffer).toHaveBeenCalledTimes(2);
+    expect(deletes.deleteProgram).toHaveBeenCalledTimes(2);
   });
 });
