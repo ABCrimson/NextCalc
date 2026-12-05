@@ -4,7 +4,7 @@
  */
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { Activity, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANIMATION_DURATIONS, createEdgeId, createNodeId, createPageRankScore } from './types';
 
@@ -152,6 +152,52 @@ describe('PageRankExplorer animation', () => {
 
     expect(statValue('Max Rank:')).toBe(instantMax);
     expect(screen.getByRole('button', { name: /animate/i })).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('PageRankExplorer under Activity', () => {
+  const explorer = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <PageRankExplorer initialGraph={LINEAR} showExplanations={false} />
+    </Activity>
+  );
+
+  it('keeps the finished convergence chart after a hide and a show', () => {
+    const { rerender } = render(explorer('visible'));
+    fireEvent.click(screen.getByRole('button', { name: /animate/i }));
+    act(() => {
+      vi.advanceTimersByTime(ANIMATION_DURATIONS.normal * 25);
+    });
+    expect(screen.getByText('Convergence')).toBeInTheDocument();
+
+    act(() => {
+      rerender(explorer('hidden'));
+    });
+    act(() => {
+      rerender(explorer('visible'));
+    });
+
+    expect(screen.getByText('Convergence')).toBeInTheDocument();
+  });
+
+  it('ends an animation a hide cut off on the instant ranks when shown again', () => {
+    const { rerender } = render(explorer('visible'));
+    const instantMax = statValue('Max Rank:');
+    fireEvent.click(screen.getByRole('button', { name: /animate/i }));
+    act(() => {
+      vi.advanceTimersByTime(ANIMATION_DURATIONS.normal * 2);
+    });
+
+    act(() => {
+      rerender(explorer('hidden'));
+    });
+    act(() => {
+      rerender(explorer('visible'));
+    });
+
+    expect(screen.getByRole('button', { name: /animate/i })).toBeInTheDocument();
+    expect(statValue('Max Rank:')).toBe(instantMax);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

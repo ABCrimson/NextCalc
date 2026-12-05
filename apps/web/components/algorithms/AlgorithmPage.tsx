@@ -3,7 +3,7 @@
 import { Share2 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AlgorithmBreadcrumb, type BreadcrumbItem } from './AlgorithmBreadcrumb';
 import { AlgorithmMetadata } from './AlgorithmMetadata';
@@ -107,6 +107,11 @@ export function AlgorithmPage({
     const timer = setTimeout(() => setShareStatus(''), 4000);
     return () => clearTimeout(timer);
   }, [shareStatus]);
+
+  // Activity keeps shareStatus while the page is hidden. Clear it on hide so a
+  // stale 'Link copied' does not reappear on return (preserving-ui-state.md,
+  // "Resetting stale status messages").
+  useLayoutEffect(() => () => setShareStatus(''), []);
 
   const handleShare = async () => {
     if (navigator.share) {

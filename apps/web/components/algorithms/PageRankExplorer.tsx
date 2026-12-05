@@ -381,11 +381,13 @@ export function PageRankExplorer({
     computeRanks();
   }, [computeRanks]);
 
-  // Auto-compute on graph change
+  // Effects re-run on every show (preserving-ui-state.md:601): recompute for a new graph or iteration count, or to end an animation a hide cut off, never just because the page is shown again.
+  const computedForRef = useRef<typeof computeRanks | null>(null);
   useEffect(() => {
-    if (graph.nodes.length > 0) {
-      computeRanks();
-    }
+    if (graph.nodes.length === 0) return;
+    if (computedForRef.current === computeRanks && animationIntervalRef.current === null) return;
+    computedForRef.current = computeRanks;
+    computeRanks();
   }, [graph, computeRanks]);
 
   // Handle renderer interactions
@@ -425,7 +427,7 @@ export function PageRankExplorer({
     };
   }, []);
 
-  // Clean up animation interval on unmount
+  // Clears the animation interval on unmount and on every hide; a run a hide cut off ends on the final ranks when the page is shown (the auto-compute effect above).
   useEffect(() => {
     return () => {
       if (animationIntervalRef.current !== null) {

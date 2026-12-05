@@ -29,7 +29,7 @@ import { BarChart2, Cpu, Info, Lock, Play, RotateCcw, ShieldCheck, X, Zap } from
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { KeyboardEvent } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   type BatchVerifyResult,
   cpuBatchVerify,
@@ -131,7 +131,7 @@ export function ZKPComputeVisualizer({
   const [activeCell, setActiveCell] = useState(0);
   const cellRefs = useRef(new Map<number, HTMLButtonElement>());
   const roundsRef = useRef<SchnorrRound[]>([]);
-  /** Bumped by every rebuild, run and unmount; async work from an older run stops. */
+  /** Bumped by every rebuild, run, hide and unmount; async work from an older run stops. */
   const runIdRef = useRef(0);
   const timersRef = useRef(new Set<number>());
 
@@ -199,11 +199,27 @@ export function ZKPComputeVisualizer({
     schedule(() => setPhase('idle'), 300);
   }, [roundCount, injectFailures, cancelPending, schedule]);
 
-  // Auto-build on mount
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional mount-only seed. buildRounds is a useCallback over [roundCount, injectFailures]; adding it would regenerate all rounds and wipe verification state whenever those props change, instead of only on first mount.
+  // Seed once: Activity re-runs effects on show, and a re-seed would replace the rounds and verdicts it kept.
+  const seededRef = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: seeds once; buildRounds changes with roundCount/injectFailures and a re-seed would wipe verification state.
   useEffect(() => {
+    if (seededRef.current) return;
+    seededRef.current = true;
     buildRounds();
   }, []);
+
+  // Activity hide: the cancelPending cleanup stops a run or the generating timer, so settle phase and unrevealed cells; a finished run stays.
+  useLayoutEffect(
+    () => () => {
+      setPhase((p) => (p === 'done' ? 'done' : 'idle'));
+      setCells((prev) =>
+        prev.some((c) => c.state === 'verifying')
+          ? prev.map((c) => (c.state === 'verifying' ? { ...c, state: 'idle' } : c))
+          : prev,
+      );
+    },
+    [],
+  );
 
   // ── Run verification ───────────────────────────────────────────────────────
   const runVerification = useCallback(async () => {
