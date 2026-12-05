@@ -2081,12 +2081,14 @@ function SievePanel() {
     };
   }, [safeLimit]);
 
-  // Release on hide and unmount (Activity runs this cleanup on hide); the bump cancels a step in flight
+  // Release on hide and unmount (Activity runs this cleanup on hide); the bump cancels a step in flight.
+  // Nothing steps while hidden, so a return shows the sieve paused where it stopped and Play resumes it.
   useEffect(() => {
     return () => {
       stepRunRef.current += 1;
       if (animRef.current) clearTimeout(animRef.current);
       if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
+      setAnimating(false);
       const res = gpuComputeRef.current;
       if (res) {
         res.computeUniformBuffer.destroy();
@@ -2122,8 +2124,12 @@ function SievePanel() {
     }
   }, [safeLimit, stopTimers]);
 
-  // Whenever safeLimit changes, reset automatically
+  // Reset when safeLimit changes. Effects run again on every show (preserving-ui-state.md:601), so the ref
+  // remembers the limit of the last reset and a show with the same limit keeps the grid and the elapsed time.
+  const lastLimitRef = useRef<number | null>(null);
   useEffect(() => {
+    if (lastLimitRef.current === safeLimit) return;
+    lastLimitRef.current = safeLimit;
     stopTimers();
     setAnimating(false);
     setElapsedMs(0);
@@ -2193,7 +2199,9 @@ function SievePanel() {
     [],
   );
 
-  // Step forward callback (used by both Play and Step button)
+  // Step forward callback (used by both Play and Step button). It runs outside any state updater, which React
+  // may call twice. The next step's timer starts from the state this step produced: Pause, Step, Reset, a
+  // limit change and a hide all clear that timer, so it never runs after another change to the sieve state.
   const stepForward = useCallback(
     (currentSieveState: SieveState, scheduleNext: boolean) => {
       const gpuRes = gpuComputeRef.current;
@@ -2229,13 +2237,7 @@ function SievePanel() {
             setAnimating(false);
             stopTimers();
           } else if (scheduleNext) {
-            animRef.current = setTimeout(() => {
-              // Use functional update to get latest state
-              setSieveState((prev) => {
-                stepForward(prev, true);
-                return prev;
-              });
-            }, speed);
+            animRef.current = setTimeout(() => stepForward(nextState, true), speed);
           }
         });
       } else {
@@ -2251,12 +2253,7 @@ function SievePanel() {
           setAnimating(false);
           stopTimers();
         } else if (scheduleNext) {
-          animRef.current = setTimeout(() => {
-            setSieveState((prev) => {
-              stepForward(prev, true);
-              return prev;
-            });
-          }, speed);
+          animRef.current = setTimeout(() => stepForward(nextState, true), speed);
         }
       }
     },
@@ -2271,11 +2268,8 @@ function SievePanel() {
     elapsedTimerRef.current = setInterval(() => {
       setElapsedMs(Math.round(performance.now() - startTimeRef.current));
     }, 100);
-    setSieveState((prev) => {
-      stepForward(prev, true);
-      return prev;
-    });
-  }, [sieveState.done, elapsedMs, stepForward, stopTimers]);
+    stepForward(sieveState, true);
+  }, [sieveState, elapsedMs, stepForward, stopTimers]);
 
   const handlePause = useCallback(() => {
     stopTimers();
@@ -2285,11 +2279,8 @@ function SievePanel() {
   const handleStep = useCallback(() => {
     if (animating || sieveState.done) return;
     stopTimers();
-    setSieveState((prev) => {
-      stepForward(prev, false);
-      return prev;
-    });
-  }, [animating, sieveState.done, stepForward, stopTimers]);
+    stepForward(sieveState, false);
+  }, [animating, sieveState, stepForward, stopTimers]);
 
   // Compute prime list for display when done
   const primeList: number[] = sieveState.done
